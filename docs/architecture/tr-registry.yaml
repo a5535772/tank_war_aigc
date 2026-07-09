@@ -24,33 +24,260 @@
 #
 # STATUS VALUES: active | deprecated | superseded-by: TR-[system]-NNN
 
-version: 1
-last_updated: ""
+version: 3
+last_updated: "2026-07-08"
 
-requirements: []
+requirements:
+  # --- Config / Data-Driven (#26) — architecturally-deferred TRs ---
+  # Only TRs that the GDD explicitly hands off to the architecture layer are
+  # registered here. The bulk of `config-data-driven.md` (26 Core Rules, F-1
+  # through F-5, ~54 ACs, full D.5 API surface) is GDD-locked and does not
+  # need TR-IDs because no architectural decision is deferred for those parts.
 
-# --- EXAMPLE ENTRIES (remove when first real entries are added) ---
-#
-# - id: TR-combat-001
-#   system: combat
-#   gdd: design/gdd/combat-system.md
-#   requirement: "Player takes damage from enemies based on attack power minus defence"
-#   created: 2026-03-10
-#   revised: ""
-#   status: active
-#
-# - id: TR-combat-002
-#   system: combat
-#   gdd: design/gdd/combat-system.md
-#   requirement: "Combo window timing is 0.4 seconds between hits"
-#   created: 2026-03-10
-#   revised: "2026-04-01"
-#   status: active
-#
-# - id: TR-combat-003
-#   system: combat
-#   gdd: design/gdd/combat-system.md
-#   requirement: "Old damage formula using raw stats"
-#   created: 2026-03-10
-#   revised: ""
-#   status: superseded-by: TR-combat-001
+  - id: TR-config-001
+    system: config
+    gdd: design/gdd/config-data-driven.md
+    requirement: "CSV import pipeline must run deterministically in headless CI with reproducible byte-identical output, defined VCS policy, and Inspector-preview workflow"
+    created: 2026-06-16
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0001-config-catalog-architecture.md#decision-1
+    gdd_anchor: "Rule 17 / Edge Cases CSV / AC-CSV-00"
+
+  - id: TR-config-002
+    system: config
+    gdd: design/gdd/config-data-driven.md
+    requirement: "ConfigKeys constants generation pipeline (codegen vs hand-authored) with automated drift detection"
+    created: 2026-06-16
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0001-config-catalog-architecture.md#decision-2
+    gdd_anchor: "D.5 ConfigKeys hand-off"
+
+  - id: TR-config-003
+    system: config
+    gdd: design/gdd/config-data-driven.md
+    requirement: "Reference hardware spec pinned for warm-cache boot-budget measurement (F-4 warm target was deferred to ADR)"
+    created: 2026-06-16
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0001-config-catalog-architecture.md#decision-3
+    gdd_anchor: "F-4 'Warm-cache target deferred (ADR-blocked)'"
+
+  - id: TR-config-004
+    system: config
+    gdd: design/gdd/config-data-driven.md
+    requirement: "Schema migration policy for BaseConfig.version (additive vs non-additive change semantics) ties to AC-Schema-02 and Save GDD #22"
+    created: 2026-06-16
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0001-config-catalog-architecture.md#decision-4
+    gdd_anchor: "AC-Schema-02 (gated on Save GDD #22)"
+    notes: "Non-additive migration intentionally deferred to Save GDD #22; ADR locks additive-only policy in the interim."
+
+  - id: TR-config-005
+    system: config
+    gdd: design/gdd/config-data-driven.md
+    requirement: "LKG fallback policy (lazy-load vs eager-load) for last-known-good config substitution"
+    created: 2026-06-16
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0001-config-catalog-architecture.md#decision-5
+    gdd_anchor: "F-4 LKG fallback timing"
+
+  - id: TR-config-006
+    system: config
+    gdd: design/gdd/config-data-driven.md
+    requirement: "Mock seam interface contracts (MockBootHandler, MockLogger, MockConfigProvider, MockReloadSpy, MockResourceDuplicateSpy, MockBuildMode, MockCatalogInvariantSpy) with implementation ownership handed off to Test Infrastructure GDD #27"
+    created: 2026-06-16
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0001-config-catalog-architecture.md#decision-6
+    gdd_anchor: "D.5 / AC-Seams-00"
+
+  - id: TR-config-007
+    system: config
+    gdd: design/gdd/config-data-driven.md
+    requirement: "@abstract func rejection-timing verified on Resource and RefCounted bases in Godot 4.6 (LLM cutoff predates @abstract entirely)"
+    created: 2026-06-16
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0003-abstract-func-rejection-timing.md
+    gdd_anchor: "Edge Cases '@abstract func enforcement timing' / Rule 4"
+    notes: "Spike ADR-0003 authored 2026-07-08 (Proposed, pending execution). ADR-0001 documents the fallback (assert(false,...)) so contract is unaffected; AC-Load-07 regex finalizes after spike. Spike runs in ~5 min next time Godot 4.6 is open."
+
+  - id: TR-config-008
+    system: config
+    gdd: design/gdd/config-data-driven.md
+    requirement: "engine_safe_default static-dispatch syntax verified for GDScript 4.6 (Script.method_name() vs .call() vs .new()...)"
+    created: 2026-06-16
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0001-config-catalog-architecture.md#engine-spike-follow-ups
+    gdd_anchor: "D.5 BaseConfig extensible methods"
+    notes: "Spike ADR not yet authored; takes the next available number after TR-config-007's spike (recommended ADR-0004) — ADR-0002 was reassigned to Input Architecture (2026-07-08 review). Affects exactly one line of catalog dispatch code; contract unaffected."
+
+  - id: TR-config-009
+    system: config
+    gdd: design/gdd/config-data-driven.md
+    requirement: "Resource.duplicate_deep() behaviour on cyclic graphs verified (raises / hangs / silent shallow)"
+    created: 2026-06-16
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0001-config-catalog-architecture.md#engine-spike-follow-ups
+    gdd_anchor: "Edge Cases Mutation / AC-Mut-03"
+    notes: "Spike ADR not yet authored; takes the next available number (recommended ADR-0005) — ADR-0002 was reassigned to Input Architecture (2026-07-08 review). Depth-8 marker-set heuristic in GDD provides interim safety; final policy from spike."
+
+  - id: TR-config-010
+    system: config
+    gdd: design/gdd/config-data-driven.md
+    requirement: "ConfigCatalog autoload-list-first invariant enforced (must be first entry in project.godot)"
+    created: 2026-06-16
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0001-config-catalog-architecture.md#gdd-requirements-addressed
+    gdd_anchor: "Rule 22 / AC-API-03"
+
+  - id: TR-config-011
+    system: config
+    gdd: design/gdd/config-data-driven.md
+    requirement: "ConfigCatalog registered as script-rooted Autoload (not scene-rooted) at res://src/core/config/config_catalog.gd"
+    created: 2026-06-16
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0001-config-catalog-architecture.md
+    gdd_anchor: "Rule 26 / AC-API-03"
+
+  # --- Input / Remapping (#25) — architecturally-deferred TRs ---
+  # Registered 2026-07-08. Only TRs the Input GDD explicitly hands off to the
+  # Input Architecture ADR (§1.1 Implementation readiness gates, §1.8, §1.10,
+  # Q-5, and the ADR-blocked markers throughout) appear here. The bulk of
+  # `input-remapping.md` (10 runtime rules, F-1 through F-6, the action/device/
+  # remapping/accessibility schemas, ~60 ACs) is GDD-locked.
+  # All twelve are addressed by ADR-0002, which was Accepted 2026-07-08 after
+  # the autoload-ordering conflict with ADR-0001 was resolved by amendment
+  # (removed "first autoload" claim; CONNECT_PRIORITY_BEFORE_DEFAULT alone
+  # guarantees ordering per godot-specialist verification). Input implementation
+  # stories may now proceed.
+
+  - id: TR-input-001
+    system: input
+    gdd: design/gdd/input-remapping.md
+    requirement: "Godot event entry points and scheduling strategy — responsibilities of _input/_unhandled_input/_process/_physics_process, and the physics_frame CONNECT_PRIORITY_BEFORE_DEFAULT mechanism that guarantees Input publishes a fixed PlayerInputFrame before gameplay consumers read it"
+    created: 2026-07-08
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0002-input-architecture.md#scheduling
+    gdd_anchor: "§1.1 Implementation readiness gates; §1.8 Fixed input tick order; Q-5"
+    notes: "ADR-0002 §Scheduling — the autoload[0] conflict flagged at review was resolved by amendment (2026-07-08): InputReader registers after ConfigCatalog; connect-priority alone guarantees ordering."
+
+  - id: TR-input-002
+    system: input
+    gdd: design/gdd/input-remapping.md
+    requirement: "Event accumulation so button edges (press/release) are not lost between fixed physics ticks — per-player ring buffer, axis/mouse-event merge, event.duplicate on insert, monotonic timestamping"
+    created: 2026-07-08
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0002-input-architecture.md#event-accumulation
+    gdd_anchor: "§1.1 Implementation readiness gates (event accumulation)"
+
+  - id: TR-input-003
+    system: input
+    gdd: design/gdd/input-remapping.md
+    requirement: "Maximum physical-input-to-gameplay-frame latency target (≤ one fixed input tick / 16.6ms at 60 FPS) and its measurement method"
+    created: 2026-07-08
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0002-input-architecture.md#scheduling
+    gdd_anchor: "§1.1 Implementation readiness gates; §1.8 (MVP target ≤ one fixed input tick)"
+
+  - id: TR-input-004
+    system: input
+    gdd: design/gdd/input-remapping.md
+    requirement: "PlayerInputFrame immutability strategy in GDScript (no language-level immutability) — publish-then-freeze contract, frame_version counter, object pooling, code-review-enforced no-setter discipline, AC-Contract-05 test coverage"
+    created: 2026-07-08
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0002-input-architecture.md#playerinputframe-immutability-in-gdscript
+    gdd_anchor: "§1.1 Implementation readiness gates; §1.10 PlayerInputFrame immutability; Q-5"
+
+  - id: TR-input-005
+    system: input
+    gdd: design/gdd/input-remapping.md
+    requirement: "Exact allowlist for production use of Godot Input/InputMap/raw InputEvent/joypad/keycode/mouse/device-id APIs outside src/core/input/**, with banned-pattern table and suppression-marker convention (AC-Contract-01 static scanner is advisory; runtime MockInputProxy is the primary enforcement)"
+    created: 2026-07-08
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0002-input-architecture.md#godot-input-api-allowlist
+    gdd_anchor: "§1.1 Implementation readiness gates; §1 rule 1; AC-Contract-01 / AC-Contract-01b"
+
+  - id: TR-input-006
+    system: input
+    gdd: design/gdd/input-remapping.md
+    requirement: "UI router boundary — which layer consumes safe-escape events, per-player focus tracking, Godot 4.6 dual-focus (mouse focus vs keyboard/gamepad focus) handling, modal-stack focus restoration, mouse-click-does-not-erase-focus-ring rule"
+    created: 2026-07-08
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0002-input-architecture.md#ui-router-boundary-and-multi-player-focus
+    gdd_anchor: "§1.1 Implementation readiness gates; §4 rules 23-27 (UI ownership, focus, safe escape); Q-5"
+
+  - id: TR-input-007
+    system: input
+    gdd: design/gdd/input-remapping.md
+    requirement: "Semantic event signal shape for UI/Audio subscribers — single semantic_event signal with documented payload fields (player_slot, device_class, context, action, reason_code, severity, device_label, is_reconnect, timestamp), event-family reason-code enums, ui_nav rate-limiting"
+    created: 2026-07-08
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0002-input-architecture.md#semantic-event-signal-shape
+    gdd_anchor: "§1.1 Implementation readiness gates; §8 rules 50-53 (Audio/visual event boundary); Q-5"
+
+  - id: TR-input-008
+    system: input
+    gdd: design/gdd/input-remapping.md
+    requirement: "ControlsConfig lifecycle and Config/UserPreferences handoff for the &\"controls\" catalog key — ControlsConfig as a concrete BaseConfig subclass, InputReader awaits ConfigCatalog.ready_completed (ADR-0001 Rule 25), layer_changed cache invalidation on affected_keys containing &\"controls\", engine-safe fallback bindings"
+    created: 2026-07-08
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0002-input-architecture.md#controlsconfig-lifecycle-and-config-integration
+    gdd_anchor: "§1.1 Implementation readiness gates; §6 rule 40 (Effective defaults come from Config key controls); Q-5"
+
+  - id: TR-input-009
+    system: input
+    gdd: design/gdd/input-remapping.md
+    requirement: "Hot-plug and device lifecycle — joy_connection_changed 100ms metadata debounce, 100ms instant-glitch grace timer, SDL3 GUID reconnect fingerprint ladder (GUID → VID/PID → name+slot → user confirm), application_focus_out cancels held actions, keyboard/mouse soft heartbeat"
+    created: 2026-07-08
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0002-input-architecture.md#hot-plug-and-device-lifecycle
+    gdd_anchor: "§3 Device ownership; §7 rules 47-49 (DeviceLost and recovery); §3 rule 20 (runtime id never stable identity)"
+
+  - id: TR-input-010
+    system: input
+    gdd: design/gdd/input-remapping.md
+    requirement: "InputBindingProfile schema versioning and migration — human-readable string key storage (survives enum renumbering), _extras Dictionary forward-compat via Resource._get/_set/_get_property_list, partial-corruption recovery (bindings reset, preferences preserved), version-keyed enum migration table"
+    created: 2026-07-08
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0002-input-architecture.md#schema-migration-for-inputbindingprofile
+    gdd_anchor: "§6 rule 47 (Serializable profile shape owned here; I/O by Save #22); §6 rule 44 (corrupt/old profiles sanitized deterministically)"
+    notes: "Engine-specialist minor note: _extras via Resource._get/_set/_get_property_list works in 4.6; @export var _extras: Dictionary with explicit property-list overrides is the more idiomatic 4.6 pattern. Non-blocking style recommendation."
+
+  - id: TR-input-011
+    system: input
+    gdd: design/gdd/input-remapping.md
+    requirement: "Performance budget allocation measurement mechanism for AC-Perf-02 — injected allocation probe (owned by Test Infrastructure #27) OR ADR-approved Godot performance counters / native profiler, with fixture isolation rules, measurement fields, tolerance, warm-up duration, and failure report format; <0.5KB/tick after warm-up target"
+    created: 2026-07-08
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0002-input-architecture.md#eventobject-pooling
+    gdd_anchor: "Tuning Knobs (Runtime performance budgets); AC-Perf-02 (allocation budget)"
+
+  - id: TR-input-012
+    system: input
+    gdd: design/gdd/input-remapping.md
+    requirement: "Test seam strategy — MockInputProxy for unit tests (exclusive, avoids polluting global Input state) vs Input.parse_input_event for integration tests in isolated scenes; inject_event / set_mock_clock / device_recovery_accept / device_recovery_confirm_reassignment seams; AC-Contract-01c integration fixture"
+    created: 2026-07-08
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0002-input-architecture.md#key-interfaces
+    gdd_anchor: "§1.7 Testing seams; AC-Contract-01c (integration test seam); AC-Contract-01 (static scanner advisory)"

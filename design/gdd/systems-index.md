@@ -1,0 +1,229 @@
+# Systems Index: 钢铁怒火：突击核心
+
+> **Status**: Draft
+> **Created**: 2026-06-15
+> **Last Updated**: 2026-07-08 (Input Architecture ADR-0002 Accepted 2026-07-08; Config #26 approved; 2/27 GDDs complete)
+> **Source Concept**: design/gdd/game-concept.md
+
+---
+
+## Overview
+
+《钢铁怒火：突击核心》是一款俯视角 2D 坦克闯关动作游戏，核心体验由"高速重装坦克 +
+Duang 装甲反冲 + 连锁爆炸资源闭环"组成，并支持单人和本地双人同屏。系统范围围绕五大游戏支柱展开：
+**高速重装、爆炸即反馈、主动进攻胜过被动生存、小而硬的关卡高潮、易上手可精通**。
+
+整体共识别出 27 个系统，覆盖：
+- **战斗核心**：移动、伤害、资源、主武器、充能武器、Duang 反冲、爆炸、可破坏环境、敌人 AI；
+- **关卡与推进**：TileMapLayer 关卡数据、关卡推进、隐藏要素、掉落、Boss 战；
+- **成长与解锁**：强化系统（改变武器行为）、永久成长、存档；
+- **双人与表现**：本地双人、相机（含双人）、HUD、强化选择 UI、暂停/菜单/关卡切换；
+- **反馈与基础设施**：音频、VFX、输入、配置/数据驱动、测试。
+
+MVP 涵盖 25 个系统，Alpha 推迟 2 个跨局系统（永久成长 + 存档），Full Vision 不引入新系统，
+只做内容扩展（更多关卡、Boss、强化、难度模式）。
+
+---
+
+## Systems Enumeration
+
+| # | System Name | Category | Priority | Status | Design Doc | Depends On |
+|---|-------------|----------|----------|--------|------------|------------|
+| 1 | Tank Movement (坦克移动) | Gameplay | MVP | Not Started | — | Input, Config |
+| 2 | Primary Weapon (主武器) | Gameplay | MVP | Not Started | — | Tank Movement, Damage Resolution, Resources, VFX, Audio |
+| 3 | Charged Weapon (充能武器) | Gameplay | MVP | Not Started | — | Primary Weapon, Resources, VFX, Audio |
+| 4 | Armor Counter / Duang (装甲反冲) | Gameplay | MVP | Not Started | — | Tank Movement, Damage Resolution, Resources, VFX, Audio, Primary Weapon |
+| 5 | Explosions / Chain Reactions (爆炸/连锁爆炸) | Gameplay | MVP | Not Started | — | Damage Resolution, VFX, Audio |
+| 6 | Upgrades / Power-ups (强化系统) | Progression | MVP | Not Started | — | Primary Weapon, Charged Weapon, Armor Counter, Explosions, Resources |
+| 7 | Local Co-op (本地双人) | Gameplay | MVP | Not Started | — | Tank Movement, Resources, Camera, Input, Pickups |
+| 8 | Level Progression (关卡推进) | Gameplay | MVP | Not Started | — | Level Data, Enemy AI, Destructible Environment |
+| 9 | Boss Encounter (Boss 战) | Gameplay | MVP | Not Started | — | Enemy AI, Explosions, Armor Counter, VFX, Audio |
+| 10 | Hidden Content (隐藏要素) (inferred) | Gameplay | MVP | Not Started | — | Destructible Environment, Level Data, Level Progression |
+| 11 | Enemy AI (敌人 AI) (inferred) | Gameplay | MVP | Not Started | — | Damage Resolution, Resources, Tank Movement (player ref) |
+| 12 | Damage Resolution (生命与伤害结算) (inferred) | Core | MVP | Not Started | — | Config |
+| 13 | Resources (资源系统) (inferred) | Core | MVP | Not Started | — | Config, Damage Resolution |
+| 14 | Loot / Pickups (掉落/拾取) (inferred) | Economy | MVP | Not Started | — | Resources, Damage Resolution |
+| 15 | Camera (含双人) (inferred) | Core | MVP | Not Started | — | Tank Movement, Local Co-op |
+| 16 | Destructible Environment (可破坏环境) (inferred) | Gameplay | MVP | Not Started | — | Explosions, Level Data |
+| 17 | Level Data / TileMapLayer (关卡数据) (inferred) | Core | MVP | Not Started | — | Config |
+| 18 | HUD (inferred) | UI | MVP | Not Started | — | Damage Resolution, Resources, Upgrades, Local Co-op |
+| 19 | Upgrade Selection UI (强化选择 UI) (inferred) | UI | MVP | Not Started | — | Upgrades |
+| 20 | Pause / Menu / Level Flow (inferred) | UI | Vertical Slice | Not Started | — | Level Progression, Meta-Progression, Save |
+| 21 | Meta-Progression (永久成长) | Progression | Alpha | Not Started | — | Save, Upgrades |
+| 22 | Save / Persistence (存档系统) (inferred) | Persistence | Alpha | Not Started | — | Config |
+| 23 | Audio Feedback (音频反馈) (inferred) | Audio | MVP | Not Started | — | Config |
+| 24 | VFX (视觉特效) (inferred) | Core | MVP | Not Started | — | Config |
+| 25 | Input / Remapping (输入系统) (inferred) | Core | MVP | Approved | [input-remapping.md](input-remapping.md) | Config |
+| 26 | Config / Data-Driven (配置/数据驱动) (inferred) | Core | MVP | Approved | [config-data-driven.md](config-data-driven.md) | — |
+| 27 | Test Infrastructure (GUT) (inferred) | Meta | MVP | Not Started | — | — |
+
+> "(inferred)" marks systems not explicitly named in `game-concept.md` but required
+> for the concept's stated mechanics, pillars, or coding standards (e.g., the
+> data-driven values rule and the GUT testing requirement come from CLAUDE.md
+> coding standards).
+
+---
+
+## Categories
+
+| Category | Description | Systems |
+|----------|-------------|---------|
+| **Core** | Foundation systems everything depends on | Damage Resolution, Resources, Camera, Level Data, VFX, Input, Config |
+| **Gameplay** | The systems that make the game fun | Tank Movement, Primary Weapon, Charged Weapon, Armor Counter, Explosions, Local Co-op, Level Progression, Boss Encounter, Hidden Content, Enemy AI, Destructible Environment |
+| **Progression** | How the player grows over time | Upgrades, Meta-Progression |
+| **Economy** | Resource creation and consumption | Loot / Pickups |
+| **Persistence** | Save state and continuity | Save / Persistence |
+| **UI** | Player-facing information displays | HUD, Upgrade Selection UI, Pause / Menu / Level Flow |
+| **Audio** | Sound and music systems | Audio Feedback |
+| **Meta** | Systems outside the core game loop | Test Infrastructure (GUT) |
+
+---
+
+## Priority Tiers
+
+| Tier | Definition | Target Milestone | Design Urgency |
+|------|------------|------------------|----------------|
+| **MVP** | 核心循环的必需系统：手感 + 爆炸 + Duang 反冲 + 关卡 + 双人 + Boss | Vertical Slice | Design FIRST |
+| **Vertical Slice** | 完整可玩切片所需的流程系统（暂停/关卡切换） | Vertical Slice | Design SECOND |
+| **Alpha** | 跨局持久化与永久成长，先验证单局闭环再扩展 | Alpha | Design THIRD |
+| **Full Vision** | 不增加新系统；只做内容扩展（更多关卡/Boss/强化/难度） | Beta / Release | Design as needed |
+
+---
+
+## Dependency Map
+
+### Foundation Layer (no dependencies)
+
+1. **#25 Input / Remapping** — 双玩家热插拔、键鼠 + 双手柄混用是入场券。
+2. **#26 Config / Data-Driven** — coding-standards 强制数值外部化，所有战斗系统都要走它。
+3. **#27 Test Infrastructure (GUT)** — balance/伤害/反冲必须有自动化测试。
+4. **#22 Save / Persistence** — 序列化层；技术上零依赖（但配置层会先成型），承载所有跨局进度。
+
+### Core Layer (depends on foundation)
+
+1. **#1 Tank Movement** — depends on: Input, Config
+2. **#12 Damage Resolution** — depends on: Config
+3. **#13 Resources** — depends on: Config, Damage Resolution
+4. **#23 Audio Feedback** — depends on: Config（消费方在 Feature 层）
+5. **#24 VFX** — depends on: Config（消费方在 Feature 层）
+6. **#17 Level Data / TileMapLayer** — depends on: Config
+7. **#15 Camera (含双人)** — depends on: Tank Movement, Local Co-op（接受 N 玩家位置契约，由相机定义，双人调用）
+
+### Feature Layer (depends on core)
+
+1. **#2 Primary Weapon** — depends on: Tank Movement, Damage Resolution, Resources, VFX, Audio
+2. **#5 Explosions / Chain Reactions** — depends on: Damage Resolution, VFX, Audio
+3. **#3 Charged Weapon** — depends on: Primary Weapon, Resources, VFX, Audio
+4. **#4 Armor Counter (Duang)** — depends on: Tank Movement, Damage Resolution, Resources, VFX, Audio, Primary Weapon
+5. **#16 Destructible Environment** — depends on: Explosions, Level Data
+6. **#11 Enemy AI** — depends on: Damage Resolution, Resources, Tank Movement (as player target reference)
+7. **#14 Loot / Pickups** — depends on: Resources, Damage Resolution
+
+### Higher Feature Layer (depends on combat & level)
+
+1. **#8 Level Progression** — depends on: Level Data, Enemy AI, Destructible Environment
+2. **#10 Hidden Content** — depends on: Destructible Environment, Level Data, Level Progression
+3. **#6 Upgrades** — depends on: Primary Weapon, Charged Weapon, Armor Counter, Explosions, Resources
+4. **#9 Boss Encounter** — depends on: Enemy AI, Explosions, Armor Counter, VFX, Audio
+5. **#21 Meta-Progression** — depends on: Save, Upgrades
+6. **#7 Local Co-op** — depends on: Tank Movement, Resources, Camera, Input, Loot
+
+### Presentation Layer
+
+1. **#18 HUD** — depends on: Damage Resolution, Resources, Upgrades, Local Co-op
+2. **#19 Upgrade Selection UI** — depends on: Upgrades
+3. **#20 Pause / Menu / Level Flow** — depends on: Level Progression, Meta-Progression, Save
+
+---
+
+## Recommended Design Order
+
+| Order | System | Priority | Layer | Agent(s) | Est. Effort |
+|-------|--------|----------|-------|----------|-------------|
+| 1 | Config / Data-Driven (#26) | MVP | Foundation | systems-designer + technical-director | M |
+| 2 | Input / Remapping (#25) | MVP | Foundation | systems-designer + ux-designer | S |
+| 3 | Test Infrastructure (#27) | MVP | Foundation | qa-lead + lead-programmer | S |
+| 4 | Tank Movement (#1) | MVP | Core | game-designer + godot-specialist | L |
+| 5 | Damage Resolution (#12) | MVP | Core | systems-designer | M |
+| 6 | Resources (#13) | MVP | Core | systems-designer + economy-designer | M |
+| 7 | VFX (#24) | MVP | Core | technical-artist + art-director | M |
+| 8 | Audio Feedback (#23) | MVP | Core | sound-designer + audio-director | M |
+| 9 | Camera incl. Co-op (#15) | MVP | Core | game-designer + godot-specialist | M |
+| 10 | Primary Weapon (#2) | MVP | Feature | game-designer + systems-designer | M |
+| 11 | Explosions / Chain (#5) | MVP | Feature | game-designer + technical-artist | M |
+| 12 | Charged Weapon (#3) | MVP | Feature | game-designer + systems-designer | M |
+| 13 | Armor Counter / Duang (#4) | MVP | Feature | game-designer + systems-designer | L |
+| 14 | Destructible Environment (#16) | MVP | Feature | game-designer + level-designer | M |
+| 15 | Enemy AI (#11) | MVP | Feature | ai-programmer + game-designer | L |
+| 16 | Level Data / TileMapLayer (#17) | MVP | Core | level-designer + godot-specialist | M |
+| 17 | Loot / Pickups (#14) | MVP | Feature | economy-designer | S |
+| 18 | Level Progression (#8) | MVP | Higher Feature | level-designer | M |
+| 19 | Hidden Content (#10) | MVP | Higher Feature | level-designer + game-designer | S |
+| 20 | Upgrades (#6) | MVP | Higher Feature | systems-designer + game-designer | L |
+| 21 | Boss Encounter (#9) | MVP | Higher Feature | game-designer + level-designer + ai-programmer | L |
+| 22 | Local Co-op (#7) | MVP | Higher Feature | game-designer + ux-designer | M |
+| 23 | Upgrade Selection UI (#19) | MVP | Presentation | ux-designer + ui-programmer | S |
+| 24 | HUD (#18) | MVP | Presentation | ux-designer + ui-programmer | M |
+| 25 | Pause / Menu / Level Flow (#20) | Vertical Slice | Presentation | ux-designer + ui-programmer | M |
+| 26 | Save / Persistence (#22) | Alpha | Foundation | systems-designer + lead-programmer | M |
+| 27 | Meta-Progression (#21) | Alpha | Higher Feature | systems-designer + economy-designer | M |
+
+> Effort 估计：S = 1 session（单次专注的 GDD 写作）；M = 2-3 sessions；L = 4+ sessions。
+> 17 号关卡数据本来在依赖上属 Core，但放在战斗手感系统之后做的原因是：手感与战斗反馈是
+> 项目最大的风险，应优先验证；关卡数据可以在测试场地基础上后置补全。
+
+---
+
+## Circular Dependencies
+
+未发现真正的循环依赖。两个潜在风险点已通过契约方式提前消解：
+
+- **Camera (#15) ↔ Local Co-op (#7)**
+  消解方式：相机系统先提供"接受 N 玩家位置 + 缩放规则"的契约接口；本地双人系统调用契约，
+  不在双人系统内部反向定义相机行为。
+
+- **Upgrades (#6) ↔ Primary/Charged/Armor Counter/Explosions (#2/3/4/5)**
+  消解方式：武器/反冲/爆炸先做基础版本，但代码契约里预留 Modifier 接口。预计这点会在
+  ADR 中正式记录（"Weapon Modifier Pipeline"）。
+
+---
+
+## High-Risk Systems
+
+| System | Risk Type | Risk Description | Mitigation |
+|--------|-----------|-----------------|------------|
+| Tank Movement (#1) | Design (feel) | "高速重装"既要有重量感又要有机动爽感；调不好整个游戏塌 | 早期做手感原型；多组参数 A/B；可由设计走 /vertical-slice 阶段实测 |
+| Camera (#15) | Design + Tech | 双人同屏镜头会导致玩家间距、可读性、缩放冲突 | 优先设计 N-player 镜头契约；与双人原型配套测试 |
+| Audio Feedback (#23) | Design (feel) | 没有金属反冲、爆炸、击退的音感，"爆炸即反馈"支柱失败 | 设计阶段就编排关键音效与混音规则；GDD 必须列出反冲/爆炸/破甲三类的音频契约 |
+| VFX (#24) | Design (feel) + Tech (perf) | 震屏、hit-stop、粒子、碎片若不到位则爽感失败；过量则掉帧 | 与音频同步设计；性能预算 60FPS 16.6ms 强制约束 |
+| Enemy AI (#11) | Design + Tech | 普通敌人 + 精英 + Boss 共用框架；早期定型影响所有 encounter 设计 | GDD 阶段设计层级状态机或 BT；ADR 记录 AI 框架决策 |
+| Config / Data-Driven (#26) | Tech (architectural) | 几乎所有战斗系统依赖；早期定错会造成全面返工 | 优先设计；技术总监审查；在 ADR 中冻结 |
+| Armor Counter (#4) | Design (feel) + Balance | 判定窗口、视觉反馈、资源刷新规则三者必须互相吻合，否则 Duang 不爽 | 数值与窗口都要可调（走 Config）；需要 GUT 写专门测试 |
+| Boss Encounter (#9) | Scope | Boss 是 MVP 必需但制作成本最高；做不完会拖累整个 MVP | 先做 1 个；阶段、弱点、处决从最少做起；预留扩展但不预设量 |
+| Local Co-op (#7) | Design + Scope | 镜头、敌人密度、资源分配、UI 都要服务双人 | 在双人系统 GDD 写之前确保 Input/Camera/Resources/HUD 都把双人作为一等公民设计 |
+
+---
+
+## Progress Tracker
+
+| Metric | Count |
+|--------|-------|
+| Total systems identified | 27 |
+| Design docs started | 2 |
+| Design docs reviewed | 2 |
+| Design docs approved | 2 |
+| MVP systems designed | 2/24 |
+| Vertical Slice systems designed | 0/1 |
+| Alpha systems designed | 0/2 |
+
+---
+
+## Next Steps
+
+- [ ] Review and approve this systems enumeration
+- [ ] Design MVP-tier Foundation systems first (Config → Input → Test Infra)
+- [ ] Then Core combat skeleton (Tank Movement → Damage → Resources → VFX → Audio → Camera)
+- [ ] Then combat identity (Primary Weapon → Explosions → Charged → Duang → Destructibles → Enemy AI)
+- [ ] Run `/design-review` on each completed GDD
+- [ ] Run `/gate-check systems-design` when all MVP GDDs are complete
+- [ ] Validate the highest-risk systems via `/vertical-slice` before committing to Production

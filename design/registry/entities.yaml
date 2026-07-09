@@ -37,7 +37,7 @@
 #   Each entry: name, status, source, referenced_by[], attributes{}, added, revised
 
 version: 1
-last_updated: ""
+last_updated: "2026-06-22"
 
 # ─── ENTITIES ────────────────────────────────────────────────────────────────
 # Named game-world objects: enemies, NPCs, characters, factions, bosses.
@@ -106,7 +106,105 @@ items: []
 #   output_range[min, max], added
 # Optional: expression (the actual formula), notes
 
-formulas: []
+formulas:
+  - name: radial_deadzone_rescale
+    status: active
+    source: design/gdd/input-remapping.md
+    referenced_by:
+      - design/gdd/input-remapping.md
+    variables:
+      - raw_move_vector
+      - deadzone
+    output_range: [0.0, 1.0]
+    expression: "raw_dir * clamp((raw_mag - deadzone) / (1 - deadzone), 0, 1)"
+    notes: "F-1. Magnitude-based stick deadzone + rescale. Output is a Vector2
+      whose magnitude is 0.0–1.0. Consumed by Tank Movement (#1) as the cleaned
+      move vector before F-2. deadzone default 0.18 (player preference)."
+    added: 2026-06-22
+    revised: ""
+  - name: sensitivity_curve_move_vector
+    status: active
+    source: design/gdd/input-remapping.md
+    referenced_by:
+      - design/gdd/input-remapping.md
+    variables:
+      - rescaled_move_vector
+      - move_response_curve
+      - move_sensitivity
+    output_range: [0.0, 1.0]
+    expression: "rescaled_dir * clamp((rescaled_mag ^ move_response_curve) * move_sensitivity, 0, 1)"
+    notes: "F-2. Applies exponent response curve + linear multiplier to the F-1
+      output, then saturates final movement intent to magnitude 0.0–1.0. Input
+      never outputs over-unity movement intent; movement speed/acceleration remain
+      owned by Tank Movement (#1)."
+    added: 2026-06-22
+    revised: 2026-06-22
+  - name: mouse_aim_direction
+    status: active
+    source: design/gdd/input-remapping.md
+    referenced_by:
+      - design/gdd/input-remapping.md
+    variables:
+      - mouse_world_pos
+      - player_world_pos
+      - aim_epsilon
+      - last_valid_or_default_aim_dir
+    output_range: [0.0, 1.0]
+    expression: "normalize(mouse_world_pos - player_world_pos) if aim_distance > aim_epsilon else last_valid_or_default_aim_dir"
+    notes: "F-3. Positional mouse aim — output is a unit Vector2 (magnitude 1.0).
+      Degenerate case returns the per-player last valid aim direction or Config
+      default aim direction on first frame to avoid NaN/flicker. Consumed by
+      Primary Weapon (#2) and Charged Weapon (#3)."
+    added: 2026-06-22
+    revised: 2026-06-22
+  - name: charge_hold_duration
+    status: active
+    source: design/gdd/input-remapping.md
+    referenced_by:
+      - design/gdd/input-remapping.md
+    variables:
+      - current_time_seconds
+      - hold_start_time_seconds
+      - max_reported_hold_seconds
+    output_range: [0.0, 300.0]
+    expression: "held_seconds = clamp(max(0, current_time_seconds - hold_start_time_seconds), 0, max_reported_hold_seconds); released_held_seconds latches held_seconds on normal release"
+    notes: "F-4. Raw held-duration reporting for charge_weapon. Input reports
+      held_seconds while held and released_held_seconds on normal release; canceled
+      releases report 0.0. All charge thresholds/tiers/scaling are owned by Charged
+      Weapon (#3). Hard reporting cap defaults to 300s."
+    added: 2026-06-22
+    revised: 2026-06-22
+  - name: aim_stick_deadzone_direction
+    status: active
+    source: design/gdd/input-remapping.md
+    referenced_by:
+      - design/gdd/input-remapping.md
+    variables:
+      - raw_aim_vector
+      - aim_deadzone
+      - last_valid_or_default_aim_dir
+    output_range: [0.0, 1.0]
+    expression: "has_aim=false and aim_direction=last_valid_or_default_aim_dir if raw_aim_mag <= clamp(aim_deadzone,0,0.70), else has_aim=true and aim_direction=normalize(raw_aim_vector)"
+    notes: "F-5. Stick/digital aim deadzone and direction. MVP output is
+      direction-only; aim_response_curve is intentionally not exposed in MVP."
+    added: 2026-06-22
+    revised: 2026-06-22
+  - name: input_buffer_validity
+    status: active
+    source: design/gdd/input-remapping.md
+    referenced_by:
+      - design/gdd/input-remapping.md
+    variables:
+      - current_time_seconds
+      - pressed_at_seconds
+      - input_buffer_ms
+    output_range: [0.0, 1.0]
+    expression: "(current_time_seconds - pressed_at_seconds) <= (input_buffer_ms / 1000.0)"
+    notes: "F-6. Timing-critical input buffer validity for armor_counter,
+      dash_ram, fire_primary, and charge release edges. Consumers own success
+      windows; Input owns edge timestamp and buffer expiry reporting."
+    added: 2026-06-22
+    revised: ""
 
 # Example:
 #
@@ -139,7 +237,21 @@ formulas: []
 #
 # Required fields: name, status, source, referenced_by, value, unit, added
 
-constants: []
+constants:
+  - name: boot_load_budget
+    status: active
+    source: design/gdd/config-data-driven.md
+    referenced_by:
+      - design/gdd/config-data-driven.md
+    value: 500
+    unit: ms
+    notes: "CI aggregate ceiling for total catalog warm-up at game start (Σ load_ms +
+      Σ validate_ms across all configs). Asserted in CI by
+      tests/integration/config/boot_budget_test.gd. Tuning knob `boot_budget_ms`
+      in CatalogConfig allows override in [50, 1000]; bumping the default
+      requires updating both this registry entry and the test default."
+    added: 2026-06-16
+    revised: 2026-06-22
 
 # Example:
 #

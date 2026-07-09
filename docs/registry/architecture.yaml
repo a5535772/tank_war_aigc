@@ -30,7 +30,7 @@
 #   Superseded entries:     Grep pattern="status: superseded"
 
 version: 1
-last_updated: ""
+last_updated: "2026-07-08"
 
 # ─── STATE OWNERSHIP ─────────────────────────────────────────────────────────
 # Who is the authoritative owner of each piece of shared game state.
@@ -43,7 +43,64 @@ last_updated: ""
 # interface: how other systems access this state (read-only property, method call,
 #   signal, shared resource, etc.) — this is the contract other ADRs depend on.
 
-state_ownership: []
+state_ownership:
+  - state: catalog_loaded_config_instances
+    status: active
+    owner_system: config-catalog
+    adr: docs/architecture/adr-0001-config-catalog-architecture.md
+    interface: "ConfigReader.get_typed(key: StringName, expected: Script) -> BaseConfig (read-only); per Rule 11 catalog-owned instances are treated as immutable."
+    write_access: config-catalog-only   # only catalog can populate via load_all; gameplay code mutation is P0 bug per Rule 11/12
+    referenced_by:
+      - docs/architecture/adr-0001-config-catalog-architecture.md
+    added: 2026-06-16
+    revised: ""
+
+  - state: catalog_state_machine
+    status: active
+    owner_system: config-catalog
+    adr: docs/architecture/adr-0001-config-catalog-architecture.md
+    interface: "ConfigCatalog.state() -> CatalogState (Uninitialized=0, Loading=1, ValidationFailed=2, Ready=3, ReadyDegraded=4); ConfigCatalog.await_ready() -> Signal — required by every autoload reading config (Rule 25)"
+    write_access: config-catalog-only
+    referenced_by:
+      - docs/architecture/adr-0001-config-catalog-architecture.md
+    added: 2026-06-16
+    revised: ""
+
+  - state: player_input_frame_current_tick
+    status: active
+    owner_system: input-system
+    adr: docs/architecture/adr-0002-input-architecture.md
+    interface: "InputReader.get_frame(player_slot: int) -> PlayerInputFrame (read-only snapshot for current fixed physics tick; consumers treat frames as immutable after publication)"
+    write_access: input-system-only
+    referenced_by:
+      - docs/architecture/adr-0002-input-architecture.md
+      - design/gdd/input-remapping.md
+    added: 2026-07-08
+    revised: ""
+
+  - state: input_device_ownership
+    status: active
+    owner_system: input-system
+    adr: docs/architecture/adr-0002-input-architecture.md
+    interface: "Internal per-slot device ownership table; queried via InputReader.get_active_source(player_slot: int, action: StringName) -> InputSource; mutated only via claim_slot/release_slot/reassign_slot/device_recovery_* public APIs"
+    write_access: input-system-only
+    referenced_by:
+      - docs/architecture/adr-0002-input-architecture.md
+      - design/gdd/input-remapping.md
+    added: 2026-07-08
+    revised: ""
+
+  - state: input_binding_profiles
+    status: active
+    owner_system: input-system
+    adr: docs/architecture/adr-0002-input-architecture.md
+    interface: "Per-player slot InputBindingProfile Resource (schema version 1); persistence delegated to Save/Persistence #22; mutation only via remap transaction APIs"
+    write_access: input-system-only   # UI remap calls InputReader transactional APIs; Save reads serializable copy
+    referenced_by:
+      - docs/architecture/adr-0002-input-architecture.md
+      - design/gdd/input-remapping.md
+    added: 2026-07-08
+    revised: ""
 
 # Example:
 #
@@ -71,7 +128,113 @@ state_ownership: []
 #
 # pattern options: signal | direct_call | event_bus | shared_resource | rpc | none
 
-interfaces: []
+interfaces:
+  - contract: catalog_state_change
+    status: active
+    pattern: signal
+    producer: config-catalog
+    consumers:
+      - config-catalog            # internal observers
+      - any-system-awaiting-ready # via await_ready()
+    adr: docs/architecture/adr-0001-config-catalog-architecture.md
+    signal_signature: "state_changed(old: int, new: int)  # CatalogState enum order is part of public contract"
+    referenced_by:
+      - docs/architecture/adr-0001-config-catalog-architecture.md
+    added: 2026-06-16
+    revised: ""
+
+  - contract: catalog_ready
+    status: active
+    pattern: signal
+    producer: config-catalog
+    consumers:
+      - every-autoload-reading-config  # Rule 25 awaits this
+    adr: docs/architecture/adr-0001-config-catalog-architecture.md
+    signal_signature: "ready_completed(degraded: bool, degraded_keys: Array[StringName])  # fires for both Ready and ReadyDegraded; deferred re-emit on late await_ready()"
+    referenced_by:
+      - docs/architecture/adr-0001-config-catalog-architecture.md
+    added: 2026-06-16
+    revised: ""
+
+  - contract: catalog_validation_failure
+    status: active
+    pattern: signal
+    producer: config-catalog
+    consumers:
+      - boot-handler             # aborts CI/pre-release on this
+    adr: docs/architecture/adr-0001-config-catalog-architecture.md
+    signal_signature: "validation_failed(errors: Array[String])  # strict mode only; one emission per load_all"
+    referenced_by:
+      - docs/architecture/adr-0001-config-catalog-architecture.md
+    added: 2026-06-16
+    revised: ""
+
+  - contract: modifier_layer_change
+    status: active
+    pattern: signal
+    producer: any-modifier-layer-owning-system   # UserPreferences, DifficultyManager, UpgradeManager, PlatformProfile
+    consumers:
+      - any-system-caching-effective-cfg         # invalidates cached effective_cfg when its catalog key appears in affected_keys
+    adr: docs/architecture/adr-0001-config-catalog-architecture.md
+    signal_signature: "layer_changed(layer_id: StringName, affected_keys: Array[StringName])  # affected_keys are catalog config keys (e.g., &\"explosions\"), NOT field names"
+    referenced_by:
+      - docs/architecture/adr-0001-config-catalog-architecture.md
+    added: 2026-06-16
+    revised: ""
+
+  - contract: catalog_config_changed
+    status: active
+    pattern: signal
+    producer: config-catalog                # debug/editor build only; never in release
+    consumers:
+      - debug-tooling
+    adr: docs/architecture/adr-0001-config-catalog-architecture.md
+    signal_signature: "config_changed(key: StringName)  # debug-only; release build asserts no emission"
+    referenced_by:
+      - docs/architecture/adr-0001-config-catalog-architecture.md
+    added: 2026-06-16
+    revised: ""
+
+  - contract: input_semantic_event
+    status: active
+    pattern: signal
+    producer: input-system
+    consumers:
+      - ui-router               # safe-escape, focus navigation, dialogs
+      - audio-system            # maps semantic events to SFX/music/haptics
+    adr: docs/architecture/adr-0002-input-architecture.md
+    signal_signature: "semantic_event(event_name: StringName, payload: Dictionary) — payload fields: player_slot:int, device_class:StringName, context:InputContext, action:StringName, reason_code:int, severity:int, device_label:String, is_reconnect:bool"
+    referenced_by:
+      - docs/architecture/adr-0002-input-architecture.md
+      - design/gdd/input-remapping.md
+    added: 2026-07-08
+    revised: ""
+
+  - contract: input_system_fault
+    status: active
+    pattern: signal
+    producer: input-system
+    consumers:
+      - pause-menu-level-flow   # shows non-blocking fault warning or forces soft reset
+    adr: docs/architecture/adr-0002-input-architecture.md
+    signal_signature: "input_system_fault(error_code: int, message: String)"
+    referenced_by:
+      - docs/architecture/adr-0002-input-architecture.md
+    added: 2026-07-08
+    revised: ""
+
+  - contract: device_recovery_api
+    status: active
+    pattern: direct_call
+    producer: ui-router            # calls after user confirms reconnect/reassign
+    consumer: input-system
+    adr: docs/architecture/adr-0002-input-architecture.md
+    method_signature: "InputReader.device_recovery_accept(player_slot:int, device_id:int); InputReader.device_recovery_confirm_reassignment(player_slot:int, new_device_id:int)"
+    referenced_by:
+      - docs/architecture/adr-0002-input-architecture.md
+      - design/gdd/input-remapping.md
+    added: 2026-07-08
+    revised: ""
 
 # Example:
 #
@@ -100,7 +263,45 @@ interfaces: []
 # Register a budget when an ADR explicitly claims a frame time allocation.
 # The registry lets /architecture-review verify the total doesn't exceed the target.
 
-performance_budgets: []
+performance_budgets:
+  - target_fps: 60
+    total_frame_budget_ms: 16.6
+    platform: PC                  # PC (Steam / Epic) per technical-preferences.md
+    adr: docs/architecture/adr-0001-config-catalog-architecture.md   # ADR-0001 ratifies the project-wide baseline as the first ADR; future "performance-targets" ADR may supersede this entry
+    notes: "Project-wide frame budget. Reference hardware: TARGET = Steam Deck OLED, FLOOR = low-end-PC composite (Steam survey ~25th-percentile circa 2026: GTX 1060 / Ryzen 5 1600 / 8 GB). Per ADR-0001 Decision 3."
+    added: 2026-06-16
+    revised: ""
+
+  - system: config-catalog
+    status: active
+    budget_ms: ""                 # not a per-frame budget — Config does not run per-frame. See boot_load_ms below.
+    boot_load_ms_ci_safety: 500   # cold/headless CI median, FLOOR-anchored, AC-Budget-01 BLOCKING gate
+    boot_load_ms_warm_target: deferred-pending-steam-deck-measurement   # AC-Budget-01 evidence-backed; ADR amendment when measured
+    aggregate_sub_budgets:
+      file_load_ms_total: 300
+      validate_ms_total: 100
+      catalog_invariant_ms_total: 50
+    adr: docs/architecture/adr-0001-config-catalog-architecture.md
+    notes: "Boot-time only; catalog does no per-frame work in Ready state. Per-instance regression-attribution alarms (per F-4) are not aggregated budget gates."
+    referenced_by:
+      - docs/architecture/adr-0001-config-catalog-architecture.md
+    added: 2026-06-16
+    revised: ""
+
+  - system: input-system
+    status: active
+    budget_ms: 0.50               # average per 2-player fixed tick
+    p95_budget_ms: 0.75
+    worst_case_ms: 1.0
+    target_fps: 60
+    platform: PC
+    adr: docs/architecture/adr-0002-input-architecture.md
+    notes: "Per-fixed-tick (physics tick) budget for two active players; includes event accumulation, formula execution (F-1–F-6), source arbitration, frame publishing, and semantic signal emission. Object pooling eliminates steady-state GC allocations."
+    referenced_by:
+      - docs/architecture/adr-0002-input-architecture.md
+      - design/gdd/input-remapping.md
+    added: 2026-07-08
+    revised: ""
 
 # Example:
 #
@@ -131,7 +332,62 @@ performance_budgets: []
 # Register an API decision when the choice is non-obvious and other ADRs might
 # make a different choice for the same purpose without knowing this was decided.
 
-api_decisions: []
+api_decisions:
+  - purpose: csv_to_tres_conversion
+    status: active
+    api: "build-script via godot --headless --script tools/import/csv_to_tres.gd"
+    not: "EditorImportPlugin"     # explicitly rejected for determinism + headless-friendliness
+    adr: docs/architecture/adr-0001-config-catalog-architecture.md
+    reason: "Determinism (byte-identical .tres across machines) and headless CI cleanliness outweigh designer DX convenience at MVP scale (~17 configs). EditorImportPlugin remains addable later as a thin wrapper over the same code path."
+    referenced_by:
+      - docs/architecture/adr-0001-config-catalog-architecture.md
+    added: 2026-06-16
+    revised: ""
+
+  - purpose: config_keys_constants_emission
+    status: active
+    api: "hand-authored src/core/config/config_keys.gd + manifest CI grep (tools/ci/check_config_keys_manifest_sync.sh)"
+    not: "build-time codegen"     # deferred until catalog cardinality > 30 OR a 2nd drift incident
+    adr: docs/architecture/adr-0001-config-catalog-architecture.md
+    reason: "At MVP catalog scale (~17 configs), drift cost is negligible vs the cost of writing/maintaining a codegen tool. CI grep catches drift cheaply."
+    referenced_by:
+      - docs/architecture/adr-0001-config-catalog-architecture.md
+    added: 2026-06-16
+    revised: ""
+
+  - purpose: lkg_fallback_loading
+    status: active
+    api: "lazy-load on primary failure (resolved by ConfigCatalog._lazy_lkg_resolve)"
+    not: "eager-load all LKG copies on boot"   # banned via tools/ci/check_no_eager_lkg.sh
+    adr: docs/architecture/adr-0001-config-catalog-architecture.md
+    reason: "Happy-path boot is the dominant case; eager-loading doubles I/O for a release-mode rarity. Failure-path bound at 2× happy-path budget = 1000 ms is acceptable."
+    referenced_by:
+      - docs/architecture/adr-0001-config-catalog-architecture.md
+    added: 2026-06-16
+    revised: ""
+
+  - purpose: deep_copy_for_effective_configs
+    status: active
+    api: "Resource.duplicate_deep() (Godot 4.5+)"
+    not: "Resource.duplicate(true)"   # deprecated for nested resources per docs/engine-reference/godot/deprecated-apis.md
+    adr: docs/architecture/adr-0001-config-catalog-architecture.md   # GDD config-data-driven.md Rule 20 also forbids; ADR-0001 ratifies as project-wide stance
+    reason: "duplicate(true) semantics for nested Resources are different from duplicate_deep() and deprecated as of 4.5. Catalog effective-config copies must use duplicate_deep() exclusively. Test seam (MockResourceDuplicateSpy) wraps both for verification (AC-Layer-01)."
+    referenced_by:
+      - docs/architecture/adr-0001-config-catalog-architecture.md
+    added: 2026-06-16
+    revised: ""
+
+  - purpose: input_physics_tick_scheduling
+    status: active
+    api: "SceneTree.physics_frame.connect(handler, CONNECT_PRIORITY_BEFORE_DEFAULT) at priority -100"
+    not: "relying on _physics_process process_priority (which has no effect on physics tick ordering)"
+    adr: docs/architecture/adr-0002-input-architecture.md
+    reason: "Godot physics_frame signal with explicit priority guarantees InputReader publishes PlayerInputFrames before any default-priority _physics_process consumer runs. process_priority only affects _process, not _physics_process."
+    referenced_by:
+      - docs/architecture/adr-0002-input-architecture.md
+      - design/gdd/input-remapping.md
+    added: 2026-07-08
+    revised: ""
 
 # Example:
 #
@@ -157,7 +413,102 @@ api_decisions: []
 # Register a pattern when an ADR explicitly bans it AND other ADRs might
 # unknowingly use it (i.e., it's a tempting but wrong approach for this project).
 
-forbidden_patterns: []
+forbidden_patterns:
+  - pattern: hardcoded_gameplay_values
+    status: active
+    description: "Gameplay-affecting numbers, parameters, and reference data MUST live in external Config Resources (.tres), never as literal tuning values in gameplay .gd scripts."
+    why: "Designer iteration without recompile; AI-agent tuning safety; canonical implementation of the CLAUDE.md coding-standards rule."
+    adr: docs/architecture/adr-0001-config-catalog-architecture.md
+    enforced_by: "code review + per-system tuning-knob audits"
+    added: 2026-06-16
+
+  - pattern: gameplay_code_reads_csv_directly
+    status: active
+    description: "Gameplay code under src/gameplay/** must never call load(), preload(), or ResourceLoader.load() against a .csv path. CSV is authoring-only; gameplay reads the imported .tres."
+    why: "CSV format is authoring-time convenience; runtime reads the typed .tres artifact. Mixing the two breaks the import pipeline contract."
+    adr: docs/architecture/adr-0001-config-catalog-architecture.md
+    enforced_by: "tools/ci/check_no_gameplay_csv_loads.sh (AC-CSV-02)"
+    added: 2026-06-16
+
+  - pattern: eager_load_lkg
+    status: active
+    description: "LKG copies (<config>_safe_default.tres) MUST be loaded lazily, only when a primary .tres fails. The Loading-state happy path must never open an _safe_default.tres."
+    why: "Happy-path boot is dominant; eager loading doubles I/O for a release-mode rarity. Decision 5 of ADR-0001."
+    adr: docs/architecture/adr-0001-config-catalog-architecture.md
+    enforced_by: "tools/ci/check_no_eager_lkg.sh"
+    added: 2026-06-16
+
+  - pattern: production_imports_test_mocks
+    status: active
+    description: "Production code under src/** must never preload(), load(), or class_name-reference any script under tests/**. Test-side Mock* classes are tests-only consumers of production seam contracts."
+    why: "Inverted dependency direction; couples production builds to test fixtures."
+    adr: docs/architecture/adr-0001-config-catalog-architecture.md
+    enforced_by: "tools/ci/check_no_test_imports_in_src.sh"
+    added: 2026-06-16
+
+  - pattern: catalog_owned_resource_mutation
+    status: active
+    description: "Gameplay code must never mutate a Config instance returned by ConfigCatalog. Catalog-owned instances are read-only by convention; modifications go through the apply_layers pipeline producing a duplicate_deep() copy."
+    why: "Godot Resource has no enforced immutability; mutation is a P0 bug per Rule 11. Convention + static checks + tests are layered defence."
+    adr: docs/architecture/adr-0001-config-catalog-architecture.md
+    enforced_by: "code review + best-effort static checks (Tuning Knob: catalog_mutation_diagnostics_enabled)"
+    added: 2026-06-16
+
+  - pattern: editor_import_plugin_for_csv
+    status: active
+    description: "CSV → .tres conversion must NOT use EditorImportPlugin; build-script via godot --headless --script is canonical (Decision 1)."
+    why: "Determinism (byte-identical artifacts), headless-CI friendliness, no editor licensing/version coupling."
+    adr: docs/architecture/adr-0001-config-catalog-architecture.md
+    enforced_by: "ADR Alternative 1 rejection; CI runs the build-script path; if a future EditorImportPlugin is added, it MUST wrap the same csv_to_tres.gd code path"
+    added: 2026-06-16
+
+  - pattern: duplicate_true_for_nested_resources
+    status: active
+    description: "Resource.duplicate(true) is forbidden for nested-Resource graphs; use Resource.duplicate_deep() (4.5+) instead."
+    why: "duplicate(true) semantics differ from duplicate_deep() for nested resources and is deprecated as of 4.5 (per docs/engine-reference/godot/deprecated-apis.md). Rule 20 of GDD config-data-driven.md."
+    adr: docs/architecture/adr-0001-config-catalog-architecture.md
+    enforced_by: "code review + MockResourceDuplicateSpy negative-control test (AC-Layer-01)"
+    added: 2026-06-16
+
+  - pattern: cyclic_config_graph
+    status: active
+    description: "A *Config Resource graph must not contain cycles via typed Resource @export fields. BaseConfig.validate() runs a marker-set walk with depth-limit 8 to reject."
+    why: "duplicate_deep() behaviour on cyclic graphs is unverified pending engine spike (recorded as Engine Spike Follow-Up in ADR-0001). Until the spike resolves, cyclic graphs are forbidden."
+    adr: docs/architecture/adr-0001-config-catalog-architecture.md
+    enforced_by: "BaseConfig.validate() depth-8 marker walk; spike ADR may revise the heuristic"
+    added: 2026-06-16
+
+  - pattern: gameplay_code_direct_input_singleton_calls
+    status: active
+    description: "Production gameplay code outside src/core/input/** and approved remap-capture UI must not call Input.is_action_*, Input.get_vector, Input.get_axis, Input.get_action_strength, or InputMap.* directly. Use InputReader.get_frame() instead."
+    why: "Per-slot device ownership, context gating, test injection, and mixed input arbitration all require going through InputReader; direct reads bypass these layers and break co-op/testing."
+    adr: docs/architecture/adr-0002-input-architecture.md
+    enforced_by: "best-effort static CI scanner (advisory) + MockInputProxy integration tests + code review"
+    added: 2026-07-08
+
+  - pattern: storing_raw_inputevent_references
+    status: active
+    description: "Code must not store references to InputEvent objects received from _input() without calling event.duplicate(true). Godot pools and reuses InputEvent instances across frames; raw references will be silently overwritten."
+    why: "InputEvent pooling causes silent data corruption when references are retained across ticks; duplicate(true) creates an independent copy."
+    adr: docs/architecture/adr-0002-input-architecture.md
+    enforced_by: "code review + integration test verifying buffer contents after processing"
+    added: 2026-07-08
+
+  - pattern: unit_tests_use_parse_input_event
+    status: active
+    description: "Unit tests (tests/unit/**) must NOT call Input.parse_input_event(); they must use InputReader.inject_event() (MockInputProxy seam). parse_input_event() is only allowed in isolated integration test scenes."
+    why: "parse_input_event() fires global _input callbacks polluting test isolation; inject_event keeps unit tests hermetic and parallel-safe."
+    adr: docs/architecture/adr-0002-input-architecture.md
+    enforced_by: "code review + CI grep for parse_input_event in tests/unit/"
+    added: 2026-07-08
+
+  - pattern: raw_enum_integers_in_persistent_bindings
+    status: active
+    description: "Persistent InputBindingProfile serialization must use string key/button representations via OS.get_keycode_string() (not raw enum integers) to survive Godot version renumbering."
+    why: "Godot Key/JoyButton/JoyAxis enum integer values change between major versions; strings are stable via OS.find_keycode_from_string()."
+    adr: docs/architecture/adr-0002-input-architecture.md
+    enforced_by: "schema migration tests loading version-1 bindings with renamed enums"
+    added: 2026-07-08
 
 # Example:
 #
