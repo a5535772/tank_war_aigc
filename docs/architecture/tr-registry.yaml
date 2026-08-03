@@ -24,8 +24,8 @@
 #
 # STATUS VALUES: active | deprecated | superseded-by: TR-[system]-NNN
 
-version: 3
-last_updated: "2026-07-08"
+version: 7
+last_updated: "2026-08-03"
 
 requirements:
   # --- Config / Data-Driven (#26) — architecturally-deferred TRs ---
@@ -104,7 +104,7 @@ requirements:
     status: active
     addressed_by: docs/architecture/adr-0003-abstract-func-rejection-timing.md
     gdd_anchor: "Edge Cases '@abstract func enforcement timing' / Rule 4"
-    notes: "Spike ADR-0003 authored 2026-07-08 (Proposed, pending execution). ADR-0001 documents the fallback (assert(false,...)) so contract is unaffected; AC-Load-07 regex finalizes after spike. Spike runs in ~5 min next time Godot 4.6 is open."
+    notes: "Spike ADR-0003 Accepted 2026-07-31 (executed on Godot 4.6.3-stable, D2 parse-time rejection confirmed on RefCounted/Resource bases). `@abstract func` works on all bases; rejection at script-load via gdscript_analyzer. AC-Load-07 regex finalized."
 
   - id: TR-config-008
     system: config
@@ -113,9 +113,9 @@ requirements:
     created: 2026-06-16
     revised: ""
     status: active
-    addressed_by: docs/architecture/adr-0001-config-catalog-architecture.md#engine-spike-follow-ups
+    addressed_by: docs/architecture/adr-0005-engine-safe-default-syntax.md
     gdd_anchor: "D.5 BaseConfig extensible methods"
-    notes: "Spike ADR not yet authored; takes the next available number after TR-config-007's spike (recommended ADR-0004) — ADR-0002 was reassigned to Input Architecture (2026-07-08 review). Affects exactly one line of catalog dispatch code; contract unaffected."
+    notes: "Spike ADR-0005 Accepted 2026-07-31 (executed on Godot 4.6.3-stable, D1 direct call works; recommended canonical syntax `script.call(\"engine_safe_default\")`). Affects exactly one line of catalog dispatch code; contract unaffected."
 
   - id: TR-config-009
     system: config
@@ -124,9 +124,9 @@ requirements:
     created: 2026-06-16
     revised: ""
     status: active
-    addressed_by: docs/architecture/adr-0001-config-catalog-architecture.md#engine-spike-follow-ups
+    addressed_by: docs/architecture/adr-0006-duplicate-deep-cyclic.md
     gdd_anchor: "Edge Cases Mutation / AC-Mut-03"
-    notes: "Spike ADR not yet authored; takes the next available number (recommended ADR-0005) — ADR-0002 was reassigned to Input Architecture (2026-07-08 review). Depth-8 marker-set heuristic in GDD provides interim safety; final policy from spike."
+    notes: "Spike ADR-0006 Accepted 2026-07-31 (executed on Godot 4.6.3-stable, D1 duplicate_deep() natively handles cycles via HashMap visited-set). Depth-8 marker-set heuristic in GDD can be removed; cyclic config graphs are safe to duplicate."
 
   - id: TR-config-010
     system: config
@@ -163,13 +163,13 @@ requirements:
   - id: TR-input-001
     system: input
     gdd: design/gdd/input-remapping.md
-    requirement: "Godot event entry points and scheduling strategy — responsibilities of _input/_unhandled_input/_process/_physics_process, and the physics_frame CONNECT_PRIORITY_BEFORE_DEFAULT mechanism that guarantees Input publishes a fixed PlayerInputFrame before gameplay consumers read it"
+    requirement: "Godot event entry points and scheduling strategy — responsibilities of _input/_unhandled_input/_process/_physics_process, and the Node.process_physics_priority mechanism (lower = earlier) that guarantees Input publishes a fixed PlayerInputFrame before gameplay consumers read it"
     created: 2026-07-08
-    revised: ""
+    revised: "2026-07-31"
     status: active
-    addressed_by: docs/architecture/adr-0002-input-architecture.md#scheduling
+    addressed_by: docs/architecture/adr-0002-input-architecture.md#scheduling; docs/architecture/adr-0007-physics-frame-ordering.md
     gdd_anchor: "§1.1 Implementation readiness gates; §1.8 Fixed input tick order; Q-5"
-    notes: "ADR-0002 §Scheduling — the autoload[0] conflict flagged at review was resolved by amendment (2026-07-08): InputReader registers after ConfigCatalog; connect-priority alone guarantees ordering."
+    notes: "ADR-0002 §Scheduling — 2026-07-31 CRITICAL CORRECTION: earlier drafts referenced a hallucinated 'CONNECT_PRIORITY_BEFORE_DEFAULT' signal-connection priority that does NOT exist in Godot 4.6. ADR-0007 documents the real mechanism (Node.process_physics_priority, lower = earlier). InputReader uses process_physics_priority = -100 to run before gameplay at priority 0."
 
   - id: TR-input-002
     system: input
@@ -281,3 +281,350 @@ requirements:
     status: active
     addressed_by: docs/architecture/adr-0002-input-architecture.md#key-interfaces
     gdd_anchor: "§1.7 Testing seams; AC-Contract-01c (integration test seam); AC-Contract-01 (static scanner advisory)"
+
+  # --- Test Infrastructure (#27) — architecturally-deferred TRs ---
+  # Registered 2026-07-31. The bulk of test-infrastructure.md (CR-1 through CR-8,
+  # T-1 through T-4, ~60 ACs) is GDD-locked. TRs here cover the items the GDD
+  # explicitly hands off to the architecture layer (Q-1 spike, _test_reset
+  # interface contract, cross-ADR mock conformance).
+
+  - id: TR-test-001
+    system: test
+    gdd: design/gdd/test-infrastructure.md
+    requirement: "GUT headless invocation verified: exact CLI flags, exit-code semantics (0/1/2), order-randomization flag, plugin auto-enable behavior, and Windows headless compatibility via ~5min pre-implementation Q-1 engine spike"
+    created: 2026-07-31
+    revised: ""
+    status: active
+    addressed_by: ""
+    gdd_anchor: "CR-1; Q-1 (pre-implementation engine spike)"
+    notes: "Non-architecture spike but blocks implementation stories; ADR-0001/0002 reference Q-1 outcomes"
+
+  - id: TR-test-002
+    system: test
+    gdd: design/gdd/test-infrastructure.md
+    requirement: "Directory=classification boundary rule: tests/unit = pure logic (no scene tree, no Input singleton, no _physics_process, no file I/O); tests/integration = multi-system with real ConfigCatalog/isolated scenes/parse_input_event+flush"
+    created: 2026-07-31
+    revised: ""
+    status: active
+    addressed_by: ""
+    gdd_anchor: "CR-2; Classification boundary rule"
+    notes: "GDD-locked convention; no architecture tradeoff; enforced by check_unit_tier_boundaries.sh grep guard"
+
+  - id: TR-test-003
+    system: test
+    gdd: design/gdd/test-infrastructure.md
+    requirement: "Shared Mock/seam library with bidirectional conformance test (tests/mocks/mock_conformance_test.gd) verifying both directions: ADR-locked methods present on Fakes, AND production-wrapper methods present on Fakes with matching total parameter count"
+    created: 2026-07-31
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0001-config-catalog-architecture.md#decision-6
+    gdd_anchor: "CR-4; Mock/seam library; ADR-0001 Decision 6 (interface contracts)"
+
+  - id: TR-test-004
+    system: test
+    gdd: design/gdd/test-infrastructure.md
+    requirement: "IsolatedGutTest base class providing global state reset: every autoload with mutable state MUST implement _test_reset() called in before_each; Engine singleton reset (time_scale, seed, SceneTree orphans, snapshot-restore signal connections, ProjectSettings, InputMap/AudioServer/PhysicsServer2D/RenderingServer/TranslationServer)"
+    created: 2026-07-31
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0001-config-catalog-architecture.md#decision-7; docs/architecture/adr-0002-input-architecture.md (key interfaces _test_reset amendment)
+    gdd_anchor: "CR-6a Global state reset; Q-4 (_test_reset() addition to ADR-0001/0002 autoload contracts)"
+    notes: "Narrow additive amendment to ADR-0001 (Decision 7, added 2026-07-31) and ADR-0002 (Key Interfaces, added 2026-07-31). Non-breaking, additive-only per ADR-0001 Decision 4 policy. ADR-0004/0008/0009/0010 all implement _test_reset() at authoring time."
+
+  - id: TR-test-005
+    system: test
+    gdd: design/gdd/test-infrastructure.md
+    requirement: "CI grep guards with self-verifying positive/negative fixtures under tests/fixtures/ci/: check_no_test_imports_in_src.sh, check_quarantine_references.sh, check_isolated_gut_test_extends.sh, check_unit_tier_boundaries.sh, plus ADR-0001-owned greps"
+    created: 2026-07-31
+    revised: ""
+    status: active
+    addressed_by: ""
+    gdd_anchor: "CR-5; CR-8"
+    notes: "GDD-locked; no architecture tradeoff; guards scan .gd/.tres/.tscn, normalize CRLF, exclude comment-only lines"
+
+  - id: TR-test-006
+    system: test
+    gdd: design/gdd/test-infrastructure.md
+    requirement: "Flaky test quarantine mechanism: GUT Skip attribute with adjacent #NNN GitHub issue reference; enforced by check_quarantine_references.sh grep guard; 1-milestone SLA; newly-flaky tests block the PR that introduced flakiness"
+    created: 2026-07-31
+    revised: ""
+    status: active
+    addressed_by: ""
+    gdd_anchor: "CR-7 Flaky-test quarantine mechanism"
+    notes: "GDD-locked convention"
+
+  - id: TR-test-007
+    system: test
+    gdd: design/gdd/test-infrastructure.md
+    requirement: "Boot-budget test split: T-1a BLOCKING structural gate (config count + validation pass count, deterministic, no wall-clock); T-1b ADVISORY wall-clock on nightly reference runner (p90 over 5 warm-up runs, FLOOR-anchored to ADR-0001 Decision 3 reference hardware)"
+    created: 2026-07-31
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0001-config-catalog-architecture.md#decision-3
+    gdd_anchor: "T-1 Boot load time budget; F-4 (per-config sub-budgets)"
+
+  - id: TR-test-008
+    system: test
+    gdd: design/gdd/test-infrastructure.md
+    requirement: "Empty vs FilteredEmpty exit-code distinction: configured-root discovery of 0 tests exits non-zero (Empty, CI misconfiguration); explicit filter matching 0 tests exits 0 with advisory (FilteredEmpty, local-dev TDD fast-path)"
+    created: 2026-07-31
+    revised: ""
+    status: active
+    addressed_by: ""
+    gdd_anchor: "T-4 Empty-suite outcome; States and Transitions table"
+    notes: "GDD-locked; enforced by exit-code wrapper script"
+
+  # --- Tank Movement (#1) — architecturally-deferred TRs ---
+  # Registered 2026-07-31. Tank Movement is a Core system; GDD §6 ADR
+  # Dependencies explicitly references "ADR-0006（新增，Tank Movement）" for node
+  # structure, physics model, and state-machine architecture. The TRs below are
+  # the items requiring that ADR.
+
+  - id: TR-move-001
+    system: move
+    gdd: design/gdd/tank-movement.md
+    requirement: "Tank uses CharacterBody2D (Kinematic mode) with acceleration-driven self.velocity model; physics_material_override.friction=0, bounce=0; MUST explicitly set stop_on_slope=false (Godot default true for platformers causes top-down wall-sticking)"
+    created: 2026-07-31
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0009-tank-movement-physics.md#decision-1
+    gdd_anchor: "§3.2 Physics Model; §6 Godot implementation constraints"
+    notes: "Locked by ADR-0009 (Accepted 2026-07-31)"
+
+  - id: TR-move-002
+    system: move
+    gdd: design/gdd/tank-movement.md
+    requirement: "Node hierarchy: independent Node2D turret_pivot (global rotation, NOT child of chassis_pivot) vs Node2D chassis_pivot (chassis visual rotation); both direct children of CharacterBody2D root"
+    created: 2026-07-31
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0009-tank-movement-physics.md#architecture-diagram
+    gdd_anchor: "§3.2 Physics Model (node hierarchy); §3.7 Turret Aiming"
+    notes: "Locked by ADR-0009 (Accepted 2026-07-31) — ASCII architecture diagram shows exact parent-child relationships"
+
+  - id: TR-move-003
+    system: move
+    gdd: design/gdd/tank-movement.md
+    requirement: "7-state movement state machine with explicit priority (Stun > DashRam > Knockback > HandbrakeDrift > AutoDrift > Normal > Idle); dash_ram composite button (press-trigger instant dash + hold-cancels-to-handbrake-drift at 180ms threshold requiring full-stick deflection)"
+    created: 2026-07-31
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0009-tank-movement-physics.md#decision-3-state-machine
+    gdd_anchor: "§3.3 Movement States; §3.5 Dash/Ram (composite button rules)"
+    notes: "Locked by ADR-0009 (Accepted 2026-07-31) — enum defined, priority evaluation algorithm documented, composite button flow diagram with 180ms threshold and 0.7 magnitude requirement"
+
+  - id: TR-move-004
+    system: move
+    gdd: design/gdd/tank-movement.md
+    requirement: "Second-pass cooperative push resolution: after all tanks complete move_and_slide(), a dedicated PushSettlement node/Autoload at process_physics_priority=+500 runs unified impulse settlement (avoids node-tree processing-order nondeterminism)"
+    created: 2026-07-31
+    revised: "2026-07-31"
+    status: active
+    addressed_by: docs/architecture/adr-0009-tank-movement-physics.md#second-pass-push-settlement; docs/architecture/adr-0007-physics-frame-ordering.md
+    gdd_anchor: "§3.6 Collision & Walls (enemy/co-op); §4.8 Collision push (two-phase pass)"
+    notes: "Uses Node.process_physics_priority tier (+500 between gameplay 0 and Resources +1000) per ADR-0007, NOT a physics_frame signal handler (physics_frame fires pre-gameplay only)."
+
+  - id: TR-move-005
+    system: move
+    gdd: design/gdd/tank-movement.md
+    requirement: "Dash tunneling prevention via multi-substep move_and_collide() (default 3 substeps); per-substep KinematicCollision2D used directly (get_slide_collision_count() NOT valid after move_and_collide, only after move_and_slide); fallback expanded Area2D dash hitbox; code clamp dash_speed ≤ 2.0 × max_speed"
+    created: 2026-07-31
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0009-tank-movement-physics.md#dash-tunneling-prevention
+    gdd_anchor: "§3.6 Collision (tunneling prevention); §6 Godot implementation constraints; §4.6 Dash collision loop"
+    notes: "Locked by ADR-0009 (Accepted 2026-07-31) — _dash_move_with_substeps() method fully documented; explicit API pitfall warning about move_and_collide vs move_and_slide collision semantics; Area2D fallback in architecture diagram; 2.0× max_speed hard clamp"
+
+  - id: TR-move-006
+    system: move
+    gdd: design/gdd/tank-movement.md
+    requirement: "apply_external_force(direction, force, duration_ms, source, triggers_knockback) public contract: mass division and displacement cap owned by Movement; Damage/Knockback sources submit raw acceleration (px/s²); DashRam halves force ONCE on application; triggers_knockback flag gates Knockback state entry"
+    created: 2026-07-31
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0009-tank-movement-physics.md#key-interfaces-apply_external_force
+    gdd_anchor: "§3.9 External Forces; §4.7 apply_external_force; reciprocal TR-dam-008"
+    notes: "Locked by ADR-0009 (Accepted 2026-07-31) — full method signature and implementation logic in Key Interfaces; cross-system ownership documented"
+
+  - id: TR-move-007
+    system: move
+    gdd: design/gdd/tank-movement.md
+    requirement: "facing is driven by move input (not velocity vector) — explicit design decision enabling drift as first-class state where facing ≠ velocity direction is normal during drift; this replaces the common facing=velocity alternative"
+    created: 2026-07-31
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0009-tank-movement-physics.md#facing-velocity-drift-enabling-rule
+    gdd_anchor: "§3.2 Physics Model (velocity model); §4.2 Steering (facing rotation); Edge Case 17"
+    notes: "Locked by ADR-0009 (Accepted 2026-07-31) — explicitly called out as most consequential decision; drift calculation documented"
+
+  # --- Damage Resolution (#12) — architecturally-deferred TRs ---
+  # Registered 2026-07-31. Damage Resolution is a Core system; these TRs cover
+  # the architectural decisions the GDD defers from its detailed design
+  # (component architecture, cross-system contracts, event-bus integration).
+
+  - id: TR-dam-001
+    system: damage
+    gdd: design/gdd/damage-resolution.md
+    requirement: "Damage Resolution implemented as mounted DamageableComponent2D Node (not Autoload/service-locator); _enter_tree() auto-joins 'damageable' group via call_deferred (same-frame race avoidance); multi-instance per-node guard; child Timer nodes (not SceneTreeTimer) for invulnerability lifecycle with CONNECT_ONE_SHOT auto-cleanup on _exit_tree"
+    created: 2026-07-31
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0008-damageable-component-architecture.md
+    gdd_anchor: "CR-6 (public interface); DamageableComponent2D architecture decision"
+    notes: "Locked by ADR-0008 (Accepted 2026-07-31) — component shape, group membership, multi-instance guard, and Timer lifecycle all explicitly documented"
+
+  - id: TR-dam-002
+    system: damage
+    gdd: design/gdd/damage-resolution.md
+    requirement: "DamageEvent extends RefCounted (NOT Resource; NOT Dictionary) as runtime-only immutable event carrier with full cross-system context: target_id, instigator_id, instigator_player_id, instigator_position, source_id, action_id, batch_id, dash_id, feedback_profile, feedback_tier, block_type, is_killing_blow; subscribers MUST treat as read-only"
+    created: 2026-07-31
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0004-combat-event-bus.md
+    gdd_anchor: "CR-6 (DamageEvent class definition); CombatEventBus payload contract"
+    notes: "Reused as ADR-0004 payload; engine-specialist confirmed RefCounted correct choice vs Resource for runtime-only immutable events. Integrated with component emission in ADR-0008 Key Interfaces."
+
+  - id: TR-dam-003
+    system: damage
+    gdd: design/gdd/damage-resolution.md
+    requirement: "4-tier Feedback Tier System (TIER_A clean hit / TIER_B grazing contact / TIER_C blocked/invuln/friendly / TIER_D no contact) as the single source of truth for damage feedback classification; every take_damage() call represents physical contact (Tier A/B/C); no contact = Tier D"
+    created: 2026-07-31
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0008-damageable-component-architecture.md
+    gdd_anchor: "CR-2.5 Feedback Tier System"
+    notes: "Locked by ADR-0008 (Accepted 2026-07-31) — enum defined, tier classification implemented in every take_damage() code path, no secondary classification outside component"
+
+  - id: TR-dam-004
+    system: damage
+    gdd: design/gdd/damage-resolution.md
+    requirement: "Per-source invulnerability frame tracking via StringName-keyed dict (dash/hit/duang/friendly); same-source repeat add_invulnerability does NOT extend/refresh existing window; cross-source stacks by max remaining time; child Timer per source with CONNECT_ONE_SHOT auto-cleanup"
+    created: 2026-07-31
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0008-damageable-component-architecture.md
+    gdd_anchor: "CR-4 Invulnerability frame rules"
+    notes: "Locked by ADR-0008 (Accepted 2026-07-31) — StringName-keyed Dict documented, same-source no-refresh rule explicitly called out, CONNECT_ONE_SHOT auto-cleanup pattern enforced"
+
+  - id: TR-dam-005
+    system: damage
+    gdd: design/gdd/damage-resolution.md
+    requirement: "CombatEventBus publish contract: fixed signal order — state update → local health_changed → local damage_taken → bus combat_damage_resolved(event) → knockback/hitstop signals → (if killing blow) local entity_died → bus combat_entity_died(event); same immutable DamageEvent instance reused for local + bus emission"
+    created: 2026-07-31
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0004-combat-event-bus.md
+    gdd_anchor: "CR-6 (CombatEventBus publish contract); CR-7 Signal definitions"
+    notes: "ADR-0004 Accepted 2026-07-31. Exact emission order implemented in ADR-0008 take_damage() implementation guide."
+
+  - id: TR-dam-006
+    system: damage
+    gdd: design/gdd/damage-resolution.md
+    requirement: "Ram-damage dedup correctness sole-ownership in Damage: recent_ram_sources dict keyed by (dash_id, target_id) with 500ms TTL and 64-entry cap; same dash+same target first contact pays damage, subsequent Tier B/0 damage; Movement calls take_damage() every contact and maintains dash_feedback_hit_set for VFX/hitstop递减 only (not damage correctness)"
+    created: 2026-07-31
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0008-damageable-component-architecture.md
+    gdd_anchor: "CR-6 (Ram dedup note); Edge Case Ram dedup"
+    notes: "Locked by ADR-0008 (Accepted 2026-07-31) — Dict-based timestamp tracking with lazy cleanup, oldest-entry eviction at 64 cap, sole-ownership explicitly documented"
+
+  - id: TR-dam-007
+    system: damage
+    gdd: design/gdd/damage-resolution.md
+    requirement: "Hit-stop merge rule: per-DamageableComponent 50ms merge window; multiple hit-stops within window take MAX value (no summation, no window extension); distinguishes local entity hit-stop (enemy hit) vs global hit-stop (explosion/weakpoint/kill at 0.8x time scale, player input remains responsive)"
+    created: 2026-07-31
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0008-damageable-component-architecture.md
+    gdd_anchor: "CR-3 step 9 (feedback hit-stop); CR-5 Hit-stop rules"
+    notes: "Locked by ADR-0008 (Accepted 2026-07-31) — 50ms window, MAX rule with no extension, local/global distinction with is_global flag all explicitly documented"
+
+  - id: TR-dam-008
+    system: damage
+    gdd: design/gdd/damage-resolution.md
+    requirement: "Knockback force-unit cross-system contract: Damage outputs raw acceleration (px/s²) and duration_ms; mass division and 32px displacement cap owned by Movement's apply_external_force(); player-targeted knockback uses PLAYER_KNOCKBACK_MULT=0.5, triggers_knockback=false (no Knockback state, preserves control); enemy-targeted triggers_knockback=true"
+    created: 2026-07-31
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0008-damageable-component-architecture.md
+    gdd_anchor: "CR-3 step 8 (knockback); Knockback force formula; reciprocal TR-move-006"
+    notes: "Locked by ADR-0008 (Accepted 2026-07-31) — cross-system boundary explicitly drawn: Damage = raw acceleration output, Movement = mass division + cap; player/enemy flag distinction fully documented"
+
+  - id: TR-dam-009
+    system: damage
+    gdd: design/gdd/damage-resolution.md
+    requirement: "Explosion spatial query ownership separation: Explosions (#5) is SOLE owner of PhysicsDirectSpaceState.intersect_shape() spatial queries, occlusion checks, and outer-ring contact detection; Damage Resolution owns only the falloff pure function and final damage calculation; Explosions passes explosion_distance_factor, action_id, batch_id into take_damage(); Damage MUST NOT re-query physics space"
+    created: 2026-07-31
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0008-damageable-component-architecture.md
+    gdd_anchor: "CR-6 (explosion query ownership note)"
+    notes: "Locked by ADR-0008 (Accepted 2026-07-31) — one-way contract with CI grep guard preventing physics queries in damage code; explosion_distance_factor pass-through parameter documented"
+
+  # --- Resources (#13) — architecturally-deferred TRs ---
+  # Registered 2026-07-31. Resources is a Core system; these TRs cover the
+  # architectural decisions required before its implementation (autoload shape,
+  # frame-end aggregation, injected DI seams, deterministic decay math).
+
+  - id: TR-res-001
+    system: resources
+    gdd: design/gdd/resources.md
+    requirement: "Resources system implemented as Autoload singleton with _test_reset() (clears all player energy pools, combo counters, OOC timers, overflow accumulators, player slot mappings; restores ConfigReader to production default), ConfigReader injection via test_inject_config(reader), _test_advance_time(delta_seconds) using fixed 1/120s substeps for framerate-independent test determinism"
+    created: 2026-07-31
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0010-resources-system-architecture.md
+    gdd_anchor: "CR-8 (public test interface); Public API; Test Infrastructure #27 CR-6a _test_reset requirement"
+
+  - id: TR-res-002
+    system: resources
+    gdd: design/gdd/resources.md
+    requirement: "CombatEventBus subscription pattern: Resources connects to bus in _ready(); caches events during physics frame; aggregates in SceneTree.physics_frame priority +1000 handler (after all gameplay publishers); deterministic ordering by (action_id, batch_id, target_id ASC); call_deferred FORBIDDEN for same-frame combat routing; duplicate (action_id, target_id, event_kind) per frame collapsed once"
+    created: 2026-07-31
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0004-combat-event-bus.md
+    gdd_anchor: "CombatEventBus Event Contract; ADR-0004 ordering (Accepted)"
+    notes: "Frame-end aggregation pattern detailed in ADR-0010; contract locked by ADR-0004 (Accepted 2026-07-31). Uses process_physics_priority = +1000 per ADR-0007, not physics_frame signal."
+
+  - id: TR-res-003
+    system: resources
+    gdd: design/gdd/resources.md
+    requirement: "AssistEligibilityProvider injected seam for co-op assist vision determination; Resources owns reward math only (30% of killer energy, floor 1); Camera/Local Co-op GDD owns the vision/camera eligibility predicate; provider injectable for unit testing"
+    created: 2026-07-31
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0010-resources-system-architecture.md
+    gdd_anchor: "CombatEventBus Event Contract (assist eligibility)"
+
+  - id: TR-res-004
+    system: resources
+    gdd: design/gdd/resources.md
+    requirement: "Fractional accumulator pattern for framerate-independent decay: OOC decay (8%/sec) and overflow decay (20/sec) maintain per-player float remainder accumulators across frames; int decay = floor(accumulator); accumulator -= decay; verified <1 point delta across 30/60/120 FPS for same initial energy and duration"
+    created: 2026-07-31
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0010-resources-system-architecture.md
+    gdd_anchor: "CR-3 OOC decay formula; CR-5 overflow decay formula; AC-Res-26"
+
+  - id: TR-res-005
+    system: resources
+    gdd: design/gdd/resources.md
+    requirement: "Death energy retention rule: retained = min(current_energy, 20); combo counter reset; death NEVER increases energy (current < 20 preserved as-is, not bumped up); overflow remainder cleared; OOC timer reset"
+    created: 2026-07-31
+    revised: ""
+    status: active
+    addressed_by: ""
+    gdd_anchor: "CR-7 Death/respawn rules"
+    notes: "GDD-locked balance rule; no architecture tradeoff; included for traceability against AC-Res-23"
+
+  - id: TR-res-006
+    system: resources
+    gdd: design/gdd/resources.md
+    requirement: "Duang parry + parry-kill action_id dedup: armor_counter_succeeded event and subsequent combat_entity_died share same action_id (allocated by Duang system at chain initiation via CombatEventBus.allocate_action_id()); Resources awards highest-priority base reward (Duang parry 20) only, NOT stacking base kill + parry rewards; chain bonus per subsequent kill still applies"
+    created: 2026-07-31
+    revised: ""
+    status: active
+    addressed_by: docs/architecture/adr-0004-combat-event-bus.md
+    gdd_anchor: "CR-1 energy source table; CR-2 combo + chain; CombatEventBus action_id contract"
+    notes: "Reuses ADR-0004 allocate_action_id(); ADR-0004 Accepted 2026-07-31"

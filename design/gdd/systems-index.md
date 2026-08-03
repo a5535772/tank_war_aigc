@@ -2,7 +2,7 @@
 
 > **Status**: Draft
 > **Created**: 2026-06-15
-> **Last Updated**: 2026-07-08 (Input Architecture ADR-0002 Accepted 2026-07-08; Config #26 approved; 2/27 GDDs complete)
+> **Last Updated**: 2026-07-14 (Tank Movement #1 approved after second re-review — 15 blocking precision fixes applied; 4/27 GDDs approved; foundation 3/3 complete ✅, core layer first system #1 approved ✅)
 > **Source Concept**: design/gdd/game-concept.md
 
 ---
@@ -29,7 +29,7 @@ MVP 涵盖 25 个系统，Alpha 推迟 2 个跨局系统（永久成长 + 存档
 
 | # | System Name | Category | Priority | Status | Design Doc | Depends On |
 |---|-------------|----------|----------|--------|------------|------------|
-| 1 | Tank Movement (坦克移动) | Gameplay | MVP | Not Started | — | Input, Config |
+| 1 | Tank Movement (坦克移动) | Gameplay | MVP | Needs Revision | [tank-movement.md](tank-movement.md) | Input, Config, Test Infrastructure, Damage Resolution |
 | 2 | Primary Weapon (主武器) | Gameplay | MVP | Not Started | — | Tank Movement, Damage Resolution, Resources, VFX, Audio |
 | 3 | Charged Weapon (充能武器) | Gameplay | MVP | Not Started | — | Primary Weapon, Resources, VFX, Audio |
 | 4 | Armor Counter / Duang (装甲反冲) | Gameplay | MVP | Not Started | — | Tank Movement, Damage Resolution, Resources, VFX, Audio, Primary Weapon |
@@ -40,8 +40,8 @@ MVP 涵盖 25 个系统，Alpha 推迟 2 个跨局系统（永久成长 + 存档
 | 9 | Boss Encounter (Boss 战) | Gameplay | MVP | Not Started | — | Enemy AI, Explosions, Armor Counter, VFX, Audio |
 | 10 | Hidden Content (隐藏要素) (inferred) | Gameplay | MVP | Not Started | — | Destructible Environment, Level Data, Level Progression |
 | 11 | Enemy AI (敌人 AI) (inferred) | Gameplay | MVP | Not Started | — | Damage Resolution, Resources, Tank Movement (player ref) |
-| 12 | Damage Resolution (生命与伤害结算) (inferred) | Core | MVP | Not Started | — | Config |
-| 13 | Resources (资源系统) (inferred) | Core | MVP | Not Started | — | Config, Damage Resolution |
+| 12 | Damage Resolution (生命与伤害结算) (inferred) | Core | MVP | Needs Revision | [damage-resolution.md](damage-resolution.md) | Config |
+| 13 | Resources (资源系统) (inferred) | Core | MVP | Needs Revision | [resources.md](resources.md) | Config, Damage Resolution, ADR-0004 (CombatEventBus, Accepted) |
 | 14 | Loot / Pickups (掉落/拾取) (inferred) | Economy | MVP | Not Started | — | Resources, Damage Resolution |
 | 15 | Camera (含双人) (inferred) | Core | MVP | Not Started | — | Tank Movement, Local Co-op |
 | 16 | Destructible Environment (可破坏环境) (inferred) | Gameplay | MVP | Not Started | — | Explosions, Level Data |
@@ -53,9 +53,9 @@ MVP 涵盖 25 个系统，Alpha 推迟 2 个跨局系统（永久成长 + 存档
 | 22 | Save / Persistence (存档系统) (inferred) | Persistence | Alpha | Not Started | — | Config |
 | 23 | Audio Feedback (音频反馈) (inferred) | Audio | MVP | Not Started | — | Config |
 | 24 | VFX (视觉特效) (inferred) | Core | MVP | Not Started | — | Config |
-| 25 | Input / Remapping (输入系统) (inferred) | Core | MVP | Approved | [input-remapping.md](input-remapping.md) | Config |
+| 25 | Input / Remapping (输入系统) (inferred) | Core | MVP | Revised (2026-07-20 — Rule 6 pause-suppression contradiction with AC-Context-03 corrected) | [input-remapping.md](input-remapping.md) | Config |
 | 26 | Config / Data-Driven (配置/数据驱动) (inferred) | Core | MVP | Approved | [config-data-driven.md](config-data-driven.md) | — |
-| 27 | Test Infrastructure (GUT) (inferred) | Meta | MVP | Not Started | — | — |
+| 27 | Test Infrastructure (GUT) (inferred) | Meta | MVP | Needs Revision | [test-infrastructure.md](test-infrastructure.md) | — |
 
 > "(inferred)" marks systems not explicitly named in `game-concept.md` but required
 > for the concept's stated mechanics, pillars, or coding standards (e.g., the
@@ -209,10 +209,13 @@ MVP 涵盖 25 个系统，Alpha 推迟 2 个跨局系统（永久成长 + 存档
 | Metric | Count |
 |--------|-------|
 | Total systems identified | 27 |
-| Design docs started | 2 |
-| Design docs reviewed | 2 |
-| Design docs approved | 2 |
-| MVP systems designed | 2/24 |
+| Design docs started | 6 |
+| Design docs reviewed | 6 |
+| Design docs approved | 5 (3 pending revision from cross-review, now resolved) |
+| Design docs awaiting approval | 1 (#13 Resources — revised after full review) |
+| MVP systems designed | 6/24 |
+| Foundation layer complete | 3/3 ✅ |
+| Core layer authored | 3/7 (#1 Tank Movement revised, #12 Damage Resolution revised, #13 Resources revised pending approval) |
 | Vertical Slice systems designed | 0/1 |
 | Alpha systems designed | 0/2 |
 

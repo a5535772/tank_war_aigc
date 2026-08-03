@@ -4,6 +4,8 @@
 
 **Accepted** (2026-06-16 — engine-specialist validation: APPROVE_WITH_NOTES, 5 notes incorporated, 0 blocking; user approval recorded via `/architecture-review` Phase 8).
 
+**Amendment 2026-07-31**: Added `_test_reset()` to the ConfigCatalog public interface per Test Infrastructure GDD #27 CR-6a / TR-test-004. This is a narrow additive-only change (Decision 4 additive policy); no existing signature changes. See Decision 7.
+
 ## Date
 
 2026-06-16
@@ -305,6 +307,37 @@ class_name MockCatalogInvariantSpy extends CatalogInvariant
 
 **Closes**: AC-Seams-00 contract; sets up GDD #27 to be authored.
 
+---
+
+### Decision 7 — `_test_reset()` Test Seam (Additive Amendment 2026-07-31)
+
+**Choice: Add `_test_reset()` as a narrow additive method on ConfigCatalog's public interface.**
+
+Test Infrastructure GDD #27 (CR-6a / Q-4) requires every autoload with mutable state to implement a `_test_reset()` method that `IsolatedGutTest.before_each` calls to guarantee test isolation. ConfigCatalog owns mutable state (the loaded-configs cache, state machine, current provider reference, reload counters, catalog-invariant results) that would otherwise leak between unit tests.
+
+**Contract:**
+
+```gdscript
+# ConfigCatalog.gd — test seam, additive per Decision 4 policy
+# Called by IsolatedGutTest.before_each between unit tests.
+# Production code MUST NOT call this.
+func _test_reset() -> void:
+    # Resets catalog to pre-load state:
+    #   - Clears loaded config cache (all _entries entries dropped)
+    #   - Resets state machine to Loading (tests call load_all() or set_provider() to re-init)
+    #   - Restores production ConfigReader (undoes any set_provider() MockConfigProvider injection)
+    #   - Clears reload counters / invariant-check results
+    # Does NOT reset the static ConfigKeys constants or schema-version table (immutable after script load).
+    # Does NOT emit signals; test spies re-subscribe after reset.
+    pass
+```
+
+**Why this is non-breaking:** The method is purely additive (new public method name starting with `_test_`, reserved prefix for test seams per GDD #27 CR-6a). No existing API signature changes; no existing caller is affected. This is consistent with Decision 4's additive-only schema-migration policy extended to public-interface additive changes.
+
+**Why not implement `_test_reset()` via a separate test subclass:** ConfigCatalog is an Autoload (singleton Node registered in `project.godot`); production code references it by its autoload name (`ConfigCatalog.foo()`). A test subclass would require swapping the autoload registration in test runs, which Godot's headless CI does not support cleanly. An additive method on the production class is the idiomatic pattern and matches ADR-0004's approach.
+
+**Closes**: TR-test-004 (Q-4) for the ConfigCatalog autoload.
+
 ### Architecture Diagram
 
 ```text
@@ -456,6 +489,7 @@ This ADR introduces **no new runtime interfaces** — the runtime API surface is
 | `config-data-driven.md` (#26) | F-4 LKG fallback timing — lazy vs eager | Decision 5 formalises lazy-load; eager-load banned via CI grep |
 | `config-data-driven.md` (#26) | D.5 / AC-Seams-00 mock seam contracts (BootHandler, Logger, +5 others) | Decision 6 locks all seven seam interfaces; implementation handed off to GDD #27 |
 | `config-data-driven.md` (#26) | Rule 22 `ConfigCatalog` autoload-list-first invariant | This ADR formalises the CI check (`tools/ci/check_autoload_first.sh`) — see "Implementation hand-off" below |
+| `test-infrastructure.md` (#27) | CR-6a / Q-4 every autoload with mutable state implements `_test_reset()` called by `IsolatedGutTest.before_each` | Decision 7 (additive amendment 2026-07-31) adds `_test_reset()` to ConfigCatalog public interface; clears cache, resets state machine, restores production provider |
 
 ## Engine Spike Follow-Ups
 
@@ -505,6 +539,9 @@ This is the first ADR; there is no prior decision to migrate from. Work to perfo
    - `src/core/config/SCHEMA_VERSIONS.md` initialised with each `*Config` at `version = 1`.
 5. **Stale registry hygiene** (noted in session state):
    - Remove or mark `deferred` the `boot_load_budget = 200 ms` entry in `design/registry/entities.yaml` (it predates F-4's deferral).
+6. **Test seam for reset (Decision 7, added 2026-07-31 amendment)**:
+   - Implement `ConfigCatalog._test_reset()` per the Decision 7 contract (clear cache, reset state machine to Loading, restore production provider).
+   - Implementation is additive; no existing API changes.
 
 No production code is migrated by this ADR; consumer-system implementation stories are unblocked once it's `Accepted`.
 

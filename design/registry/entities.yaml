@@ -37,7 +37,7 @@
 #   Each entry: name, status, source, referenced_by[], attributes{}, added, revised
 
 version: 1
-last_updated: "2026-06-22"
+last_updated: "2026-07-14"
 
 # ─── ENTITIES ────────────────────────────────────────────────────────────────
 # Named game-world objects: enemies, NPCs, characters, factions, bosses.
@@ -205,6 +205,58 @@ formulas:
       windows; Input owns edge timestamp and buffer expiry reporting."
     added: 2026-06-22
     revised: ""
+  - name: explosion_distance_attenuation
+    status: active
+    source: design/gdd/damage-resolution.md
+    referenced_by:
+      - design/gdd/damage-resolution.md
+    variables:
+      - base_damage
+      - distance
+      - explosion_radius
+      - EXPLOSION_INNER_RATIO
+    output_range: [0, base_damage]
+    expression: "clamp(1.0 - (distance / inner_radius), 0.0, 1.0) * base_damage, inner_radius = explosion_radius * EXPLOSION_INNER_RATIO; 1px epsilon tolerance on boundary"
+    notes: "F-7. Explosion inner circle linear damage falloff, 1 damage minimum inside inner radius, 0 damage in outer 20% ring (visual only). Consumed by Explosions (#5) system."
+    added: 2026-07-14
+    revised: ""
+  - name: final_damage_calculation
+    status: active
+    source: design/gdd/damage-resolution.md
+    referenced_by:
+      - design/gdd/damage-resolution.md
+    variables:
+      - base_damage
+      - is_weakpoint
+      - WEAKPOINT_MULTIPLIER
+      - explosion_distance_factor
+      - is_invulnerable
+      - is_friendly
+      - self_damage
+      - damage_type
+      - MAX_DAMAGE_PER_HIT
+    output_range: [0, MAX_DAMAGE_PER_HIT]
+    expression: "floor(max(base_damage,0) * weakpoint_mult * explosion_factor * invulnerable_factor) clamped to [min_damage, MAX_DAMAGE_PER_HIT]; Direct/Ram/inner explosion hits have min_damage=1"
+    notes: "F-8. Final damage calculation after all modifiers, invulnerability/friendly/self-damage zero out damage. Consumed by all combat systems (weapons, explosions, ramming)."
+    added: 2026-07-14
+    revised: ""
+  - name: knockback_force_calculation
+    status: active
+    source: design/gdd/damage-resolution.md
+    referenced_by:
+      - design/gdd/damage-resolution.md
+    variables:
+      - final_damage
+      - KNOCKBACK_PER_DAMAGE
+      - explosion_distance_factor
+      - is_player
+      - PLAYER_KNOCKBACK_MULT
+      - PLAYER_MAX_KNOCKBACK_FORCE
+    output_range: [0, PLAYER_MAX_KNOCKBACK_FORCE]
+    expression: "final_damage * KNOCKBACK_PER_DAMAGE * explosion_factor; player hits × PLAYER_KNOCKBACK_MULT, clamped to force cap; mass division handled by movement system"
+    notes: "F-9. Knockback acceleration calculation (px/s²), player knockback capped, no hard stun for players. Consumed by Tank Movement (#1) system."
+    added: 2026-07-14
+    revised: ""
 
 # Example:
 #
@@ -243,15 +295,130 @@ constants:
     source: design/gdd/config-data-driven.md
     referenced_by:
       - design/gdd/config-data-driven.md
+      - design/gdd/test-infrastructure.md
     value: 500
     unit: ms
     notes: "CI aggregate ceiling for total catalog warm-up at game start (Σ load_ms +
       Σ validate_ms across all configs). Asserted in CI by
       tests/integration/config/boot_budget_test.gd. Tuning knob `boot_budget_ms`
       in CatalogConfig allows override in [50, 1000]; bumping the default
-      requires updating both this registry entry and the test default."
+      requires updating both this registry entry and the test default.
+      Test Infrastructure GDD #27 hosts the assertion harness (T-1 / AC-Thr-01)
+      and must assert this registry value, never a different number."
     added: 2026-06-16
-    revised: 2026-06-22
+    revised: 2026-07-09
+  - name: player_max_health_default
+    status: active
+    source: design/gdd/damage-resolution.md
+    referenced_by:
+      - design/gdd/damage-resolution.md
+    value: 100
+    unit: HP
+    notes: "Default player maximum health; configurable via damage config."
+    added: 2026-07-14
+    revised: ""
+  - name: weakpoint_multiplier_default
+    status: active
+    source: design/gdd/damage-resolution.md
+    referenced_by:
+      - design/gdd/damage-resolution.md
+    value: 2.0
+    unit: multiplier
+    notes: "Default weakpoint hit damage multiplier; configurable via damage config."
+    added: 2026-07-14
+    revised: ""
+  - name: hit_invincibility_default_ms
+    status: active
+    source: design/gdd/damage-resolution.md
+    referenced_by:
+      - design/gdd/damage-resolution.md
+    value: 300
+    unit: ms
+    notes: "Default post-hit invincibility duration (18 frames); 800ms cooldown between invulnerability triggers; configurable via damage config."
+    added: 2026-07-14
+    revised: ""
+  - name: duang_invincibility_default_ms
+    status: active
+    source: design/gdd/damage-resolution.md
+    referenced_by:
+      - design/gdd/damage-resolution.md
+    value: 300
+    unit: ms
+    notes: "Default post-successful-Duang invincibility duration; configurable via damage config."
+    added: 2026-07-14
+    revised: ""
+  - name: knockback_per_damage_default
+    status: active
+    source: design/gdd/damage-resolution.md
+    referenced_by:
+      - design/gdd/damage-resolution.md
+    value: 20
+    unit: px/s² per damage point
+    notes: "Base knockback acceleration per point of damage; configurable via damage config."
+    added: 2026-07-14
+    revised: ""
+  - name: player_knockback_mult_default
+    status: active
+    source: design/gdd/damage-resolution.md
+    referenced_by:
+      - design/gdd/damage-resolution.md
+    value: 0.5
+    unit: multiplier
+    notes: "Default player knockback force multiplier (reduces knockback to preserve control); configurable via damage config; player displacement capped at 32px per hit."
+    added: 2026-07-14
+    revised: ""
+  - name: friendly_fire_default
+    status: active
+    source: design/gdd/damage-resolution.md
+    referenced_by:
+      - design/gdd/damage-resolution.md
+      - design/gdd/tank-movement.md
+    value: false
+    unit: boolean
+    notes: "Friendly fire disabled by default in co-op; players cannot damage themselves or teammates."
+    added: 2026-07-14
+    revised: ""
+  - name: explosion_inner_ratio_default
+    status: active
+    source: design/gdd/damage-resolution.md
+    referenced_by:
+      - design/gdd/damage-resolution.md
+    value: 0.8
+    unit: ratio
+    notes: "Default inner damage radius ratio (80% of total explosion radius); outer 20% is visual-only ripple effect."
+    added: 2026-07-14
+    revised: ""
+  - name: max_damage_per_hit_default
+    status: active
+    source: design/gdd/damage-resolution.md
+    referenced_by:
+      - design/gdd/damage-resolution.md
+    value: 999
+    unit: damage
+    notes: "Default maximum damage per single hit to prevent overflow/abnormal values; configurable via damage config."
+    added: 2026-07-14
+    revised: ""
+  - name: hitstop_merge_window_default_ms
+    status: active
+    source: design/gdd/damage-resolution.md
+    referenced_by:
+      - design/gdd/damage-resolution.md
+    value: 50
+    unit: ms
+    notes: "Hitstop merge window; multiple hits within window take maximum duration, no stacking, no window extension."
+    added: 2026-07-14
+    revised: ""
+  - name: damage_feedback_tiers
+    status: active
+    source: design/gdd/damage-resolution.md
+    referenced_by:
+      - design/gdd/damage-resolution.md
+      - design/gdd/tank-movement.md
+    value: 4
+    unit: tiers
+    notes: "Four feedback tiers: TIER_A (clean hit, damage>0), TIER_B (graze/0-damage contact), TIER_C (block/invulnerable/friendly), TIER_D (miss/no contact). Single source of truth for all combat feedback."
+    added: 2026-07-14
+    revised: ""
 
 # Example:
 #

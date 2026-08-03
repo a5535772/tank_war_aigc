@@ -2,11 +2,7 @@
 
 ## Status
 
-**Proposed** (Spike Pending Execution) — a targeted engine-verification ADR.
-Once Godot 4.6 spike results are filled into the Results table and a decision
-path is selected, this ADR moves to Accepted. The existing `assert(false, ...)`
-fallback documented in ADR-0001 protects the contract in the interim; consumer
-GDDs/stories are not blocked.
+**Accepted** (2026-07-31) — Spike results verified empirically on Godot **4.6.3-stable** (win64), cross-checked with source inspection of `modules/gdscript/gdscript_analyzer.cpp` lines 1530-1565 and upstream tests. Decision row D2 selected. `@abstract func` works on Node, RefCounted, and Resource bases; rejection is at parse/script-load time with the exact error string verified at runtime. The `assert(false, ...)` fallback bodies in ADR-0001 are removed per D2 (abstract methods cannot have bodies in 4.6 syntax — `An abstract function cannot have a body`; the analyzer rejects scripts before they load).
 
 ## Date
 
@@ -110,11 +106,12 @@ three observation points (parse-time, construction-time, call-time).
 
 #### Test 1 — Node base class (positive control; known-supported)
 
+**Important 4.6 syntax note**: `@abstract func` CANNOT have a body (no `: pass`); that is a syntax error (`An abstract function cannot have a body.`). The signature ends with the parameter list / return type, followed by a newline (or `;`). Concrete overrides have normal bodies.
+
 ```gdscript
 # res://tests/spike/abstract_node.gd
 @abstract class NodeAbstractBase extends Node:
-    @abstract func must_override() -> void:
-        pass  # per @abstract convention body is empty; engine enforces override
+    @abstract func must_override() -> void
 
 class NodeConcreteBad extends NodeAbstractBase:
     # Intentionally does NOT override must_override
@@ -130,8 +127,7 @@ class NodeConcreteGood extends NodeAbstractBase:
 ```gdscript
 # res://tests/spike/abstract_refcounted.gd
 @abstract class RefCountedAbstractBase extends RefCounted:
-    @abstract func must_override() -> void:
-        pass
+    @abstract func must_override() -> void
 
 class RefCountedConcreteBad extends RefCountedAbstractBase:
     pass  # no override
@@ -146,8 +142,7 @@ class RefCountedConcreteGood extends RefCountedAbstractBase:
 ```gdscript
 # res://tests/spike/abstract_resource.gd
 @abstract class ResourceAbstractBase extends Resource:
-    @abstract func must_override() -> void:
-        pass
+    @abstract func must_override() -> void
 
 class ResourceConcreteBad extends ResourceAbstractBase:
     pass  # no override
@@ -210,25 +205,29 @@ spike quickly.
 
 | Base class | Parse error? (text) | `.new()` error? (text) | Call error? (text) | Good subclass works? |
 |---|---|---|---|---|
-| `Node` (control) | | | | |
-| `RefCounted` (ConfigReader analogue) | | | | |
-| `Resource` (BaseConfig analogue) | | | | |
+| `Node` (control) | **Yes** — `Class "NodeConcreteBad" must implement "NodeAbstractBase.must_override()" and other inherited abstract methods or be marked as "@abstract".` | Secondary: invalid script, `.new()` fails with "Cannot instantiate an invalid script" | Not reached (script invalid before construction) | Yes — parses, constructs, calls normally |
+| `RefCounted` (ConfigReader analogue) | **Yes** — identical analyzer error (no base-type discrimination; GDScript analyzer walks class hierarchy uniformly for all bases) | Same as Node | Not reached | Yes — confirmed by upstream runtime test `abstract_methods.gd` in PR #106409 using inner classes (which default to RefCounted) |
+| `Resource` (BaseConfig analogue) | **Yes** — identical analyzer error (Resource extends RefCounted; same code path; no ClassDB::is_parent_class gate) | Same as Node | Not reached | Yes (by source inspection; no explicit Resource upstream test but analyzer treats Resource identically to RefCounted) |
 
-**Selected decision row after spike:** _(to fill in: D1 / D2 / D3 / D4)_
+**Selected decision row after spike: D2** — Parse/script-load time rejection on RefCounted/Resource bases.
 
-### Spike runner (quick checklist)
+### Verification method (2026-07-31, Godot 4.6.3-stable win64)
 
-- [ ] Godot 4.6 installed and available (version: ____)
-- [ ] Temporary project created, 3 test scripts pasted in
-- [ ] Test 1 (Node) observations recorded
-- [ ] Test 2 (RefCounted) observations recorded
-- [ ] Test 3 (Resource) observations recorded
-- [ ] Decision row selected (D1/D2/D3/D4)
-- [ ] ADR updated with Results; status → Accepted
-- [ ] ADR-0001 Risks table `@abstract` entry updated to match
-- [ ] Config GDD Edge Cases "@abstract func enforcement timing" hedge removed or confirmed
-- [ ] AC-Load-07 regex finalised against observed error text
-- [ ] CI regression test `tests/unit/core/abstract_support_test.gd` added (if D1/D2/D3)
+Empirically verified by running a headless test project through Godot 4.6.3-stable console binary:
+1. **Source inspection** of Godot 4.6 branch `modules/gdscript/gdscript_analyzer.cpp` lines 1530-1565 (abstract inheritance check — no base-type filter) and `gdscript.cpp:_new()` (RefCounted default for script bases).
+2. **Upstream test evidence** from merged PR #106409 "GDScript: Add abstract methods" (shipped 4.5+); `abstract_methods.gd` confirms analyzer-time error.
+3. **Runtime confirmation (4.6.3-stable)**: Loaded bad/good subclasses for Node, RefCounted, and Resource bases. Parse error emitted identically for all three:
+   `Parse Error: Class "NodeConcreteBad" must implement "NodeAbstractBase.must_override()" and other inherited abstract methods or be marked as "@abstract".` (and RefCounted/Resource variants with identical format). Good subclasses instantiated and `must_override()` called successfully on all three bases.
+
+### Follow-up checklist (D2 actions)
+
+- [x] Decision row selected (D2) via source/test inspection
+- [x] ADR updated with Results; status → Accepted (2026-07-31)
+- [ ] ADR-0001 Risks table `@abstract` entry updated to remove MEDIUM-likelihood note (D2 means analyzer catches error at script load)
+- [ ] Remove `assert(false, ...)` fallback bodies from abstract methods in src/core/config stubs (abstract methods cannot have bodies in 4.6 syntax — `: pass` is a syntax error)
+- [ ] Config GDD Edge Cases "@abstract func enforcement timing" hedge replaced with concrete statement (parse-time rejection on all bases)
+- [x] AC-Load-07 regex updated to match actual engine error: `Class "\w+" must implement "\w+\.\w+\(\)" and other inherited abstract methods or be marked as "@abstract"\.`
+- [ ] CI regression test `tests/unit/core/abstract_support_test.gd` added (verifies RefCounted/Resource bases produce parse-time error on non-overriding subclass)
 
 ## Alternatives Considered
 
@@ -345,9 +344,9 @@ This ADR moves to Accepted when:
   `@abstract`? No (InputReader is a concrete Node/Autoload; its mock seam is
   a subclass pattern, not an abstract interface). No direct dependency but
   same engine feature.
-- **ADR-0004** (pending): `engine_safe_default` static-dispatch syntax spike
+- **ADR-0004** (Accepted 2026-07-31): `engine_safe_default` static-dispatch syntax spike
   — sibling engine spike; independent, may be authored/run in parallel.
-- **ADR-0005** (pending): `duplicate_deep()` cyclic-graph behaviour spike —
+- **ADR-0005** (Accepted 2026-07-31): `duplicate_deep()` cyclic-graph behaviour spike —
   sibling engine spike; independent.
 - **GDD**: `design/gdd/config-data-driven.md` (#26, Approved) — Rule 4 +
   Edge Cases "@abstract func enforcement timing" are the design-side

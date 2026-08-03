@@ -3,6 +3,10 @@
 ## Status
 **Accepted** (2026-07-08 — amendment to resolve autoload-order conflict with ADR-0001; godot-specialist engine validation: PASS-WITH-NOTES, 3 notes incorporated, 0 blocking)
 
+**Amendment 2026-07-31**: Added `_test_reset()` to InputReader public interface per Test Infrastructure GDD #27 CR-6a / TR-test-004. Narrow additive-only change; no existing signature changes.
+
+**Amendment 2026-07-31 (CRITICAL CORRECTION)**: Removed the hallucinated `CONNECT_PRIORITY_BEFORE_DEFAULT` signal-connection priority. Godot 4.6 has no such API — `Signal.connect()` takes only (callable, flags). The correct ordering mechanism is the Node property `process_physics_priority` (lower = earlier), set on the InputReader node itself. All references to `physics_frame.connect(handler, CONNECT_PRIORITY_BEFORE_DEFAULT)` are replaced with setting `process_physics_priority = -100` in `_ready()` and publishing the PlayerInputFrame from InputReader's own `_physics_process(delta)`. See §Scheduling (corrected).
+
 ## Date
 2026-07-08
 
@@ -14,8 +18,8 @@
 | **Domain** | Input |
 | **Knowledge Risk** | HIGH — Godot 4.5/4.6 post-LLM-cutoff changes (SDL3 gamepad backend, dual-focus system, physics_frame signal) verified via engine specialist review |
 | **References Consulted** | `docs/engine-reference/godot/VERSION.md`, godot-specialist technical review |
-| **Post-Cutoff APIs Used** | Signal connect with `CONNECT_PRIORITY_BEFORE_DEFAULT` (4.5+ priority-connection semantics), `Input.get_joy_guid()` SDL3-backed GUID (4.5+ SDL3 gamepad backend), `Resource.duplicate_deep()` (4.5+ — replaces `duplicate(true)` for nested resources per deprecated-apis.md) |
-| **Verification Required** | Event accumulation does not miss button edges between physics ticks; `physics_frame` CONNECT_PRIORITY_BEFORE_DEFAULT guarantees consumer code reads already-published frames; emergency reset works correctly in Rebinding capture context |
+| **Post-Cutoff APIs Used** | `Node.process_physics_priority` property (Godot 4.x standard; lower values run earlier), `Input.get_joy_guid()` SDL3-backed GUID (4.5+ SDL3 gamepad backend), `Resource.duplicate_deep()` (4.5+ — replaces `duplicate(true)` for nested resources per deprecated-apis.md) |
+| **Verification Required** | Event accumulation does not miss button edges between physics ticks; `process_physics_priority = -100` guarantees consumer code reads already-published frames; emergency reset works correctly in Rebinding capture context |
 
 ## ADR Dependencies
 
@@ -83,10 +87,10 @@ The `InputReader` is an Autoload singleton that collects raw Godot input events 
 │  │  • monotonic timestamp attached on insert                 │  │
 │  └──────────────┬────────────────────────────────────────────┘  │
 │                 │                                               │
-│                 │ SceneTree.physics_frame signal (prio=-100)    │
+│                 │ _physics_process (process_physics_priority=-100) │
 │                 ▼                                               │
 │  ┌───────────────────────────────────────────────────────────┐  │
-│  │ Tick Start Handler: runs BEFORE ANY _physics_process     │  │
+│  │ Tick Handler: runs BEFORE ANY default-priority _physics_process │  │
 │  │  1. Drain event buffer                                   │  │
 │  │  2. Apply device ownership filters                       │  │
 │  │  3. Detect emergency reset hold progress                 │  │
@@ -138,6 +142,15 @@ signal semantic_event(event_name: StringName, payload: Dictionary)
 
 ## Emitted when InputReader encounters a recoverable fault.
 signal input_system_fault(error_code: int, message: String)
+
+## Test seam per CR-6a / TR-test-004 (additive amendment 2026-07-31).
+## Called by IsolatedGutTest.before_each between unit tests. Resets InputReader
+## to construction state: clears per-player event buffers, held-button sets,
+## monotonic clock, frame object pool, injected MockInputProxy, and semantic
+## event emission counters. Does NOT reset ControlsConfig cache (that is
+## Config-owned; call test_inject_config separately if needed).
+## Production code MUST NOT call this.
+func _test_reset() -> void
 ```
 
 #### PlayerInputFrame Contract
@@ -166,16 +179,18 @@ var context: InputContext
 
 #### Scheduling: How We Guarantee Ordering
 
-1. InputReader is registered in Project Settings **after ConfigCatalog** (which must be autoload[0] per ADR-0001 / AC-API-03). Autoload list position does not determine tick-execution order; that guarantee comes from the `physics_frame` signal priority in point 2.
-2. In `_ready()`, after awaiting `ConfigCatalog.ready_completed` (per ADR-0001 Rule 25 and §ControlsConfig Lifecycle below), connect to the physics tick with explicit priority:
+1. InputReader is registered in Project Settings **after ConfigCatalog** (which must be autoload[0] per ADR-0001 / AC-API-03). Autoload list position does not determine tick-execution order; that guarantee comes from the `process_physics_priority` node property in point 2.
+2. In `_ready()`, after awaiting `ConfigCatalog.ready_completed` (per ADR-0001 Rule 25 and §ControlsConfig Lifecycle below), set the node's physics process priority:
    ```gdscript
-   get_tree().physics_frame.connect(_on_physics_tick_start, CONNECT_PRIORITY_BEFORE_DEFAULT)
+   func _ready() -> void:
+       # After awaiting ConfigCatalog.ready_completed per Rule 25:
+       process_physics_priority = -100  # run BEFORE all default-priority (0) gameplay nodes
    ```
-   `CONNECT_PRIORITY_BEFORE_DEFAULT` = -100, ensuring our handler runs before any node's default-priority `_physics_process`.
-3. **Do NOT rely on process_priority for `_physics_process`** — it does not affect physics tick ordering.
+   `Node.process_physics_priority` is a Godot built-in property where **lower values run earlier**. -100 ensures InputReader's `_physics_process(delta)` runs before any node's default-priority (0) `_physics_process`.
+3. In InputReader's own `_physics_process(delta)`, publish the PlayerInputFrames **before** gameplay consumers' `_physics_process` runs (because -100 < 0).
 4. Consumers do NOT need to set special priority; they simply read `get_frame()` in their `_physics_process` at default priority (0), which runs after our -100 handler.
 
-**Latency guarantee:** Maximum physical-input-to-gameplay-frame latency ≤ 1 physics tick (16.6 ms at 60 FPS). An event arriving the instant after one tick starts is processed at the next tick start, 16.6 ms later. Engine-specialist verification (2026-07-08) confirmed connect-priority alone guarantees ordering regardless of autoload list position; the "first autoload" claim from the initial Proposed draft was unnecessary and is removed. This satisfies the "tank obeys instantly" player fantasy.
+**Latency guarantee:** `process_physics_priority = -100` guarantees InputReader's `_physics_process(delta)` fires before any default-priority gameplay node's `_physics_process(delta)`, satisfying the "tank obeys instantly" player fantasy. Gameplay consumers at priority 0 always see this tick's published frame when their own `_physics_process` runs. Maximum physical-input-to-gameplay-frame latency ≤ 1 physics tick (16.6 ms at 60 FPS). An event arriving the instant after one tick starts is processed at the next tick start, 16.6 ms later. Engine-specialist verification (2026-07-31, correction) confirmed `process_physics_priority` guarantees ordering regardless of autoload list position; the "first autoload" claim from the initial Proposed draft was unnecessary and is removed.
 
 #### Event Accumulation (No Lost Edges)
 
@@ -190,13 +205,13 @@ Godot guarantees that all input events arriving between two physics ticks are de
    - If `context == GAMEPLAY` and the event is a UI navigation key (Esc/Enter/arrows), call `accept_event()` to prevent Control nodes from acting on it during gameplay.
    - If `context != GAMEPLAY`, do NOT `accept_event()`; let events flow to `_unhandled_input` for UI Control processing.
 
-2. **In `_on_physics_tick_start()`:**
+2. **In `_physics_process(delta)`:**
    - Drain buffer and process all events sequentially.
    - For press events: set `just_pressed = true` for this tick, record `pressed_at_seconds`, add to held set.
    - For release events: set `just_released` or `released_canceled`, record `released_at_seconds`, remove from held set.
    - For axis events: update raw axis/mouse vectors.
    - After processing all events, compute vector actions (F-1/F-2/F-3/F-5), source arbitration, and formulas.
-   - Emit frames from the object pool.
+   - Publish frames from the object pool.
    - After emission: clear `just_pressed`/`just_released`/`released_canceled` flags for next tick.
    - Clear event buffer.
 
@@ -363,7 +378,7 @@ GDScript has no try-catch. Defensive strategy:
 
 | Risk | Mitigation |
 |------|-----------|
-| `physics_frame` signal priority doesn't guarantee ordering in all edge cases | Add an integration test that verifies consumer code at priority 0 sees the published frame; add explicit test for InputReader running before a consumer node at default priority |
+| `process_physics_priority` doesn't guarantee ordering in all edge cases | Add an integration test that verifies consumer code at priority 0 sees the published frame; add explicit test for InputReader running before a consumer node at default priority |
 | Event buffer overflow (spam attacks, buggy hardware) | 16-event ring buffer drops oldest events with one structured warning when full; mouse motion events are merged so high-DPI mice can't overflow the buffer |
 | SDL3 GUID instability across driver updates | Vendor/Product/name fallback ladder handles ambiguous reconnection; explicit user confirmation resolves remaining ambiguity |
 | Pool exhaustion from bug holding references | Debug-mode detection of frames not returned to pool after tick; release mode gracefully allocates new frames with warning |
@@ -376,7 +391,7 @@ GDScript has no try-catch. Defensive strategy:
 |------------|-------------|--------------------------|
 | input-remapping.md | Runtime input architecture rules 1-10 (GDD §1) | Defines Autoload shape, _input vs _physics_process split, event accumulator, snapshot publication |
 | input-remapping.md | Implementation readiness gates (GDD §1.1) | All 8 ADR-blocked items from GDD are resolved by this ADR |
-| input-remapping.md | Fixed input tick order (GDD §1.8) | Explicit ordering via physics_frame CONNECT_PRIORITY_BEFORE_DEFAULT; tick step sequence defined |
+| input-remapping.md | Fixed input tick order (GDD §1.8) | Explicit ordering via Node.process_physics_priority = -100; tick step sequence defined |
 | input-remapping.md | PlayerInputFrame immutability (GDD §1.10) | Contract + versioning + pool + test coverage defined |
 | input-remapping.md | Godot InputMap allowlist (GDD gates) | Explicit banned/allowed patterns table |
 | input-remapping.md | UI router boundary (GDD §4, rules 23-27) | Per-player focus, dual-focus awareness, safe-escape consumption, input event accept_event() rules defined |
@@ -390,6 +405,7 @@ GDScript has no try-catch. Defensive strategy:
 | input-remapping.md | AC-Contract-01c (integration test seam) | Both MockInputProxy (unit) and Input.parse_input_event (integration in isolated scenes) paths defined |
 | config-data-driven.md | ConfigCatalog.await_ready() requirement (ADR-0001 Rule 25) | InputReader awaits ready_completed in _ready before gameplay |
 | config-data-driven.md | layer_changed invalidation (ADR-0001) | Input checks affected_keys for &"controls" and refreshes on next tick boundary |
+| test-infrastructure.md | CR-6a / Q-4 every autoload with mutable state implements `_test_reset()` called by `IsolatedGutTest.before_each` | Additive amendment 2026-07-31 adds `_test_reset()` to InputReader public interface (Key Interfaces above); clears event buffers, held sets, mock clock, object pool, injected mock proxy; additive-only per ADR-0001 Decision 4 policy |
 
 ## Performance Implications
 
@@ -406,6 +422,8 @@ No existing code to migrate — greenfield foundation system. After this ADR is 
 2. Test Infrastructure (#27) implements MockInputProxy test seam against the interfaces defined here.
 3. GDD AC-Contract-01 static scanner allowlist is created at `tools/qa/input_contract_allowlist.txt` referencing this ADR.
 4. All downstream consumer GDDs (Movement, Weapons, etc.) reference this ADR for input access patterns.
+5. **`_test_reset()` seam (additive amendment 2026-07-31, Decision per TR-test-004 / Q-4):**
+   Implement `InputReader._test_reset()` per the Key Interfaces contract added above (clears event buffers, held sets, mock clock, object pool, mock proxy; does not reset ControlsConfig cache). Additive-only; no existing API changes.
 
 ## Validation Criteria
 
@@ -413,7 +431,7 @@ This decision is validated as correct when:
 
 1. **Latency test:** High-speed camera test or injected event test verifies that a button press is visible in `get_frame()` on the next physics tick (≤16.6 ms after physical press).
 2. **No lost edges test:** Rapid press+release sequences injected between two physics ticks are all captured (just_pressed and just_released both fire in consecutive ticks).
-3. **Ordering test:** A consumer at default `_physics_process` priority always sees the published frame with the correct version for that tick.
+3. **Ordering test:** A consumer node at default `process_physics_priority = 0` always sees the InputReader-published frame with the correct version for that tick.
 4. **Performance test:** 600-tick headless benchmark meets 0.50 ms avg / 0.75 ms p95 (GDD AC-Perf-01).
 5. **Allocation test:** Warmed steady state allocates < 0.5 KB per tick with no per-tick GC peaks (GDD AC-Perf-02).
 6. **Fault injection test:** Injecting NaN vectors and invalid device IDs triggers `input_system_fault` signal without crashing; frames remain valid.

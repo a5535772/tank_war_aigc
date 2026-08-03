@@ -99,6 +99,22 @@ This supplements (not replaces) the agent's built-in knowledge.
   `rg --type gdscript` is a hard error — the search never executes.
   Always use `rg --glob "*.gd"` (shell) or `glob: "*.gd"` (Grep tool) to filter GDScript files.
 
+## SceneTree / Node Ordering (4.x, verified 4.6)
+
+- **Signal connections have NO priority parameter.** `Signal.connect(callable, flags)` takes exactly 2 args.
+  There is no `CONNECT_PRIORITY_BEFORE_DEFAULT` constant, no integer priority on signal connections,
+  and no per-handler ordering on any signal (including `SceneTree.physics_frame`). Do not trust LLM
+  output that invents such a constant — verify against `doc/classes/Signal.xml` and `core/object/object.h`.
+  History: PR #20567 (2018) proposed integer signal priority but was never merged; only boolean/flag variants
+  (#104883/#106959) landed on master post-4.6 for milestone 4.7+.
+- **For physics-tick ordering, use `Node.process_physics_priority`** (property, default 0).
+  Lower values run `_physics_process(delta)` earlier; higher values run later.
+  Tiers locked for this project: InputReader -100, gameplay 0, PushSettlement +500, Resources +1000.
+  See ADR-0007 for the full decision.
+- **`SceneTree.physics_frame` fires ONCE per tick BEFORE all `_physics_process` callbacks.** It has no
+  per-handler ordering; all subscribers run at the same pre-gameplay point. Do NOT use it for
+  "frame-end" or "after gameplay" hooks — that is what `process_physics_priority = (positive value)` is for.
+
 ## Platform (4.5+)
 
 - **visionOS export**: First new platform since open-sourcing (windowed app mode)

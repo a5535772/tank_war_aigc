@@ -30,7 +30,7 @@
 #   Superseded entries:     Grep pattern="status: superseded"
 
 version: 1
-last_updated: "2026-07-08"
+last_updated: "2026-07-20"
 
 # ─── STATE OWNERSHIP ─────────────────────────────────────────────────────────
 # Who is the authoritative owner of each piece of shared game state.
@@ -100,6 +100,20 @@ state_ownership:
       - docs/architecture/adr-0002-input-architecture.md
       - design/gdd/input-remapping.md
     added: 2026-07-08
+    revised: ""
+
+  - state: combat_event_id_counters
+    status: proposed
+    owner_system: combat-event-bus
+    adr: docs/architecture/adr-0004-combat-event-bus.md
+    interface: "CombatEventBus.allocate_action_id() -> int; CombatEventBus.allocate_batch_id() -> int — globally unique monotonic IDs reset only by _test_reset()"
+    write_access: combat-event-bus-only
+    referenced_by:
+      - docs/architecture/adr-0004-combat-event-bus.md
+      - design/gdd/damage-resolution.md
+      - design/gdd/resources.md
+      - design/gdd/tank-movement.md
+    added: 2026-07-20
     revised: ""
 
 # Example:
@@ -234,6 +248,25 @@ interfaces:
       - docs/architecture/adr-0002-input-architecture.md
       - design/gdd/input-remapping.md
     added: 2026-07-08
+    revised: ""
+
+  - contract: combat_event_delivery
+    status: proposed
+    pattern: event_bus
+    producer: damage-resolution / armor-counter / explosions / local-coop
+    consumers:
+      - resources-system
+      - vfx-system
+      - audio-system
+      - hud-system
+    adr: docs/architecture/adr-0004-combat-event-bus.md
+    signal_signature: "combat_damage_resolved(event: DamageEvent); combat_entity_died(event: DamageEvent); armor_counter_succeeded(action_id:int, player_id:int, reflected_projectile_id:int); player_lifecycle_changed(player_id:int, state:int)"
+    ordering: "Publish synchronously in _physics_process; frame-aggregating consumers cache and process at physics_frame priority +1000; call_deferred forbidden for same-frame combat routing"
+    referenced_by:
+      - docs/architecture/adr-0004-combat-event-bus.md
+      - design/gdd/damage-resolution.md
+      - design/gdd/resources.md
+    added: 2026-07-20
     revised: ""
 
 # Example:
@@ -389,6 +422,20 @@ api_decisions:
     added: 2026-07-08
     revised: ""
 
+  - purpose: combat_event_global_id_allocation
+    status: proposed
+    api: "CombatEventBus.allocate_action_id() / allocate_batch_id() — globally unique monotonic integer counters"
+    not: "per-publisher local counters or encoded publisher namespaces"
+    adr: docs/architecture/adr-0004-combat-event-bus.md
+    reason: "Single-source allocation guarantees cross-player and cross-publisher uniqueness while preserving action-chain correlation (Duang → reflected projectile → damage → death). Two integer counters are simpler and safer than a second allocator Autoload or publisher namespace registry."
+    referenced_by:
+      - docs/architecture/adr-0004-combat-event-bus.md
+      - design/gdd/damage-resolution.md
+      - design/gdd/resources.md
+      - design/gdd/tank-movement.md
+    added: 2026-07-20
+    revised: ""
+
 # Example:
 #
 # api_decisions:
@@ -509,6 +556,14 @@ forbidden_patterns:
     adr: docs/architecture/adr-0002-input-architecture.md
     enforced_by: "schema migration tests loading version-1 bindings with renamed enums"
     added: 2026-07-08
+
+  - pattern: deferred_same_frame_combat_events
+    status: proposed
+    description: "Combat publishers must not use call_deferred to route events that consumers need within the same physics frame. Emit synchronously through CombatEventBus; frame-aggregating consumers cache and process at physics_frame priority +1000."
+    why: "call_deferred executes during idle processing and does not guarantee deterministic ordering across different publishers; same-frame resource aggregation would shift or reorder events."
+    adr: docs/architecture/adr-0004-combat-event-bus.md
+    enforced_by: "code review + AC-Bus-002 + Resources frame-end aggregation tests"
+    added: 2026-07-20
 
 # Example:
 #

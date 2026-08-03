@@ -1,6 +1,6 @@
 # Input / Remapping System
 
-> **Status**: Revised — all blocking items from 2026-07-08 full `/design-review` addressed. Ready for ADR and approval.
+> **Status**: Needs Revision — 2026-07-20 cross-GDD review identified Rule 6 vs AC-Context-03 pause-suppression contradiction; one targeted fix applied in-session.
 > **Author**: User + Claude (`/design-system`, `/design-review` revision)
 > **Last Updated**: 2026-07-08
 > **Implements Pillar**: Pillar 1 (高速重装), Pillar 3 (主动进攻胜过被动生存), Pillar 5 (易上手，可精通)
@@ -98,12 +98,15 @@ reassigns, or drops to single-player without losing the run.
 
 6. **Context gating lives inside the reader with tick-latched consistency.**
    Context is latched at the START of each fixed input tick. All input processing
-   in that tick uses the latched context value. **Exception for pause:** When a
-   `pause_requested` or DeviceLost event is received and queued during a tick,
-   gameplay action emission for that tick is immediately suppressed for the
-   remainder of the tick — the player pressing Pause will not see an extra shot
-   fire after the pause menu appears. All other context change requests are queued
-   and applied at the START of the next tick. When context is `Menu`, `Rebinding`,
+   in that tick uses the latched context value. **Pause/DeviceLost boundary:** When
+   a `pause_requested` or DeviceLost event arrives during a tick, gameplay actions
+   already sampled earlier in that tick remain in the current `PlayerInputFrame`;
+   the request immediately prevents later raw events in the same tick from adding
+   new gameplay actions and queues the context change for the START of the next
+   tick. The reader never retroactively removes an action that preceded the pause
+   request (for example, `fire_primary` sampled before Pause), matching
+   AC-Context-03. All other context change requests are likewise queued and applied
+   at the START of the next tick. When the latched context is `Menu`, `Rebinding`,
    `DeviceLost`, or another modal state, gameplay actions are suppressed in the
    emitted frame even if raw hardware is active. Consumers do not each implement
    their own pause/input gate.
