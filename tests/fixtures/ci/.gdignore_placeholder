@@ -1,0 +1,10 @@
+# CI grep guard control fixtures (CR-5/CR-8). Each grep guard is self-verifying:
+# CI runs the guard against its positive/negative control fixtures here BEFORE
+# running it against production code, and fails if the guard does not correctly
+# flag positives / pass negatives.
+#
+# Expected subdirectories (one per guard, created with tools/ci/ scripts):
+#   check_no_test_imports_in_src/{should_fail,should_pass}/
+#   check_isolated_gut_test_extends/{should_fail,should_pass}/
+#   check_unit_tier_boundaries/{should_fail,should_pass}/
+#   check_quarantine_references/{should_fail,should_pass}/

@@ -1,0 +1,11 @@
+{
+  "dirs": [
+    "res://tests/unit",
+    "res://tests/integration"
+  ],
+  "include_subdirectories": true,
+  "should_exit_on_success": true,
+  "ignore_pause": true,
+  "hide_orphans": false,
+  "log_level": 3
+}

@@ -1,0 +1,12 @@
+# Shared Mock/Fake seam library (CR-4). Interfaces locked by ADR-0001 Decision 6
+# and ADR-0002. Files prefixed `mock_` for discoverability (Fakes with optional
+# spy helpers; `mock_` prefix retained per GDD CR-4).
+#
+# Expected mocks (implementation owned by Test Infrastructure #27):
+#   mock_boot_handler.gd, mock_logger.gd, mock_config_provider.gd,
+#   mock_reload_spy.gd, mock_resource_duplicate_spy.gd, mock_build_mode.gd,
+#   mock_catalog_invariant_spy.gd (ADR-0001 D6), mock_input_proxy.gd (ADR-0002).
+#
+# Bidirectional conformance test: tests/mocks/mock_conformance_test.gd (CR-4).
+# Mocks/fixtures/helpers WITHOUT test methods are exempt from the IsolatedGutTest
+# extends grep guard.

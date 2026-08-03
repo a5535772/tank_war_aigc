@@ -1,0 +1,4 @@
+# Unit tests go here - one subdirectory per system (e.g., tests/unit/combat/, tests/unit/config/).
+# Classification (CR-2): pure logic only - NO scene tree, NO Input singleton,
+# NO _physics_process, NO file I/O. Use injected mocks (tests/mocks/).
+# Every *_test.gd file MUST extend IsolatedGutTest (NOT GutTest) per CR-6a.

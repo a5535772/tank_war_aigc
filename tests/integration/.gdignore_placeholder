@@ -1,0 +1,4 @@
+# Integration tests go here - one subdirectory per system (e.g., tests/integration/config/).
+# Classification (CR-2): multi-system, allowed real ConfigCatalog, isolated scenes,
+# parse_input_event + flush_input_events teardown, _physics_process-driven timing.
+# Every *_test.gd file MUST extend IsolatedGutTest (NOT GutTest) per CR-6a.
