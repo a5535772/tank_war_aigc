@@ -1,0 +1,78 @@
+name: Automated Tests
+
+# Per Test Infrastructure GDD #27 CR-7 + .claude/docs/coding-standards.md CI/CD Rules.
+# Framework: GUT (Godot Unit Testing), vendored at res://addons/gut/.
+# Platform: ubuntu-latest only in MVP (multi-OS deferred to Polish per CR-7).
+# A red suite blocks merge. Failing tests are never disabled to make CI green.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    name: Run GUT Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10  # CR-7: hard 600s timeout; primary hang protection (GUT has no native per-test timeout)
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      # CR-7: chickensoft-games/setup-godot@v2 pinned to Godot 4.6 (spike-verified 4.6.3-stable).
+      - name: Setup Godot
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          godot-version: 4.6.3
+          use-godot4: true
+
+      # CR-7: cache .import/ with key tied to Godot version + asset hashes; run import verification after restore.
+      - name: Cache .import
+        uses: actions/cache@v4
+        with:
+          path: .import
+          key: godot-4.6.3-import-${{ hashFiles('**/*.png', '**/*.jpg', '**/*.wav', '**/*.ogg', '**/*.ttf', '**/*.gdshader') }}
+          restore-keys: |
+            godot-4.6.3-import-
+
+      - name: Verify Imports
+        run: godot --headless --import --quit-after 1 || true
+
+      # CR-1: canonical GUT headless invocation (coding-standards.md).
+      # GUT must be vendored at res://addons/gut/ first (see tests/README.md).
+      # Q-1 spike (TR-test-001) will pin exact exit-code semantics (0=all pass, 1=failure/zero-tests, 2=GUT error).
+      - name: Run GUT Test Suite
+        run: godot --headless --path . -s res://addons/gut/gut_cmd.gd
+
+      # TODO (Test Infrastructure #27 implementation): JUnit XML output for PR annotations.
+      # GUT JUnit output flag/path pinned after Q-1 spike; then enable:
+      #   - name: Publish Test Results
+      #     uses: EnricoMi/publish-unit-test-result-action@v2
+      #     if: always()
+      #     with:
+      #       files: test_results/gut_results.xml
+      - name: Upload Test Results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gut-test-output
+          path: |
+            test_results/
+            logs/
+          if-no-files-found: ignore
+
+      # TODO (Test Infrastructure #27 implementation): CI grep guards (CR-8) run alongside the GUT suite.
+      # These bash scripts live under tools/ci/ and are self-verifying against tests/fixtures/ci/ controls.
+      # Enable each as it is implemented:
+      #   - name: Guard - no test imports in src
+      #     run: bash tools/ci/check_no_test_imports_in_src.sh
+      #   - name: Guard - all tests extend IsolatedGutTest
+      #     run: bash tools/ci/check_isolated_gut_test_extends.sh
+      #   - name: Guard - unit tier boundaries
+      #     run: bash tools/ci/check_unit_tier_boundaries.sh
+      #   - name: Guard - quarantine references
+      #     run: bash tools/ci/check_quarantine_references.sh
