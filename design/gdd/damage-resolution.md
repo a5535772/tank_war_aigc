@@ -59,7 +59,7 @@ const INVUL_SOURCE_FRIENDLY: StringName = "friendly"
 |------|----------|----------|-----------|
 | **Tier A — 干净命中** | final_damage > 0 | 完整反馈：闪白、震屏、hit-stop、金属撞击音效、伤害数字、（敌人）硬直，强度随伤害/弱点缩放 | 全额伤害，按规则硬直 |
 | **Tier B — 擦边接触** | final_damage = 0 但有物理接触（爆炸边缘、0伤害冲撞、撞墙、远距离擦弹） | 最小反馈：轻微金属"tink"声、小火花粒子效果，无闪白无震屏无伤害数字无硬直 | 0伤害，无硬直 |
-| **Tier C — 格挡/无敌** | 命中时目标处于无敌帧（Dash/受击无敌/Duang反冲）或友军免伤 | 格挡反馈：金属"clang"偏转声、蓝色/橙色闪光特效、（Duang成功）弹反视觉；无敌状态对玩家施加固定推开力，友军施加友军专属推开力 | 0伤害，无硬直 |
+| **Tier C — 格挡/无敌** | 命中时目标处于无敌帧（Dash/受击无敌/Duang反冲）或友军免伤 | 格挡反馈：金属"clang"偏转声、依成因区分的闪光特效（Dash蓝/受击橙/Duang金/友军钢银，见 CR-5）、（Duang成功）弹反视觉；无敌状态对玩家施加固定推开力，友军施加友军专属推开力 | 0伤害，无硬直 |
 | **Tier D — 未命中** | 无物理接触（子弹打空、爆炸范围外） | 无任何反馈 | 0伤害 |
 
 **CR-3 — 伤害计算顺序**：每次伤害提交按以下顺序计算：
@@ -71,7 +71,7 @@ const INVUL_SOURCE_FRIENDLY: StringName = "friendly"
 3. **友军判定**：伤害instigator和目标都是玩家时（通过instigator追踪判定，而非直接source节点）：
    - 伤害=0，不扣血
    - 施加独立友军推开力`FRIENDLY_PUSH_FORCE`（不依赖final_damage）
-   - 触发Tier C友军反馈（蓝色火花+专属thump声），返回
+   - 触发Tier C友军反馈（钢银色火花+专属thump声），返回
 4. **距离衰减**：爆炸伤害按内圈距离从满伤到0线性衰减，外圈直接触发Tier B擦边反馈（涟漪特效+tink声）
 5. **弱点判定**：命中弱点标记（坦克尾部/侧面、Boss弱点）则伤害×`weakpoint_multiplier`
 6. **伤害最终值**：
@@ -127,7 +127,7 @@ const INVUL_SOURCE_FRIENDLY: StringName = "friendly"
   - Dash无敌：蓝色流光+轻微"whoosh"声
   - 受击i-frame：橙色闪光+闷响
   - Duang弹反成功：金色环状冲击波+响亮"clang"声
-  - 友军免伤：绿色圆形波纹+低沉"thump"声
+  - 友军免伤：钢银色圆形波纹+低沉"thump"声
 
 **CR-6 — 公开接口**：所有可伤害实体挂载`DamageableComponent2D`节点，组件在`_enter_tree()`自动加入`"damageable"`组和`"has_damageable"`标记组，`_exit_tree()`自动退出组并取消所有活跃定时器，禁止手动管理组关系，实现以下接口：
 ```gdscript
@@ -244,7 +244,7 @@ signal invincibility_ended(entity_id: int, source: StringName)
 | **Upgrades (#6)** | 伤害→升级 | 订阅`damage_taken`/`entity_died`信号实现进攻激励（吸血、增伤buff等） | 本系统仅提供事件数据 |
 | **VFX (#24) / Audio (#23)** | 伤害→反馈 | 订阅伤害事件播放对应特效和音效（闪白/震动/爆炸音效/伤害数字） | 伤害系统广播信号，VFX/Audio负责表现 |
 | **HUD (#18)** | 伤害→HUD | 订阅`health_changed`更新血条UI；订阅`damage_taken`飘伤害数字 | 伤害系统发送事件，HUD负责渲染，伤害数字视觉样式由HUD系统定义 |
-| **Local Co-op (#7)** | 双人→伤害 | 友军免伤判定，P1/P2之间所有类型伤害=0，仅推开；instigator追踪确保玩家发射的子弹/爆炸正确识别友军 | 伤害系统通过instigator引用自动跳过友军伤害，友军命中触发专属Tier C反馈（蓝色火花+thump声） |
+| **Local Co-op (#7)** | 双人→伤害 | 友军免伤判定，P1/P2之间所有类型伤害=0，仅推开；instigator追踪确保玩家发射的子弹/爆炸正确识别友军 | 伤害系统通过instigator引用自动跳过友军伤害，友军命中触发专属Tier C反馈（钢银色火花+thump声） |
 
 ## Formulas
 

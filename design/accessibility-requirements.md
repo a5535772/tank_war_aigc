@@ -70,7 +70,7 @@
 
 所有关键状态用 ≥2 通道 (视觉+音频, 或视觉+触觉) 传达，非仅色或仅音频:
 - 冲突/拒绝/DeviceLost/捕获/连接: 文本+图标/形状/状态 (AC-A11y-03)
-- Tier C 反馈差异化: Dash 蓝色流光+whoosh; 受击 i-frame 橙闪+闷响; Duang 金环+clang; 友军绿波+thump (Damage #12 CR-5)
+- Tier C 反馈差异化: Dash 蓝色流光+whoosh; 受击 i-frame 橙闪+闷响; Duang 金环+clang; 友军钢银波+thump (Damage #12 CR-5)
 - 紧急重置: 进度条 (视觉) + 升调/滴答 (音频)，UI 坏时音频仍可用 (规则 44)
 
 ## 9. Implementation Ownership Map
