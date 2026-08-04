@@ -31,6 +31,11 @@ const PARRY_WINDOW := 0.22     # seconds the parry is active
 const PARRY_COOLDOWN := 0.45
 const PARRY_RADIUS := 78.0
 const PARRY_KNOCKBACK := 420.0
+# Economy (SoR3-style special): a free parry stock recharges every 5s;
+# pressing without a free stock costs energy; success grants +energy + full ammo.
+const PARRY_FREE_RECHARGE := 5.0   # seconds to gain one free stock
+const PARRY_ENERGY_COST := 30.0    # energy paid when parrying without a free stock
+const PARRY_SUCCESS_ENERGY := 70.0 # energy granted on a successful parry (not full charge)
 
 # Charged weapon
 const CHARGE_MAX := 100.0
@@ -206,8 +211,13 @@ func _reset_player() -> void:
 		"parry_cd": 0.0,
 		"parry_result": "",    # "OK" / "MISS" feedback string
 		"parry_result_t": 0.0,
-		"parry_paid": false,
 		"iframes": 0.0,
+		# SoR3-style free stock: starts with 1, recharges one every 5s (cap 1).
+		"free_stock": 1,
+		"free_t": 0.0,         # counts up toward PARRY_FREE_RECHARGE when stock==0
+		"no_energy_t": 0.0,    # "NO ENERGY" feedback timer
+		"parry_paid_with": "", # "FREE" | "PAID" for the current/last parry
+		"reward_granted": false,
 	}
 
 func _make_enemy(pos: Vector2) -> Dictionary:
@@ -313,6 +323,7 @@ func _update_player(d: float) -> void:
 	player.parry_cd = max(0.0, player.parry_cd - d)
 	player.iframes = max(0.0, player.iframes - d)
 	player.parry_result_t = max(0.0, player.parry_result_t - d)
+	player.no_energy_t = max(0.0, player.no_energy_t - d)
 	if player.parry_t >= 0.0:
 		player.parry_t -= d
 		if player.parry_t < 0.0 and player.parry_result == "":
@@ -320,6 +331,13 @@ func _update_player(d: float) -> void:
 			player.parry_result = "MISS"
 			player.parry_result_t = 0.6
 			player.parry_cd = PARRY_COOLDOWN
+
+	# Free-parry stock recharges over time.
+	if player.free_stock < 1:
+		player.free_t += d
+		if player.free_t >= PARRY_FREE_RECHARGE:
+			player.free_t = 0.0
+			player.free_stock = 1
 
 	# Ammo regen
 	player.ammo_t += d
@@ -405,9 +423,25 @@ func _ray_arena(origin: Vector2, dir: Vector2, max_range: float) -> Vector2:
 func _try_parry() -> void:
 	if player.parry_cd > 0.0 or player.parry_t > 0.0:
 		return
+	# Pay on PRESS (including air-swings), SoR3-style.
+	var paid_with := ""
+	if player.free_stock > 0:
+		player.free_stock -= 1
+		paid_with = "FREE"
+	elif player.charge >= PARRY_ENERGY_COST:
+		player.charge -= PARRY_ENERGY_COST
+		paid_with = "PAID"
+	else:
+		# Not enough energy and no free stock — parry does NOT fire.
+		player.parry_result = "NO ENERGY"
+		player.parry_result_t = 0.5
+		player.no_energy_t = 0.3
+		shake_trauma = min(1.0, shake_trauma + 0.15)
+		return
 	player.parry_t = PARRY_WINDOW
 	player.parry_result = ""
-	player.parry_paid = false
+	player.parry_paid_with = paid_with
+	player.reward_granted = false
 	parry_attempts += 1
 
 func _nearest_enemy(from: Vector2) -> Dictionary:
@@ -436,14 +470,15 @@ func _parry_success(b: Dictionary) -> void:
 	b.life = 2.5
 
 	# Big payoff only fires ONCE per parry press, even if several shells are caught.
-	if player.get("parry_paid", false):
+	if player.get("reward_granted", false):
 		return
-	player.parry_paid = true
+	player.reward_granted = true
 
-	# Resource payoff: full ammo refill + full charge (the loop being tested)
+	# Resource payoff: +70 energy + full ammo. No longer full charge — a free
+	# parry does not hand over a free laser; energy/laser must still be earned.
 	player.ammo = AMMO_MAX
 	player.ammo_t = 0.0
-	player.charge = CHARGE_MAX
+	player.charge = min(CHARGE_MAX, player.charge + PARRY_SUCCESS_ENERGY)
 
 	# Feedback
 	var timing: float = 1.0 - clamp(player.parry_t / PARRY_WINDOW, 0.0, 1.0)
@@ -680,20 +715,30 @@ func _update_hud() -> void:
 	flash.color = flash_c
 	var charge_pct := int(player.charge)
 	var parry_fb = player.parry_result if player.parry_result_t > 0.0 else ""
+	if player.no_energy_t > 0.0:
+		parry_fb = "NO ENERGY — wait for free parry or build charge"
 	var avg_timing = (parry_window_sum / parry_count * 100.0) if parry_count > 0 else 0.0
 	var charge_status = "CHARGED - RMB" if player.charge >= CHARGE_MAX else "charging..."
+	# Free stock indicator
+	var free_text := ""
+	if player.free_stock > 0:
+		free_text = "[color=#FFD700]● FREE PARRY READY[/color]"
+	else:
+		var pct := int(player.free_t / PARRY_FREE_RECHARGE * 100.0)
+		free_text = "free parry recharging... %d%% (or pay %.0f energy)" % [pct, PARRY_ENERGY_COST]
 	hud_label.text = """[b]FEEL-LOOP PROTOTYPE[/b] — throwaway, NOT production
 WASD move · mouse aim · LMB fire · SPACE Duang parry · RMB LASER (charged) · R reset
 
 HP %d/%d   Ammo %d/%d (regen)   Charge %d%%   %s
 Enemies %d   Kills %d   Parries %d/%d (avg timing %.0f%% late)
+%s
 
 [color=yellow]%s[/color]
 [color=#D9A8FF]PURPLE heavy shells CANNOT be parried — dodge them.[/color]  Reflects home to nearest enemy.
-Parry window = %.2fs (on hit: full ammo, full charge, iframes, knockback, hit-stop).""" % [
+Pressing parry costs the free stock (air-swing included); no stock costs %.0f energy. Success = +%.0f energy + full ammo.""" % [
 		int(player.hp), int(MAX_HEALTH), int(player.ammo), AMMO_MAX, charge_pct, charge_status,
 		enemies.size(), kills, parry_count, parry_attempts, avg_timing,
-		parry_fb, PARRY_WINDOW,
+		free_text, parry_fb, PARRY_ENERGY_COST, PARRY_SUCCESS_ENERGY,
 	]
 	hud_label.add_theme_color_override("font_color", Color(0.85, 0.92, 1.0))
 
@@ -766,6 +811,17 @@ func _draw() -> void:
 	draw_arc(m, 9, 0, TAU, 24, Color(1,1,1,0.6), 1.5)
 	draw_line(m - Vector2(13,0), m + Vector2(13,0), Color(1,1,1,0.5), 1.0)
 	draw_line(m - Vector2(0,13), m + Vector2(0,13), Color(1,1,1,0.5), 1.0)
+
+	# Free-parry readiness indicator (gold ring = free stock ready; arc = recharge).
+	# Drawn just inside the hull so it reads as player state, not the parry burst.
+	if player.free_stock > 0:
+		var pulse: float = 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006)
+		draw_arc(player.pos, PLAYER_R + 7, 0, TAU, 40,
+			Color(C_PARRY.r, C_PARRY.g, C_PARRY.b, 0.55 + 0.35 * pulse), 2.5)
+	elif player.parry_t <= 0.0:
+		var p: float = clamp(player.free_t / PARRY_FREE_RECHARGE, 0.0, 1.0)
+		draw_arc(player.pos, PLAYER_R + 7, -PI/2.0, -PI/2.0 + TAU * p, 28,
+			Color(0.6, 0.65, 0.8, 0.7), 2.0)
 
 	# Parry ring while active
 	if player.parry_t > 0.0:

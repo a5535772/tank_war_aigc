@@ -342,10 +342,93 @@ constants:
     source: design/gdd/damage-resolution.md
     referenced_by:
       - design/gdd/damage-resolution.md
+      - design/gdd/armor-counter-duang.md
     value: 300
     unit: ms
     notes: "Default post-successful-Duang invincibility duration; configurable via damage config."
     added: 2026-07-14
+    revised: ""
+  - name: parry_window_ms
+    status: active
+    source: design/gdd/armor-counter-duang.md
+    referenced_by:
+      - design/gdd/armor-counter-duang.md
+    value: 220
+    unit: ms
+    notes: "Active parry window after a paid press; parriable bullets within radius during this window reflect."
+    added: 2026-08-04
+    revised: ""
+  - name: parry_radius_px
+    status: active
+    source: design/gdd/armor-counter-duang.md
+    referenced_by:
+      - design/gdd/armor-counter-duang.md
+    value: 78
+    unit: px
+    notes: "360-degree parry detection radius around the tank; knockback ring extends to radius*1.8=140.4px."
+    added: 2026-08-04
+    revised: ""
+  - name: parry_cost
+    status: active
+    source: design/gdd/armor-counter-duang.md
+    referenced_by:
+      - design/gdd/armor-counter-duang.md
+      - design/gdd/resources.md
+    value: 30
+    unit: energy
+    notes: "Energy cost to parry when no free stock is available; non-refundable on press including air-swings."
+    added: 2026-08-04
+    revised: ""
+  - name: parry_reward_base
+    status: active
+    source: design/gdd/armor-counter-duang.md
+    referenced_by:
+      - design/gdd/armor-counter-duang.md
+      - design/gdd/resources.md
+    value: 70
+    unit: energy
+    notes: "Energy granted on the first reflected bullet of a successful parry; replaces resources.md old default of 20."
+    added: 2026-08-04
+    revised: ""
+  - name: parry_reward_per_extra
+    status: active
+    source: design/gdd/armor-counter-duang.md
+    referenced_by:
+      - design/gdd/armor-counter-duang.md
+    value: 10
+    unit: energy per extra reflected bullet
+    notes: "Additional energy per bullet beyond the first in one parry press."
+    added: 2026-08-04
+    revised: ""
+  - name: parry_reward_max
+    status: active
+    source: design/gdd/armor-counter-duang.md
+    referenced_by:
+      - design/gdd/armor-counter-duang.md
+    value: 100
+    unit: energy
+    notes: "Cap on energy granted by a single parry (also equals ENERGY_CAP)."
+    added: 2026-08-04
+    revised: ""
+  - name: free_parry_recharge_s
+    status: active
+    source: design/gdd/armor-counter-duang.md
+    referenced_by:
+      - design/gdd/armor-counter-duang.md
+    value: 5.0
+    unit: seconds
+    notes: "Time to recharge one free parry stock (cap 1) after consuming it; SoR3-style safety net."
+    added: 2026-08-04
+    revised: ""
+  - name: parry_cooldown_ms
+    status: active
+    source: design/gdd/armor-counter-duang.md
+    referenced_by:
+      - design/gdd/armor-counter-duang.md
+    value: 450
+    unit: ms
+    notes: "Cooldown after SUCCESS or MISS before another parry can be triggered."
+    added: 2026-08-04
     revised: ""
   - name: knockback_per_damage_default
     status: active

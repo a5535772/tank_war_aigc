@@ -32,7 +32,7 @@ MVP 涵盖 25 个系统，Alpha 推迟 2 个跨局系统（永久成长 + 存档
 | 1 | Tank Movement (坦克移动) | Gameplay | MVP | Needs Revision | [tank-movement.md](tank-movement.md) | Input, Config, Test Infrastructure, Damage Resolution |
 | 2 | Primary Weapon (主武器) | Gameplay | MVP | Not Started | — | Tank Movement, Damage Resolution, Resources, VFX, Audio |
 | 3 | Charged Weapon (充能武器) | Gameplay | MVP | Not Started | — | Primary Weapon, Resources, VFX, Audio |
-| 4 | Armor Counter / Duang (装甲反冲) | Gameplay | MVP | Not Started | — | Tank Movement, Damage Resolution, Resources, VFX, Audio, Primary Weapon |
+| 4 | Armor Counter / Duang (装甲反冲) | Gameplay | MVP | Designed (pending review) | [armor-counter-duang.md](armor-counter-duang.md) | Tank Movement, Damage Resolution, Resources, VFX, Audio, Primary Weapon |
 | 5 | Explosions / Chain Reactions (爆炸/连锁爆炸) | Gameplay | MVP | Not Started | — | Damage Resolution, VFX, Audio |
 | 6 | Upgrades / Power-ups (强化系统) | Progression | MVP | Not Started | — | Primary Weapon, Charged Weapon, Armor Counter, Explosions, Resources |
 | 7 | Local Co-op (本地双人) | Gameplay | MVP | Not Started | — | Tank Movement, Resources, Camera, Input, Pickups |
@@ -213,7 +213,7 @@ MVP 涵盖 25 个系统，Alpha 推迟 2 个跨局系统（永久成长 + 存档
 | Design docs reviewed | 6 |
 | Design docs approved | 5 (3 pending revision from cross-review, now resolved) |
 | Design docs awaiting approval | 1 (#13 Resources — revised after full review) |
-| MVP systems designed | 6/24 |
+| MVP systems designed | 7/24 (#4 Armor Counter/Duang designed 2026-08-04, pending review; supersedes resources.md "花30返20" — see OQ-7) |
 | Foundation layer complete | 3/3 ✅ |
 | Core layer authored | 3/7 (#1 Tank Movement revised, #12 Damage Resolution revised, #13 Resources revised pending approval) |
 | Vertical Slice systems designed | 0/1 |
