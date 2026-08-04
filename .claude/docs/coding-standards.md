@@ -61,6 +61,6 @@ All stories must have appropriate test evidence before they can be marked Done:
 - No merge if tests fail — tests are a blocking gate in CI
 - Never disable or skip failing tests to make CI pass — fix the underlying issue
 - Engine-specific CI commands:
-  - **Godot**: `godot --headless --path . -s res://addons/gut/gut_cmd.gd` (GUT framework; exact flags, exit codes, and configuration pinned in `.gutconfig.json` — see `design/gdd/test-infrastructure.md` CR-1 and Q-1)
+  - **Godot**: `godot --headless --path . -s res://addons/gut/gut_cmdln.gd` (GUT 9.6.1; Q-1 verified 2026-08-03 — note `gut_cmdln.gd`, not `gut_cmd.gd`. Flags/exit codes/config pinned in `.gutconfig.json`; see `design/gdd/test-infrastructure.md` CR-1, Q-1, and `tests/README.md`)
   - **Unity**: `game-ci/unity-test-runner@v4` (GitHub Actions)
   - **Unreal**: headless runner with `-nullrhi` flag

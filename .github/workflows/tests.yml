@@ -43,10 +43,21 @@ jobs:
         run: godot --headless --import --quit-after 1 || true
 
       # CR-1: canonical GUT headless invocation (coding-standards.md).
-      # GUT must be vendored at res://addons/gut/ first (see tests/README.md).
-      # Q-1 spike (TR-test-001) will pin exact exit-code semantics (0=all pass, 1=failure/zero-tests, 2=GUT error).
+      # GUT is vendored at res://addons/gut/ (GUT 9.6.1, committed to the repo).
+      # Q-1 spike (TR-test-001) executed 2026-08-03 on GUT 9.6.1 / Godot 4.6.3-stable:
+      #   - CLI entry is res://addons/gut/gut_cmdln.gd (NOT gut_cmd.gd - that file
+      #     does not exist in GUT 9.x; older docs referenced the 7.x name).
+      #   - .gutconfig.json configures dirs (tests/unit, tests/integration), suffix
+      #     _test.gd (project naming convention; GUT default is test_*.gd prefix),
+      #     include_subdirs, should_exit, should_exit_on_success.
+      #   - Exit code 0 on all-pass AND on "Nothing was run" (empty suite) in GUT 9.6.1;
+      #     a failing test returns exit code 1. The CI grep guards / exit-code wrapper
+      #     (Test Infra #27) will distinguish Empty vs real-pass.
+      #   - class_names require a prior `godot --headless --import` (the Verify Imports
+      #     step above); without it GUT errors "Some GUT class_names have not been
+      #     imported."
       - name: Run GUT Test Suite
-        run: godot --headless --path . -s res://addons/gut/gut_cmd.gd
+        run: godot --headless --path . -s res://addons/gut/gut_cmdln.gd
 
       # TODO (Test Infrastructure #27 implementation): JUnit XML output for PR annotations.
       # GUT JUnit output flag/path pinned after Q-1 spike; then enable:

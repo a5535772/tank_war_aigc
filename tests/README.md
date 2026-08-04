@@ -32,47 +32,75 @@ tests/
 singleton, (c) needs `_physics_process` ticks, or (d) loads real config from disk.
 When in doubt, start in `unit/` and move to `integration/` if mocking proves impossible.
 
-## Installing GUT (one-time manual step)
+## Installing GUT (DONE 2026-08-03)
 
-GUT must be vendored before tests or CI can run. This is a manual step (requires
-the Godot editor or a download); it is NOT automated by `/test-setup`.
+GUT **9.6.1** is vendored at `res://addons/gut/` and committed to the repo
+(per GDD CR-1, not fetched at runtime). The plugin is enabled in `project.godot`
+(`[editor_plugins] enabled=PackedStringArray("res://addons/gut/plugin.cfg")`).
+After a fresh clone, run `godot --headless --import` once so Godot registers
+GUT's `class_name`s (GutTest, GutMain, etc.) - otherwise the CLI errors
+"Some GUT class_names have not been imported."
 
+To re-vendor/upgrade later:
 1. Download GUT for Godot 4.x from https://github.com/bitwes/Gut
-2. Copy the `addons/gut/` folder into the project root so it lands at `res://addons/gut/`
-3. Enable the plugin: Project -> Project Settings -> Plugins -> GUT ✓
-   (this writes `[editor_plugins] enabled=PackedStringArray("res://addons/gut/plugin.cfg")`
-   to `project.godot`)
-4. Commit `addons/gut/` and the updated `project.godot` to the repo (GUT is vendored,
-   not fetched at runtime - per GDD CR-1)
-5. Verify: `res://addons/gut/gut_cmd.gd` exists
+2. Replace the `addons/gut/` folder
+3. `godot --headless --import` to re-register class_names
+4. Verify: `res://addons/gut/gut_cmdln.gd` exists (note the `ln` - see Q-1)
 
-> **Q-1 spike pending (TR-test-001):** The exact GUT headless CLI flags, exit-code
-> semantics (0/1/2), order-randomization support, plugin auto-enable behavior, and
-> Windows headless compatibility must be verified in a ~5-minute engine spike before
-> Test Infrastructure implementation stories begin. Until then, `.gutconfig.json`
-> contains only stable directory config; advanced flags are deferred.
+> **Q-1 spike DONE (TR-test-001), 2026-08-03 on GUT 9.6.1 / Godot 4.6.3-stable:**
+> - **CLI entry is `gut_cmdln.gd`, NOT `gut_cmd.gd`** (the latter does not exist
+>   in GUT 9.x; older docs referenced the 7.x name).
+> - **Naming convention**: GUT default matches `test_*.gd`; this project uses
+>   `[system]_[feature]_test.gd`, so `.gutconfig.json` sets `prefix=""` and
+>   `suffix="_test.gd"`.
+> - **Config is auto-loaded**: `res://.gutconfig.json` is read by default; no
+>   need to pass `-gdir`/`-gprefix`/`-gsuffix` on the canonical command.
+> - **Exit codes (GUT 9.6.1)**: 0 = all pass OR empty suite ("Nothing was run");
+>   1 = one or more tests failed. The Empty-vs-real-pass distinction (GDD T-4)
+>   must be made by parsing output or the future exit-code wrapper, not the
+>   exit code alone.
+> - **`should_exit`/`should_exit_on_success`**: set in `.gutconfig.json` so the
+>   headless run terminates without a window.
+> - **Windows headless**: works with the console binary; ObjectDB leak warnings
+>   at editor teardown are harmless.
+> - NOT yet pinned: order randomization, JUnit XML output, per-test timeout
+>   (GUT has no native per-test timeout - CI's 600s job timeout is the backstop
+>   per CR-7).
 
 ## Running Tests
 
 ### Headless (CI + local fast-path)
 
 ```bash
-# Canonical command (per coding-standards.md + GDD CR-1):
-godot --headless --path . -s res://addons/gut/gut_cmd.gd
+# Canonical command (per coding-standards.md + GDD CR-1, Q-1 verified 2026-08-03):
+godot --headless --path . -s res://addons/gut/gut_cmdln.gd
 ```
+
+Reads `.gutconfig.json` (dirs = tests/unit + tests/integration, suffix =
+`_test.gd`, include_subdirs, should_exit). On a fresh checkout run
+`godot --headless --import` first. The first passing example test is
+`tests/unit/framework_smoke_test.gd` (proves the harness).
 
 The exit-code wrapper script (to be implemented with Test Infrastructure #27)
 parses GUT output to distinguish Empty vs FilteredEmpty states and standardizes
-exit codes per GDD States-and-Transitions (T-4).
+exit codes per GDD States-and-Transitions (T-4), since GUT 9.6.1 exits 0 for
+both all-pass and empty.
 
-### Local fast-path commands (CR-6f, documented once Q-1 verifies exact flags)
+### Local fast-path commands (CR-6f, Q-1 verified)
 
-- Single-file: run only tests in one specified file
-- Single-test: run only one named test method
-- Unit only: run only `tests/unit/**`
-- Integration only: run only `tests/integration/**`
+```bash
+# Single file:
+godot --headless --path . -s res://addons/gut/gut_cmdln.gd -gtest=res://tests/unit/framework_smoke_test.gd
 
-(Exact GUT CLI flags for these are pinned after the Q-1 spike.)
+# Single test method by substring:
+godot --headless --path . -s res://addons/gut/gut_cmdln.gd -gunit_test_name=test_gut_executes_assertions
+
+# Unit only (override dirs; note: -gdir replaces, does not append):
+godot --headless --path . -s res://addons/gut/gut_cmdln.gd -gdir=res://tests/unit
+
+# Integration only:
+godot --headless --path . -s res://addons/gut/gut_cmdln.gd -gdir=res://tests/integration
+```
 
 ## Test Naming (coding-standards.md)
 

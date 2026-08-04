@@ -59,7 +59,7 @@
 ## Allowed Libraries / Addons
 
 <!-- Add approved third-party dependencies here -->
-- [None configured yet — add as dependencies are approved]
+- **GUT (Godot Unit Testing)** 9.6.1 — vendored at `res://addons/gut/`, committed to repo (not fetched at runtime). Framework decision locked in Test Infrastructure GDD #27 CR-1. Enabled in `project.godot`. Q-1 spike (TR-test-001) verified headless CLI/exit-code semantics 2026-08-03. CLI entry: `res://addons/gut/gut_cmdln.gd`.
 
 ## Architecture Decisions Log
 
