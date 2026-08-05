@@ -2,7 +2,7 @@
 
 > **Status**: Revised (post-review, pending approval)
 > **Author**: User + Claude (`/design-system`, lean mode; `/design-review`, full mode)
-> **Last Updated**: 2026-07-20 (full-review revision: decay math, degenerate strategies, event routing, and test seams corrected)
+> **Last Updated**: 2026-08-04 (synced with Armor Counter #4 and Charged Weapon #3: Duang reward 20→70 with per-extra-reflect scaling, free parry stock, full-charge-only laser model; old 20–100 tiered charge removed)
 > **Implements Pillar**: Pillar 3 (主动进攻胜过被动生存) — rewards aggressive play, kills, weakpoint hits, and chain explosions; fuels Duang counter and charged weapon usage
 
 ## Overview
@@ -30,10 +30,12 @@ enum EnergyBand { NORMAL, OVERFLOW }
 
 ### Core Rules
 
-**CR-1 — 能量获取规则**：能量获取完全基于进攻行为，**绝对不提供受击/被动防御奖励**，所有来源按风险/回报梯度排序，单次事件仅取最高优先级奖励不累加。弱点命中奖励（7）对同一目标有2秒独立冷却，防止单目标刷能：
+**CR-1 — 能量获取规则**：能量获取完全基于进攻行为，**绝对不提供受击/被动防御奖励**，所有来源按风险/回报梯度排序，单次事件仅取最高优先级奖励不累加。弱点命中奖励（7）对同一目标有2秒独立冷却，防止单目标刷能。
+
+> **激光击杀不产能（硬规则，Charged Weapon #3 CR-7，2026-08-04 设计审查）**：`DamageEvent.feedback_profile == FEEDBACK_PROFILE_LASER_BEAM(4)` 的伤害/击杀事件一律不发放任何能量、不计连击、不触发助攻能量——包括激光直接引爆油桶造成的连锁击杀（instigator 仍为发射激光的玩家）。这打断"激光→击杀→返能→激光"正反馈循环，保证 5–8 秒一发的节奏。产能只来自主炮、Duang、冲撞、普通爆炸。能量获取来源见下表：
 | 来源 | 基础能量值 | 触发条件 | 优先级 |
 |------|-----------|----------|--------|
-| Duang成功弹反 | 20 | armor_counter_success事件触发时 | 1（最高） |
+| Duang成功弹反 | 70 | `armor_counter_succeeded`事件触发时；首发+70，同按下内每多反弹1发+10，单次封顶100（公式见 Armor Counter #4 D.3） | 1（最高） |
 | DashRam冲撞击杀 | 30 | entity_died且damage_type=RAM | 2 |
 | 连锁爆炸额外奖励 | +5/击杀 | 同一爆炸击杀≥2敌人时每个击杀额外加5 | 额外修正（不参与基础优先级） |
 | 近距离击杀 | 20 | 击杀时玩家与敌人距离 < CLOSE_RANGE_THRESHOLD（默认150px） | 4 |
@@ -55,7 +57,7 @@ enum EnergyBand { NORMAL, OVERFLOW }
 - 应用顺序：`final_energy = int(floor((base_energy + chain_explosion_bonus) × combo_mult × upgrade_energy_bonus_mult))`
 
 **CR-3 — 脱战衰减机制**：停止进攻后能量缓慢衰减，鼓励持续推进：
-- 初始能量：玩家首次加入/首次出生拥有20点初始能量，可立即使用一次充能武器最低释放；死亡后的重生能量遵循CR-7保留规则
+- 初始能量：玩家首次加入/首次出生拥有20点初始能量（不足以立即释放满充激光，需先进攻攒能；开局自带1发免费Duang stock保证反击手段，由 Armor Counter #4 管理）；死亡后的重生能量遵循CR-7保留规则
 - 脱战判定：连续6秒内没有任何能量获取事件 → 进入衰减状态
 - 衰减速率：每秒损失当前能量的8%（使用浮点余数累加器逐帧计算，确保帧率无关）
 - 衰减下限：能量衰减至0点停止（龟缩不保留任何免费能量）
@@ -64,11 +66,10 @@ enum EnergyBand { NORMAL, OVERFLOW }
 **CR-4 — 能量消耗规则**：能量用于两个核心主动技能，消耗时向下取整：
 | 技能 | 消耗能量 | 规则 |
 |------|---------|------|
-| Duang装甲反冲 | 30 | 必须全额支付才能启动，弹反失败不返还能量 |
-| 充能武器（最低释放） | 20 | 能量≥20即可随时释放，消耗对应充能等级的能量 |
-| 充能武器（满充释放） | 100 | 满能量释放触发最大伤害/范围/额外效果 |
-- 充能时间与能量线性对应：1秒充能=20能量
-- 释放后剩余能量保留，不满20的部分留在槽中
+| Duang装甲反冲（付费） | 30 | 无免费stock时必须全额支付才能启动，按下即扣、弹反失败不返还；免费stock弹反不消耗能量（stock机制由 Armor Counter #4 拥有） |
+| 充能武器（激光，满充专用） | 100 | 能量≥100才能释放，一次性全额扣除100；非分级、无低阶释放 |
+- 释放后扣除100；若释放时能量>100（溢出），溢出余额保留，满100释放则归零
+- 充能武器不再有"1秒充能=20能量"的分级线性模型（旧20–100分级设定已废弃，由 Charged Weapon #3 满充专用模型取代）
 - 强化系统可修改消耗/获取数值，以Config值为准
 
 **CR-5 — 能量上限与溢出机制**：
@@ -153,8 +154,8 @@ Resources不直接遍历或连接分布式`DamageableComponent2D`。跨战斗系
 | **ADR-0004 (CombatEventBus)** | 战斗事件→资源 | 订阅全局聚合事件并按`action_id`/`batch_id`在物理帧末确定性结算 | CombatEventBus只路由不可变事件，资源规则由本系统拥有 |
 | **Damage Resolution (#12)** | 伤害→事件总线→资源 | `DamageableComponent2D`向CombatEventBus发布伤害/死亡事件；Resources不直接连接组件信号 | 伤害系统提供完整事件载荷，不计算资源奖励 |
 | **Config (#26)** | Config→资源 | 所有能量值、乘数、时间窗口、阈值通过Config外部化，支持依赖注入测试 | 资源系统读取Config配置 |
-| **Armor Counter (#4) / Duang** | 资源→反冲/反冲→资源 | Duang系统调用`try_consume_energy(30)`判定是否可释放；弹反成功后发送`armor_counter_success`事件奖励20能量 | 消耗和奖励规则由资源系统定义 |
-| **Charged Weapon (#3)** | 资源→充能武器 | 充能武器系统调用`get_current_energy()`获取当前能量，调用`try_consume_energy()`消耗能量释放 | 充能等级对应消耗由武器系统定义，资源系统只负责数值判定 |
+| **Armor Counter (#4) / Duang** | 资源→反冲/反冲→资源 | Duang系统调用`try_consume_energy(30)`判定是否可释放（无免费stock时）；弹反成功后发送`armor_counter_succeeded`事件，Resources发放首发70、每多反弹1发+10、单按封顶100（公式见 Armor Counter #4 D.3） | 消耗和奖励规则由资源系统定义，stock机制由Duang系统拥有 |
+| **Charged Weapon (#3)** | 资源→充能武器 | 充能武器系统调用`get_current_energy()`查询≥100，调用`try_consume_energy(100)`全额消耗释放 | 满充专用模型（非分级），消耗阈值100由武器系统定义，资源系统只负责数值判定 |
 | **Upgrades (#6)** | 升级→资源 | 升级系统提供`upgrade_energy_bonus_mult`乘数修改能量获取速率 | 资源系统应用乘数，不定义升级效果 |
 | **VFX (#24) / Audio (#23) / HUD (#18)** | 资源→反馈 | 订阅`energy_gained`/`energy_spent`/`combo_updated`事件播放特效、音效、更新UI能量条和连击提示 | 反馈表现由下游系统实现 |
 | **Local Co-op (#7)** | 双人→资源 | 玩家加入/离开事件创建/销毁对应player_id的能量池；队友击杀时发放助攻奖励 | 资源系统维护多玩家独立状态 |
@@ -237,7 +238,7 @@ else:
 - **如果能量已满（100点）时获得能量**：能量可以溢出到最高150点，溢出部分快速衰减，不浪费激进进攻获得的奖励。
 - **如果两个独立击杀在同一帧发生**：按`action_id`、`target_id`升序逐个结算；每个击杀使用结算时对应的连击倍率，结果不依赖信号到达顺序。
 - **如果玩家在脱战衰减中获得能量**：立即停止衰减，重置6秒脱战计时器，连击数从新事件按规则重新开始（衰减中连击已归零）。
-- **如果Duang弹反同时击杀敌人**：共享同一`action_id`，优先触发Duang奖励（20能量），不叠加击杀基础奖励。
+- **如果Duang弹反同时击杀敌人**：共享同一`action_id`，优先触发Duang奖励（首发70能量，多反弹递增加10/封顶100，见 Armor Counter #4 D.3），不叠加击杀基础奖励。
 - **如果玩家能量不足30点尝试Duang**：`try_consume_energy`返回false，Duang系统收到失败结果不触发反冲，播放"能量不足"提示反馈。
 - **如果双人模式下两个玩家同时参与击杀同一敌人**：击杀归属`event.instigator_player_id`；其他玩家是否获得助攻由`AssistEligibilityProvider`依据相机/视野规则判定。
 - **如果升级增加了能量获取乘数**：乘数仅对升级后获得的能量生效，不追溯已获得的能量。
@@ -261,8 +262,8 @@ else:
 ### 软依赖（增强功能，缺失则功能降级）
 | 依赖 | 性质 | 接口 |
 |------|------|------|
-| **Armor Counter (#4) / Duang** | 软 | 消耗30能量触发反冲；反冲成功发送事件奖励20能量 |
-| **Charged Weapon (#3)** | 软 | 消耗20-100能量释放充能攻击，查询当前能量值决定充能等级 |
+| **Armor Counter (#4) / Duang** | 软 | 无免费stock时消耗30能量触发反冲；反冲成功发送事件，首发奖励70、多反弹递增加10、封顶100（见 #4 D.3） |
+| **Charged Weapon (#3)** | 软 | 满100能量释放充能激光，一次性消耗100（满充专用，非分级） |
 | **Local Co-op (#7)** | 软 | 玩家加入/离开时创建/销毁对应能量池，队友击杀时发放30%助攻奖励 |
 | **Upgrades (#6)** | 软 | 提供`upgrade_energy_bonus_mult`乘数修改能量获取速率 |
 | **VFX (#24) / Audio (#23) / HUD (#18)** | 软 | 订阅能量变化、连击更新事件播放反馈、更新UI显示 |
@@ -278,7 +279,10 @@ else:
 |--------|------|--------|----------|------|----------|----------|
 | `base_energy_cap` | int | 100 | 50–200 | 基础能量上限 | 技能太容易攒满，充能武器/Duang使用过于频繁 | 技能攒得太慢，玩家用不出几次大招，奖励感不足 |
 | `max_energy_overflow` | int | 150 | 100–250 | 能量溢出上限 | 溢出太多，玩家长时间保持满能量，降低技能释放决策成本 | 溢出奖励不足，多杀/连杀的额外奖励感弱 |
-| `energy_duang_parry_reward` | int | 20 | 10–40 | Duang成功弹反奖励能量 | 弹反奖励过高，玩家只靠弹反就能无限放技能 | 弹反奖励不足，风险回报不成正比，没人愿意用Duang |
+| `energy_duang_parry_reward` | int | 70 | 20–100 | Duang成功弹反首发奖励能量（权威定义见 Armor Counter #4 D.3） | 弹反奖励过高，玩家只靠弹反就能无限放技能 | 弹反奖励不足，风险回报不成正比，没人愿意用Duang |
+| `energy_duang_extra_reflect_bonus` | int | 10 | 5–20 | 同一次按下内每多反弹1发的额外能量 | 多弹场合能量爆炸 | 冲进交叉火力无额外奖赏 |
+| `energy_duang_max_reward_per_action` | int | 100 | 70–100 | 单次Duang按下的能量奖励封顶 | — | 封顶过低、多反无意义 |
+| `duang_free_stock_recharge_sec` | float | 5.0 | 2.0–15.0 | 免费弹反stock充能时间（上限1发，SoR3式安全网；stock机制由 Armor Counter #4 拥有） | 弹反几乎永久免费 | 安全网卡壳、新手不敢进攻 |
 | `energy_ram_kill_reward` | int | 30 | 15–50 | DashRam冲撞击杀奖励 | 冲撞奖励过高，玩家全程冲撞不用开炮 | 冲撞奖励不足，鼓励激进冲阵的效果不够 |
 | `energy_chain_explosion_bonus` | int | 5 | 0–15 | 连锁爆炸每个击杀额外奖励 | 连锁爆炸奖励过高，炸桶流过于OP | 连锁爆炸奖励不足，鼓励聚怪炸群的效果不够 |
 | `energy_close_range_kill_reward` | int | 20 | 10–30 | 近距离击杀（<150px）奖励 | 贴脸奖励过高，玩家全程贴脸不开炮 | 贴脸奖励不足，鼓励激进近战的Pillar3效果不够 |
@@ -297,8 +301,7 @@ else:
 | `weakpoint_reward_cooldown_ms` | int | 2000 | 500–5000 | 同一目标非致死弱点奖励冷却 | 冷却过长，精准命中缺少即时回报 | 冷却过短，高血量目标成为充电宝 |
 | `overflow_decay_per_sec` | int | 20 | 10–50 | 溢出能量每秒衰减值 | 溢出衰减太慢，玩家长时间保持超上限能量 | 溢出衰减太快，连杀的溢出奖励还没用就没了 |
 | `duang_energy_cost` | int | 30 | 20–50 | Duang装甲反冲消耗能量 | Duang消耗太低，无限弹反 | Duang消耗太高，用不出来 |
-| `charged_weapon_min_cost` | int | 20 | 10–40 | 充能武器最低释放消耗 | 最低消耗太低，小充能频繁释放 | 最低消耗太高，很难放出充能攻击 |
-| `charged_weapon_full_cost` | int | 100 | 50–200 | 充能武器满释放消耗 | 满充太容易 | 满充太难憋出来 |
+| `charged_weapon_full_cost` | int | 100 | 100–150 | 充能激光释放消耗（满充专用，唯一阈值；非分级）。必须 ≥ `base_energy_cap`(100) 且 ≤ 溢出上限(150)，否则违背满充专用或永远无法释放 | 满充太容易、激光过频 | 满充太难憋出来，失去高频小大招节奏 |
 | `assist_energy_ratio` | float | 0.3 | 0.1–0.5 | 双人模式助攻获得的能量比例 | 助攻奖励太高，躺赢也能满能量 | 助攻奖励太低，双人合作没有收益感 |
 | `close_range_threshold_px` | float | 150 | 80–250 | 近距离判定距离阈值（像素） | 近距离阈值太大，中距离也算贴脸 | 阈值太小，几乎拿不到近距离奖励 |
 
@@ -306,7 +309,7 @@ else:
 
 ### 自动化GUT测试（Logic/Integration，BLOCKING）
 组件支持Config依赖注入和手动时间推进，所有测试可独立运行无需依赖其他系统：
-- **AC-Res-01**：GIVEN 玩家0能量，WHEN 玩家成功Duang弹反同时击杀敌人，THEN 获得20能量（Duang奖励），不叠加击杀基础奖励，仅取最高优先级奖励。
+- **AC-Res-01**：GIVEN 玩家0能量，WHEN 玩家成功Duang弹反1发敌弹同时击杀敌人，THEN 获得70能量（Duang首发奖励，见 Armor Counter #4 D.3），不叠加击杀基础奖励，仅取最高优先级奖励。
 - **AC-Res-02**：GIVEN 玩家0能量，WHEN 用DashRam击杀敌人，THEN 获得30能量（冲撞击杀奖励），不获得普通击杀10能量。
 - **AC-Res-03**：GIVEN 玩家0能量，WHEN 命中敌人弱点但未击杀（冷却内），THEN 获得5能量（弱点命中奖励），不获得普通伤害1能量。
 - **AC-Res-04**：GIVEN 玩家0能量，WHEN 近距离弱点击杀敌人，THEN 获得20能量（最高优先级弱点/近距离击杀奖励），不叠加多来源奖励（20+20+10）。
@@ -320,30 +323,31 @@ else:
 - **AC-Res-12**：GIVEN 玩家50能量进入衰减状态，WHEN 使用`_test_advance_time(120.0)`推进120秒，THEN 能量降至0点，不会低于0。
 - **AC-Res-13**：GIVEN 玩家50能量处于衰减中，WHEN 中途获得1点普通伤害能量，THEN 衰减立即停止，6秒脱战计时器重置，能量变为51（该帧不应用衰减）。
 - **AC-Res-14**：GIVEN 玩家有29能量，WHEN 尝试激活Duang，THEN `try_consume_energy`返回false，能量保持29，Duang不触发。
-- **AC-Res-15**：GIVEN 玩家有19能量，WHEN 尝试释放最低等级充能武器，THEN 充能武器不发射，能量保持19。
-- **AC-Res-16**：GIVEN 玩家刚好100能量，WHEN 释放满充能武器，THEN 能量减少100（消耗全额能量）。
+- **AC-Res-15**：GIVEN 玩家有99能量，WHEN 尝试释放充能激光（满充专用，阈值100），THEN 激光不发射，能量保持99。
+- **AC-Res-16**：GIVEN 玩家刚好100能量，WHEN 释放充能激光，THEN 能量减少100（全额消耗，归零）；GIVEN 玩家140能量，WHEN 释放，THEN 能量变为40（溢出余额保留）。
 - **AC-Res-17**：GIVEN 玩家有140能量，WHEN 从Duang弹反获得20能量，THEN 能量变为150（达到溢出上限），多余10点能量丢弃。
 - **AC-Res-18**：GIVEN 玩家有140能量（溢出40点），WHEN 使用`_test_advance_time(2.0)`推进2秒，THEN 溢出能量衰减40点（使用浮点余数累加器，30/60/120FPS下结果一致），能量变为100点。
 - **AC-Res-19**：GIVEN 双人模式下玩家1击杀敌人获得30能量，THEN 玩家2获得9点助攻能量（`max(1, floor(30×0.3))=9`），玩家2连击数不增加。
 - **AC-Res-20**：GIVEN 玩家0能量，WHEN 受到敌人攻击伤害，THEN 能量保持0（受击无任何能量奖励）。
 - **AC-Res-21**：GIVEN 玩家0能量，WHEN 连续命中间一弱点10次（每次间隔1秒），THEN 第1、3、5、7、9次获得5能量（共25），第2、4、6、8、10次因2秒冷却不发能量，累计≤25而非50。
-- **AC-Res-22**：GIVEN 玩家150能量，WHEN 连续10次成功Duang弹反（每次先消耗30再奖励20），THEN 最终能量为50（150+(20-30)×10=50），验证连续弹反净消耗而非净产能。
+- **AC-Res-22**：GIVEN 玩家30能量（无免费stock），WHEN 付费成功Duang弹反1发，THEN 净+40能量（−30消耗+70奖励=80），验证付费弹反成功是净产能（盈亏平衡成功率≈30%，见 Armor Counter #4 D.6）；GIVEN 玩家150能量，WHEN 连续付费成功弹反，THEN 每次净+40但被clamp在150溢出上限。
 - **AC-Res-23**：GIVEN 玩家15能量，WHEN 死亡，THEN 复活后能量为15（min(15,20)=15，不增加）。GIVEN 玩家5能量死亡，THEN 复活后能量为5（不提升到20）。
 - **AC-Res-24**：GIVEN 玩家崩坏时能量0，WHEN 未调用`register_player`即查询`get_current_energy(99)`，THEN 安全返回0。
 - **AC-Res-25**：GIVEN 玩家20初始能量，WHEN 调用`_test_reset()`，THEN 所有玩家能量清空、连击归零、计时器归零，且可重新注入ConfigReader。
 - **AC-Res-26**：GIVEN 衰减/溢出公式在30/60/120FPS delta下使用`_test_advance_time()`，WHEN 同一初始能量同一持续时间，THEN 结果差值≤1点（浮点余数累加器保证帧率无关）。
+- **AC-Res-27**：GIVEN 充能激光（`feedback_profile=FEEDBACK_PROFILE_LASER_BEAM(4)`）击杀任意数量敌人，WHEN Resources 结算战斗事件，THEN 这些击杀发放 0 能量、连击数不增加、不产生助攻能量（包括激光直接引爆油桶的连锁击杀）。主炮/冲撞/Duang 造成的击杀仍正常产能。
 
 ### 手动手感验证（Visual/Feel，ADVISORY）
 - **AC-Feel-01**：击杀敌人后能量获取反馈在50ms（3帧@60fps）内触发，能量条平滑动画到新值耗时200-300ms，无卡顿或跳变。（验证方式：集成测试使用物理帧计数，非墙钟时间）
 - **AC-Feel-02**：连击达到2/3/4+杀时有明显差异化的音视频反馈，4+杀超杀有全屏特效和重音反馈，提供明确的巅峰爽感。
-- **AC-Feel-03**：Duang弹反成功获得20能量时有明显的能量涌入感：能量条大幅跳动、充能音效播放，奖励感与弹反风险匹配。
+- **AC-Feel-03**：Duang弹反成功获得70能量时有明显的能量涌入感：能量条大幅跳动、充能音效播放，奖励感与弹反风险匹配。
 - **AC-Feel-04**：能量超过100进入溢出状态时有明显视觉区分（不同颜色、发光效果），溢出能量衰减过程清晰可见。
 - **AC-Feel-05**：脱战5.5秒后开始出现微妙的视觉/音频提示即将进入衰减，衰减开始时是温和的推进提示而非惩罚性的"扣能量"惊吓。
 
 ### 实现完成条件
 - [ ] 资源系统Autoload单例实现完整，支持多玩家独立能量池
 - [ ] ADR-0004 (CombatEventBus) 已接受，Damage Resolution/Armor Counter/Explosions事件契约已传播
-- [ ] 所有能量获取/消耗/衰减/连击逻辑正确实现，26个自动化测试稳定通过
+- [ ] 所有能量获取/消耗/衰减/连击逻辑正确实现（含 AC-Res-27 激光击杀不产能），27个自动化测试稳定通过
 - [ ] `_test_reset()`、ConfigReader注入和`_test_advance_time()`测试接口完成
 - [ ] 所有信号正确发射，VFX/Audio/HUD系统可订阅
 - [ ] 所有Config参数外部化，支持热重载调优
@@ -367,4 +371,4 @@ else:
 - 强化系统中能量相关的具体升级效果待升级系统设计时定义
 - Boss战是否有特殊能量获取规则待Boss战GDD定义
 - 分屏模式下助攻判定的"同一相机视野"规则待Camera #15 GDD定义时同步更新
-- `charged_weapon_full_cost`与`base_energy_cap`的解耦关系待Charged Weapon #3 GDD设计时确认
+- `charged_weapon_full_cost`与`base_energy_cap`已在 Charged Weapon #3 确认为满充专用模型（阈值=消耗=100，非分级）；若未来 Upgrades #6 引入"80即可释放"等变体，再回溯解耦

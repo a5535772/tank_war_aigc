@@ -37,7 +37,7 @@
 #   Each entry: name, status, source, referenced_by[], attributes{}, added, revised
 
 version: 1
-last_updated: "2026-07-14"
+last_updated: "2026-08-05"
 
 # ─── ENTITIES ────────────────────────────────────────────────────────────────
 # Named game-world objects: enemies, NPCs, characters, factions, bosses.
@@ -158,7 +158,7 @@ formulas:
     added: 2026-06-22
     revised: 2026-06-22
   - name: charge_hold_duration
-    status: active
+    status: deprecated
     source: design/gdd/input-remapping.md
     referenced_by:
       - design/gdd/input-remapping.md
@@ -168,12 +168,13 @@ formulas:
       - max_reported_hold_seconds
     output_range: [0.0, 300.0]
     expression: "held_seconds = clamp(max(0, current_time_seconds - hold_start_time_seconds), 0, max_reported_hold_seconds); released_held_seconds latches held_seconds on normal release"
-    notes: "F-4. Raw held-duration reporting for charge_weapon. Input reports
-      held_seconds while held and released_held_seconds on normal release; canceled
-      releases report 0.0. All charge thresholds/tiers/scaling are owned by Charged
-      Weapon (#3). Hard reporting cap defaults to 300s."
+    notes: "F-4. Originally registered for the old hold-to-charge / 20-100 tiered
+      charge_weapon model. DEPRECATED 2026-08-04: Charged Weapon (#3) switched to a
+      full-charge-only model firing on a button EDGE (OQ-4 resolved), so hold duration
+      is no longer consumed. Input still reports it generically; no current GDD reads
+      it. Repurpose for a future hold-based mechanic or remove."
     added: 2026-06-22
-    revised: 2026-06-22
+    revised: 2026-08-04
   - name: aim_stick_deadzone_direction
     status: active
     source: design/gdd/input-remapping.md
@@ -499,8 +500,130 @@ constants:
       - design/gdd/tank-movement.md
     value: 4
     unit: tiers
-    notes: "Four feedback tiers: TIER_A (clean hit, damage>0), TIER_B (graze/0-damage contact), TIER_C (block/invulnerable/friendly), TIER_D (miss/no contact). Single source of truth for all combat feedback."
+    notes: "Four feedback tiers: TIER_A (clean hit, damage>0), TIER_B (graze/0-damage contact), TIER_C (block/invulnerable/friendly), TIER_D (miss/no contact). Single source of truth for all combat feedback. (The separate feedback_profile enum gained value 4=LASER_BEAM on 2026-08-04; that is a profile count, not a tier count.)"
     added: 2026-07-14
+    revised: 2026-08-04
+  - name: laser_max_range
+    status: active
+    source: design/gdd/charged-weapon.md
+    referenced_by:
+      - design/gdd/charged-weapon.md
+    value: 1500
+    unit: px
+    notes: "Charged laser maximum range when unobstructed; wall raycast truncates the beam segment."
+    added: 2026-08-04
+    revised: ""
+  - name: laser_width
+    status: active
+    source: design/gdd/charged-weapon.md
+    referenced_by:
+      - design/gdd/charged-weapon.md
+    value: 26
+    unit: px
+    notes: "Laser capsule total diameter (radius 13px) for enemy/projectile/barrel hit queries."
+    added: 2026-08-04
+    revised: ""
+  - name: laser_beam_damage
+    status: active
+    source: design/gdd/charged-weapon.md
+    referenced_by:
+      - design/gdd/charged-weapon.md
+    value: 65
+    unit: damage
+    notes: "Fixed DIRECT damage per enemy hit by the beam. Laser does NOT apply weakpoint multiplier (is_weakpoint always false)."
+    added: 2026-08-04
+    revised: ""
+  - name: laser_endpoint_damage
+    status: active
+    source: design/gdd/charged-weapon.md
+    referenced_by:
+      - design/gdd/charged-weapon.md
+    value: 50
+    unit: damage
+    notes: "Endpoint explosion center (full) damage; attenuated via explosion_distance_attenuation F-7."
+    added: 2026-08-04
+    revised: ""
+  - name: laser_endpoint_radius
+    status: active
+    source: design/gdd/charged-weapon.md
+    referenced_by:
+      - design/gdd/charged-weapon.md
+    value: 200
+    unit: px
+    notes: "Endpoint explosion total radius; inner damage radius = radius * explosion_inner_ratio_default (0.8) = 160px, outer 160-200px is visual ripple only."
+    added: 2026-08-04
+    revised: ""
+  - name: laser_fire_cost
+    status: active
+    source: design/gdd/charged-weapon.md
+    referenced_by:
+      - design/gdd/charged-weapon.md
+      - design/gdd/resources.md
+    value: 100
+    unit: energy
+    notes: "Energy required and consumed to fire the laser (full-charge-only model). Equals resources charged_weapon_full_cost; the old 20-100 tiered model was removed from resources.md on 2026-08-04 (OQ-4 resolved)."
+    added: 2026-08-04
+    revised: ""
+  - name: laser_beam_visual_duration
+    status: active
+    source: design/gdd/charged-weapon.md
+    referenced_by:
+      - design/gdd/charged-weapon.md
+    value: 0.22
+    unit: seconds
+    notes: "How long the beam visual persists; damage is resolved once on the fire frame, not per visual frame."
+    added: 2026-08-04
+    revised: ""
+  - name: laser_peak_brightness_ratio
+    status: active
+    source: design/gdd/charged-weapon.md
+    referenced_by:
+      - design/gdd/charged-weapon.md
+    value: 0.65
+    unit: ratio
+    notes: "Peak beam brightness as a fraction of the Duang parry flash. Hard constraint so the laser does not overshadow the 85ms gold parry moment; values above 0.8 require art-director review."
+    added: 2026-08-04
+    revised: ""
+  - name: laser_fade_in_duration
+    status: active
+    source: design/gdd/charged-weapon.md
+    referenced_by:
+      - design/gdd/charged-weapon.md
+    value: 0.15
+    unit: seconds
+    notes: "Beam fade-in time (cold, sustained ramp rather than an instantaneous flash), distinguishing the laser's calm power from Duang's burst."
+    added: 2026-08-04
+    revised: ""
+  - name: laser_ready_glow_intensity
+    status: active
+    source: design/gdd/charged-weapon.md
+    referenced_by:
+      - design/gdd/charged-weapon.md
+    value: 1.0
+    unit: multiplier
+    notes: "Intensity of the sustained turret ready glow at full energy. The transient pulse on crossing 100 energy briefly rises to 60% of Duang brightness; this is the sustained idle multiplier."
+    added: 2026-08-04
+    revised: ""
+  - name: laser_muzzle_wall_threshold_px
+    status: active
+    source: design/gdd/charged-weapon.md
+    referenced_by:
+      - design/gdd/charged-weapon.md
+    value: 4
+    unit: px
+    notes: "When beam_length is below this after the wall raycast (muzzle pressed into a wall), the laser performs NO enemy/barrel/projectile query, does NOT spawn an endpoint explosion, still consumes 100 energy, and degrades the visual to a muzzle flash. Pins AC-Charged-08 to a testable constant (was previously 'implementation-defined'). Tunable 2-10px."
+    added: 2026-08-05
+    revised: ""
+  - name: explosion_boundary_epsilon_px
+    status: active
+    source: design/gdd/damage-resolution.md
+    referenced_by:
+      - design/gdd/damage-resolution.md
+      - design/gdd/charged-weapon.md
+    value: 1.0
+    unit: px
+    notes: "1px floating-point tolerance on the explosion inner/outer boundary so targets at exactly inner_radius (or 1px beyond due to float error) still receive the 1-damage inner floor instead of being misclassified as outer ring. F-7 EPSILON_DISTANCE; Charged Weapon endpoint AC-Charged-21b depends on it (160px=1 dmg, 161px=1 via epsilon, >=162px=0). Mirrors the damage-resolution tuning knob explosion_boundary_epsilon_px."
+    added: 2026-08-05
     revised: ""
 
 # Example:

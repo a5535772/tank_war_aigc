@@ -2,7 +2,7 @@
 
 > **Status**: Draft
 > **Created**: 2026-06-15
-> **Last Updated**: 2026-07-14 (Tank Movement #1 approved after second re-review — 15 blocking precision fixes applied; 4/27 GDDs approved; foundation 3/3 complete ✅, core layer first system #1 approved ✅)
+> **Last Updated**: 2026-08-05 (Charged Weapon #3 fourth /design-review = **APPROVED** (0 blockers); Armor Counter #4 first review + re-review = **APPROVED** — 10 blockers fixed first pass, 2 minor blockers fixed re-review: FORCE_FULL_STOP hit-stop tier added to Damage Resolution CR-3, reduce-motion covers screen shake. Explosions #5 GDD complete, ready for review. 3/27 systems Approved: #26 Config, #3 Charged Weapon, #4 Armor Counter; foundation 3/3 complete ✅)
 > **Source Concept**: design/gdd/game-concept.md
 
 ---
@@ -31,9 +31,9 @@ MVP 涵盖 25 个系统，Alpha 推迟 2 个跨局系统（永久成长 + 存档
 |---|-------------|----------|----------|--------|------------|------------|
 | 1 | Tank Movement (坦克移动) | Gameplay | MVP | Needs Revision | [tank-movement.md](tank-movement.md) | Input, Config, Test Infrastructure, Damage Resolution |
 | 2 | Primary Weapon (主武器) | Gameplay | MVP | Not Started | — | Tank Movement, Damage Resolution, Resources, VFX, Audio |
-| 3 | Charged Weapon (充能武器) | Gameplay | MVP | Not Started | — | Primary Weapon, Resources, VFX, Audio |
-| 4 | Armor Counter / Duang (装甲反冲) | Gameplay | MVP | Designed (pending review) | [armor-counter-duang.md](armor-counter-duang.md) | Tank Movement, Damage Resolution, Resources, VFX, Audio, Primary Weapon |
-| 5 | Explosions / Chain Reactions (爆炸/连锁爆炸) | Gameplay | MVP | Not Started | — | Damage Resolution, VFX, Audio |
+| 3 | Charged Weapon (充能武器) | Gameplay | MVP | Approved (2026-08-05, fourth /design-review — 0 blockers) | [charged-weapon.md](charged-weapon.md) | Primary Weapon, Resources, VFX, Audio |
+| 4 | Armor Counter / Duang (装甲反冲) | Gameplay | MVP | Approved (2026-08-05, first review + re-review — 12 blockers fixed) | [armor-counter-duang.md](armor-counter-duang.md) | Tank Movement, Damage Resolution, Resources, VFX, Audio, Primary Weapon |
+| 5 | Explosions / Chain Reactions (爆炸/连锁爆炸) | Gameplay | MVP | Designed (pending review) | [explosions.md](explosions.md) | Damage Resolution, Charged Weapon (LASER_BEAM override), Armor Counter, VFX, Audio, Destructible Environment |
 | 6 | Upgrades / Power-ups (强化系统) | Progression | MVP | Not Started | — | Primary Weapon, Charged Weapon, Armor Counter, Explosions, Resources |
 | 7 | Local Co-op (本地双人) | Gameplay | MVP | Not Started | — | Tank Movement, Resources, Camera, Input, Pickups |
 | 8 | Level Progression (关卡推进) | Gameplay | MVP | Not Started | — | Level Data, Enemy AI, Destructible Environment |
@@ -99,11 +99,13 @@ MVP 涵盖 25 个系统，Alpha 推迟 2 个跨局系统（永久成长 + 存档
 3. **#27 Test Infrastructure (GUT)** — balance/伤害/反冲必须有自动化测试。
 4. **#22 Save / Persistence** — 序列化层；技术上零依赖（但配置层会先成型），承载所有跨局进度。
 
+注：CombatEventBus 的架构契约由已 Accepted 的 ADR-0004 冻结；各战斗 GDD 通过 ADR-0004 引用，不在系统表中单列。
+
 ### Core Layer (depends on foundation)
 
 1. **#1 Tank Movement** — depends on: Input, Config
 2. **#12 Damage Resolution** — depends on: Config
-3. **#13 Resources** — depends on: Config, Damage Resolution
+3. **#13 Resources** — depends on: Config, Damage Resolution, ADR-0004 (CombatEventBus)
 4. **#23 Audio Feedback** — depends on: Config（消费方在 Feature 层）
 5. **#24 VFX** — depends on: Config（消费方在 Feature 层）
 6. **#17 Level Data / TileMapLayer** — depends on: Config
@@ -112,7 +114,7 @@ MVP 涵盖 25 个系统，Alpha 推迟 2 个跨局系统（永久成长 + 存档
 ### Feature Layer (depends on core)
 
 1. **#2 Primary Weapon** — depends on: Tank Movement, Damage Resolution, Resources, VFX, Audio
-2. **#5 Explosions / Chain Reactions** — depends on: Damage Resolution, VFX, Audio
+2. **#5 Explosions / Chain Reactions** — depends on: Damage Resolution, VFX, Audio, Charged Weapon (LASER_BEAM override), Armor Counter, Destructible Environment
 3. **#3 Charged Weapon** — depends on: Primary Weapon, Resources, VFX, Audio
 4. **#4 Armor Counter (Duang)** — depends on: Tank Movement, Damage Resolution, Resources, VFX, Audio, Primary Weapon
 5. **#16 Destructible Environment** — depends on: Explosions, Level Data
@@ -171,6 +173,7 @@ MVP 涵盖 25 个系统，Alpha 推迟 2 个跨局系统（永久成长 + 存档
 > Effort 估计：S = 1 session（单次专注的 GDD 写作）；M = 2-3 sessions；L = 4+ sessions。
 > 17 号关卡数据本来在依赖上属 Core，但放在战斗手感系统之后做的原因是：手感与战斗反馈是
 > 项目最大的风险，应优先验证；关卡数据可以在测试场地基础上后置补全。
+> CombatEventBus 的架构契约由已 Accepted 的 ADR-0004 冻结，不在系统表中单列。
 
 ---
 
@@ -209,13 +212,13 @@ MVP 涵盖 25 个系统，Alpha 推迟 2 个跨局系统（永久成长 + 存档
 | Metric | Count |
 |--------|-------|
 | Total systems identified | 27 |
-| Design docs started | 6 |
-| Design docs reviewed | 6 |
-| Design docs approved | 5 (3 pending revision from cross-review, now resolved) |
-| Design docs awaiting approval | 1 (#13 Resources — revised after full review) |
-| MVP systems designed | 7/24 (#4 Armor Counter/Duang designed 2026-08-04, pending review; supersedes resources.md "花30返20" — see OQ-7) |
+| Design docs started | 9 |
+| Design docs reviewed | 8 |
+| Design docs approved | 3 (#26 Config, #3 Charged Weapon, #4 Armor Counter) |
+| Design docs awaiting approval | 1 (#5 Explosions — designed, pending review) |
+| MVP systems designed | 9/24 (#3 Charged Weapon + #4 Armor Counter Approved 2026-08-05; #5 Explosions GDD complete; both supersede resources.md tiered-charge/花30返20 — see OQ-4/OQ-7) |
 | Foundation layer complete | 3/3 ✅ |
-| Core layer authored | 3/7 (#1 Tank Movement revised, #12 Damage Resolution revised, #13 Resources revised pending approval) |
+| Core layer authored | 3/7 (#1 Tank Movement Needs Revision, #12 Damage Resolution Needs Revision, #13 Resources revised pending approval) |
 | Vertical Slice systems designed | 0/1 |
 | Alpha systems designed | 0/2 |
 
@@ -223,10 +226,10 @@ MVP 涵盖 25 个系统，Alpha 推迟 2 个跨局系统（永久成长 + 存档
 
 ## Next Steps
 
-- [ ] Review and approve this systems enumeration
-- [ ] Design MVP-tier Foundation systems first (Config → Input → Test Infra)
-- [ ] Then Core combat skeleton (Tank Movement → Damage → Resources → VFX → Audio → Camera)
-- [ ] Then combat identity (Primary Weapon → Explosions → Charged → Duang → Destructibles → Enemy AI)
-- [ ] Run `/design-review` on each completed GDD
-- [ ] Run `/gate-check systems-design` when all MVP GDDs are complete
+- [x] #4 Armor Counter Approved (2026-08-05)
+- [x] **#5 Explosions / Chain Reactions GDD complete (2026-08-05)** — All 8 sections complete: Overview, Player Fantasy, Detailed Rules, Formulas, Edge Cases, Dependencies, Tuning Knobs, Acceptance Criteria + Visual/Audio Requirements. Ready for `/design-review`.
+- [ ] Write ADR-0012 (DuangParryComponent, mirror ADR-0011)
+- [ ] Review remaining Needs-Revision GDDs (#1 Tank Movement, #12 Damage Resolution, #13 Resources, #27 Test Infra)
+- [ ] **Run `/design-review design/gdd/explosions.md`** — next immediate action
+- [ ] After #5 approval: Design next combat-identity system: #2 Primary Weapon
 - [ ] Validate the highest-risk systems via `/vertical-slice` before committing to Production

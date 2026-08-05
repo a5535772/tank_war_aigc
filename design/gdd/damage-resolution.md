@@ -1,8 +1,8 @@
 # Damage Resolution (生命与伤害结算) — System #12
 
-> **Status**: Revised (2026-07-20 lean re-review — CombatEventBus payload, Ram ownership, and stale-rule conflicts corrected)
+> **Status**: Revised (2026-08-05 — added LASER_BEAM feedback_profile hit-stop exemption per Charged Weapon #3 re-review)
 > **Author**: User + Claude (`/design-system` + `/design-review` full mode)
-> **Last Updated**: 2026-07-20 (lean re-review revision: CombatEventBus event contract, Ram dedup ownership, Ram zero/negative rules, explosion-query ownership, and stale AC/default corrections)
+> **Last Updated**: 2026-08-05 (CR-3 step 9 / CR-6 laser-profile note: `feedback_profile=LASER_BEAM` exempt from all hit-stop; 2026-07-20 lean re-review: CombatEventBus event contract, Ram dedup ownership, Ram zero/negative rules, explosion-query ownership, and stale AC/default corrections)
 > **Implements Pillar**: Pillar 2 (爆炸即反馈) — every hit produces immediate, tangible feedback; Pillar 3 (主动进攻胜过被动生存) — provides event data for offense incentives, self-damage disabled to encourage aggressive play
 
 ## Overview
@@ -94,6 +94,8 @@ const INVUL_SOURCE_FRIENDLY: StringName = "friendly"
    - 弱点命中：额外叠加1.5倍反馈强度，橙光+脆响+放大数字
    - 反馈分级判定基于final_damage最终值（包含弱点倍率、距离衰减后），弱点命中后伤害≥1即判定为Tier A
    - **Hit-stop全局/局部规则**：普通敌人受击使用局部hit-stop（仅暂停该实体的逻辑/动画，玩家输入和全局时间不受影响）；爆炸、弱点命中、击杀触发全局hit-stop（全局时间缩放至0.8x，持续时间取最大值，玩家输入保持响应，不造成卡顿感）
+   - **充能激光（LASER_BEAM）豁免（2026-08-05 复审新增）**：当 `DamageEvent.feedback_profile == FEEDBACK_PROFILE_LASER_BEAM(4)` 时——包括激光光束 DIRECT 伤害、激光终点爆炸、以及激光直接引爆油桶的连锁爆炸——**不触发任何全局或局部 hit-stop**（`hitstop_duration_ms=0`、`Engine.time_scale` 保持 1.0），即便造成击杀或爆炸。这服务于激光"冷静、持续、不抢 Duang 风头"的手感（Duang 才有 85ms hit-stop），并满足 Charged Weapon #3 的 AC-Charged-30。该豁免只针对 hit-stop，不影响伤害结算、击杀流程、Tier A/B/C 反馈或 Resources 的产能过滤
+   - **装甲反冲 Duang 全冻层（FORCE_FULL_STOP，2026-08-05 复审新增）**：Armor Counter / Duang (#4) 成功时触发独立的 **`Engine.time_scale=0` 完全冻结层，持续 85ms**，是 hit-stop 体系的最强档（强度序：Duang 全冻 > 0.8x 全局慢镜 > 局部实体 hit-stop > 无/豁免）。这服务于"金色一闪、画面静止"的英雄时刻（Player Fantasy load-bearing 文案），刻意高于激光(0)与爆炸/击杀(0.8x)。**合并规则（扩展 50ms 合并窗口）**：窗口内多源 hit-stop 叠加时取**最强档**而非最大时长——Duang 全冻期间任何 0.8x 慢镜被压制（不叠加、不延长），全冻结束后**不自动恢复**被压制的慢镜（避免 Duang 延长其他 hit-stop 造成 nondeterministic reset）。实现机制（Duang 组件设置/重置 `time_scale`、用 `SceneTree.create_timer(0.085, ignore_time_scale=true)` 调度重置以免重置定时器自身被冻结、4.6.3 spike 验证 `ignore_time_scale` 在 `time_scale=0` 下正常 tick）由 ADR-0012（DuangParryComponent）冻结。该全冻不豁免、不可被 LASER_BEAM 豁免覆盖。
 10. current_health ≤ 0时触发死亡流程，发射`entity_died`信号，进入Dying状态
 
 **CR-4 — 无敌帧规则**：
@@ -153,7 +155,7 @@ var action_id: int = -1  # 同一行为链ID；反弹、击杀等跨事件去重
 var batch_id: int = -1  # 同一爆炸批次ID；非批量行为=-1
 var weapon_type: int = 0
 var dash_id: int = -1  # 冲撞伤害专属：移动系统生成的唯一冲刺ID，用于ram去重
-var feedback_profile: int = 0  # 反馈类型：0=CANNON主炮,1=RAM冲撞,2=EXPLOSION爆炸,3=ENVIRONMENT环境，供VFX/Audio差异化反馈
+var feedback_profile: int = 0  # 反馈类型：0=CANNON主炮,1=RAM冲撞,2=EXPLOSION爆炸,3=ENVIRONMENT环境,4=LASER_BEAM充能激光，供VFX/Audio差异化反馈；LASER_BEAM 被 Resources 用于过滤——激光击杀/伤害不产能、不计连击
 var is_player_target: bool
 var player_index: int = -1  # 受击目标玩家槽位：-1=非玩家，0=P1，1=P2，从父节点player_index属性读取
 var feedback_tier: FeedbackTier
@@ -194,6 +196,7 @@ func is_friendly_to(other: Node) -> bool:  # 默认实现：双方都在"player"
 - 所有Node参数在使用前必须校验`is_instance_valid()`，无效节点视为null，信号中仅传递实例ID而非Node引用避免崩溃
 - instigator追踪：子弹/爆炸等投射物必须携带创建者引用作为instigator，非投射物伤害instigator规则：冲撞=冲刺实体，环境伤害=null，自伤=self；避免友军判定误判（投射物本身不是玩家节点）；连锁爆炸继承原始instigator而非爆炸物本身
 - 击退方向计算优先级：hit_normal反方向 → source位置到hit_position方向 → Vector2.UP（零向量兜底）
+- **激光反馈档位**：充能激光（Charged Weapon #3）提交伤害时使用`feedback_profile=FEEDBACK_PROFILE_LASER_BEAM=4`。该档位的命中/击杀事件仍正常发布到CombatEventBus并触发VFX/Audio反馈，但：(a) Resources #13按此标识过滤，**不为激光造成的击杀/伤害发放能量、不计连击、不发助攻**（包括激光直接引爆油桶的连锁击杀，由 Explosions #5 传播 `feedback_profile_override` 实现）；(b) 按 CR-3 step 9 **豁免全部全局/局部 hit-stop**（`Engine.time_scale` 恒为 1.0，满足 AC-Charged-30）。
 - 组件自动防止同实体多实例挂载：`_enter_tree()`检查父节点是否在`"has_damageable"`组，有则报错销毁自身；组操作使用`call_deferred()`避免同一帧组查询的竞态条件
 - **爆炸查询所有权**：Explosions (#5) 唯一负责`PhysicsDirectSpaceState.intersect_shape()`空间查询、遮挡判定和外圈接触识别；Damage Resolution只拥有距离衰减纯函数和最终伤害结算。Explosion将`explosion_distance_factor`、`action_id`、`batch_id`传入`take_damage()`，禁止Damage重复查询物理空间。
 - **Ram冲撞去重（唯一正确性所有者）**：Damage Resolution以`(dash_id, target_id)`为键维护`recent_ram_sources`字典，条目固定500ms TTL自动过期；同一dash+同一目标仅首次有效接触造成伤害，后续接触返回Tier B/0伤害。Movement不得跳过`take_damage()`调用或主动清理此字典；它可独立记录首次接触仅用于递减hit-stop/VFX，不参与伤害正确性。
