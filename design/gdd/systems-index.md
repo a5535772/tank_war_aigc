@@ -2,7 +2,7 @@
 
 > **Status**: Draft
 > **Created**: 2026-06-15
-> **Last Updated**: 2026-08-05 (Charged Weapon #3 fourth /design-review = **APPROVED** (0 blockers); Armor Counter #4 first review + re-review = **APPROVED** — 10 blockers fixed first pass, 2 minor blockers fixed re-review: FORCE_FULL_STOP hit-stop tier added to Damage Resolution CR-3, reduce-motion covers screen shake. Explosions #5 GDD complete, ready for review. 3/27 systems Approved: #26 Config, #3 Charged Weapon, #4 Armor Counter; foundation 3/3 complete ✅)
+> **Last Updated**: 2026-08-07 (Explosions #5 seventh /design-review = **APPROVED** after 18 in-GDD blockers fixed same pass — architecture confirmed sound across 7 reviews; 8 cross-file blockers deferred to vertical-slice implementation (NOT further review). 4/27 systems Approved: #26 Config, #3 Charged Weapon, #4 Armor Counter, #5 Explosions; foundation 3/3 complete ✅. Next: build the playable 30-second vertical slice — movement + main gun + Duang + explosions + resources — rather than further GDD review.)
 > **Source Concept**: design/gdd/game-concept.md
 
 ---
@@ -33,7 +33,7 @@ MVP 涵盖 25 个系统，Alpha 推迟 2 个跨局系统（永久成长 + 存档
 | 2 | Primary Weapon (主武器) | Gameplay | MVP | Not Started | — | Tank Movement, Damage Resolution, Resources, VFX, Audio |
 | 3 | Charged Weapon (充能武器) | Gameplay | MVP | Approved (2026-08-05, fourth /design-review — 0 blockers) | [charged-weapon.md](charged-weapon.md) | Primary Weapon, Resources, VFX, Audio |
 | 4 | Armor Counter / Duang (装甲反冲) | Gameplay | MVP | Approved (2026-08-05, first review + re-review — 12 blockers fixed) | [armor-counter-duang.md](armor-counter-duang.md) | Tank Movement, Damage Resolution, Resources, VFX, Audio, Primary Weapon |
-| 5 | Explosions / Chain Reactions (爆炸/连锁爆炸) | Gameplay | MVP | Designed (pending review) | [explosions.md](explosions.md) | Damage Resolution, Charged Weapon (LASER_BEAM override), Armor Counter, VFX, Audio, Destructible Environment |
+| 5 | Explosions / Chain Reactions (爆炸/连锁爆炸) | Gameplay | MVP | **Approved (2026-08-07, 7th full /design-review — 18 blockers fixed same pass; architecture confirmed sound across 7 reviews, blocker trajectory 33→17→6→21→17→6→18. Approved for implementation; 8 cross-file blockers (#12 sig, #13 dedup/8×cap, ADR-0013, HitStopManager ADR, PhotosafetyBudget, #2/#11 masks, art sign-off, content BFS validation) move to vertical-slice task list, NOT further GDD review)** | [explosions.md](explosions.md) | Damage Resolution, Charged Weapon (LASER_BEAM override), Armor Counter, VFX, Audio, Destructible Environment |
 | 6 | Upgrades / Power-ups (强化系统) | Progression | MVP | Not Started | — | Primary Weapon, Charged Weapon, Armor Counter, Explosions, Resources |
 | 7 | Local Co-op (本地双人) | Gameplay | MVP | Not Started | — | Tank Movement, Resources, Camera, Input, Pickups |
 | 8 | Level Progression (关卡推进) | Gameplay | MVP | Not Started | — | Level Data, Enemy AI, Destructible Environment |
@@ -213,10 +213,10 @@ MVP 涵盖 25 个系统，Alpha 推迟 2 个跨局系统（永久成长 + 存档
 |--------|-------|
 | Total systems identified | 27 |
 | Design docs started | 9 |
-| Design docs reviewed | 8 |
-| Design docs approved | 3 (#26 Config, #3 Charged Weapon, #4 Armor Counter) |
-| Design docs awaiting approval | 1 (#5 Explosions — designed, pending review) |
-| MVP systems designed | 9/24 (#3 Charged Weapon + #4 Armor Counter Approved 2026-08-05; #5 Explosions GDD complete; both supersede resources.md tiered-charge/花30返20 — see OQ-4/OQ-7) |
+| Design docs reviewed | 9 |
+| Design docs approved | 4 (#26 Config, #3 Charged Weapon, #4 Armor Counter, #5 Explosions) |
+| Design docs awaiting approval | 0 (#5 Explosions Approved 2026-08-07 after 7th review) |
+| MVP systems designed | 9/24 (#3 Charged Weapon + #4 Armor Counter Approved 2026-08-05; #5 Explosions Approved 2026-08-07; both supersede resources.md tiered-charge/花30返20 — see OQ-4/OQ-7) |
 | Foundation layer complete | 3/3 ✅ |
 | Core layer authored | 3/7 (#1 Tank Movement Needs Revision, #12 Damage Resolution Needs Revision, #13 Resources revised pending approval) |
 | Vertical Slice systems designed | 0/1 |
@@ -227,9 +227,9 @@ MVP 涵盖 25 个系统，Alpha 推迟 2 个跨局系统（永久成长 + 存档
 ## Next Steps
 
 - [x] #4 Armor Counter Approved (2026-08-05)
-- [x] **#5 Explosions / Chain Reactions GDD complete (2026-08-05)** — All 8 sections complete: Overview, Player Fantasy, Detailed Rules, Formulas, Edge Cases, Dependencies, Tuning Knobs, Acceptance Criteria + Visual/Audio Requirements. Ready for `/design-review`.
+- [x] **#5 Explosions / Chain Reactions APPROVED (2026-08-07)** — 7th /design-review, 18 blockers fixed same pass; architecture confirmed sound across 7 reviews. Approved for implementation; 8 cross-file blockers move to the vertical-slice task list (not further review).
 - [ ] Write ADR-0012 (DuangParryComponent, mirror ADR-0011)
 - [ ] Review remaining Needs-Revision GDDs (#1 Tank Movement, #12 Damage Resolution, #13 Resources, #27 Test Infra)
-- [ ] **Run `/design-review design/gdd/explosions.md`** — next immediate action
-- [ ] After #5 approval: Design next combat-identity system: #2 Primary Weapon
+- [ ] **Build the vertical slice** — next immediate action. String movement (#1) + main gun (#2) + Duang (#4) + explosions (#5) + resources (#13) into a playable 30-second loop; land the 8 cross-file blockers (#12 signature + distance-weighted knockback accumulator, #13 dedup key + 8× non-lethal cap, ADR-0013, HitStopManager ADR, PhotosafetyBudget, #2/#11 masks, art sign-off, content BFS validation) while writing code, not as more GDD prose.
+- [ ] Design next combat-identity system: #2 Primary Weapon (can be done alongside vertical slice; #2 is needed by the slice anyway)
 - [ ] Validate the highest-risk systems via `/vertical-slice` before committing to Production
