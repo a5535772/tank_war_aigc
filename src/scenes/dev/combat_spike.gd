@@ -59,6 +59,7 @@ var _banner: Label
 var _sfx: AudioStreamPlayer
 var _laser_sfx: AudioStreamPlayer
 var _gun_sfx: AudioStreamPlayer
+var _boom_stream: AudioStreamWAV
 var _kill_count: int = 0
 var _player_slot: int = 0
 var _duang_state: int = 0
@@ -71,6 +72,7 @@ var _flash_color: Color = Color(1, 1, 1, 0)
 var _debris: Array = []
 var _explosions: Array = []
 var _barrels: Array = []
+var _parry_rings: Array = []
 
 
 func _ready() -> void:
@@ -144,6 +146,9 @@ func _ready() -> void:
 	_gun_sfx.stream = FIRE_SFX
 	_gun_sfx.bus = "Master"
 	add_child(_gun_sfx)
+
+	# Synthesized boom for explosions (vertical-slice main.gd:850-872).
+	_boom_stream = _make_boom()
 
 	# Wire economy/feedback signals for the HUD and kill counter.
 	Resources.register_player(_player_slot)
@@ -300,7 +305,7 @@ func _on_parry_succeeded(ids: Array, _pos: Vector2, _action: int) -> void:
 	_add_trauma(SHAKE_PARRY)
 	_flash(C_PARRY, 0.2)
 	_spawn_debris(_tank.global_position if _tank != null else _pos, 10, C_PARRY)
-	_spawn_explosion(_tank.global_position if _tank != null else _pos, 110.0, C_PARRY, C_PARRY, C_PARRY, true)
+	_spawn_parry_ring(_tank.global_position if _tank != null else _pos)
 	_flash_banner("DUANG! reflected %d (+70)" % ids.size())
 
 
@@ -374,6 +379,14 @@ func _draw() -> void:
 			var r: float = lerp(BARREL_R + 14.0, BARREL_R + 2.0, p)
 			draw_arc(br.pos, r, -PI / 2.0, -PI / 2.0 + TAU * p, 24,
 				Color(1.0, 0.4, 0.1, 0.9), 3.0)
+	# Parry rings: soft gold arc fragments that drift and fade (wind-drift feel).
+	for pr in _parry_rings:
+		var p: float = clamp(pr.t / pr.dur, 0.0, 1.0)
+		var a: float = 1.0 - p
+		var r: float = pr.radius * (1.0 + 0.2 * p)
+		var sa: float = pr.angle_center - pr.angle_span * 0.5
+		var ea: float = pr.angle_center + pr.angle_span * 0.5
+		draw_arc(pr.pos, r, sa, ea, 10, Color(C_PARRY.r, C_PARRY.g, C_PARRY.b, a * 0.5), 2.5)
 	# Explosions: 3-layer filled circles or ring-only (vertical-slice main.gd:1026-1035).
 	for ex in _explosions:
 		var p: float = clamp(ex.t / ex.dur, 0.0, 1.0)
@@ -413,7 +426,8 @@ func _update_vfx(delta: float) -> void:
 	_update_explosions(delta)
 	_update_barrels(delta)
 	_check_barrel_bullet_collision()
-	if not _debris.is_empty() or not _explosions.is_empty() or not _barrels.is_empty():
+	_update_parry_rings(delta)
+	if not _debris.is_empty() or not _explosions.is_empty() or not _barrels.is_empty() or not _parry_rings.is_empty():
 		queue_redraw()
 
 
@@ -456,6 +470,70 @@ func _flash_banner(text: String) -> void:
 		_banner.text = text
 
 
+# --- Parry ring fragments: soft arcs that drift and fade (wind-drift feel) ---
+
+func _spawn_parry_ring(pos: Vector2) -> void:
+	for i in 6:
+		var angle := float(i) * TAU / 6.0 + randf_range(-0.2, 0.2)
+		_parry_rings.append({
+			"pos": pos,
+			"vel": Vector2.RIGHT.rotated(angle) * randf_range(30.0, 80.0),
+			"t": 0.0,
+			"dur": randf_range(0.4, 0.7),
+			"radius": randf_range(60.0, 100.0),
+			"angle_center": angle,
+			"angle_span": randf_range(0.4, 0.9),
+		})
+	queue_redraw()
+
+
+func _update_parry_rings(d: float) -> void:
+	var i := _parry_rings.size() - 1
+	while i >= 0:
+		var pr: Dictionary = _parry_rings[i]
+		pr.t += d
+		pr.pos += pr.vel * d
+		if pr.t >= pr.dur:
+			_parry_rings.remove_at(i)
+		i -= 1
+
+
+# --- Synthesized boom sound (vertical-slice main.gd:850-872) ---
+
+func _play_sfx(stream: AudioStream, pitch: float = 1.0) -> void:
+	var p := AudioStreamPlayer.new()
+	p.stream = stream
+	p.pitch_scale = pitch
+	add_child(p)
+	p.finished.connect(p.queue_free)
+	p.play()
+
+
+func _make_boom() -> AudioStreamWAV:
+	var rate := 44100
+	var dur_ms := 360
+	var count := int(rate * dur_ms / 1000.0)
+	var bytes := PackedByteArray()
+	bytes.resize(count * 2)
+	for i in count:
+		var t := float(i) / rate
+		var f0 := 95.0 * exp(-t * 6.0) + 55.0
+		var tone: float = sin(t * TAU * f0) * 0.7 + sin(t * TAU * f0 * 1.5) * 0.2
+		var n: float = randf_range(-1.0, 1.0) * exp(-t * 14.0) * 0.45
+		var s: float = (tone + n) * exp(-t * 5.0) * 0.8
+		var v := int(clamp(s, -1.0, 1.0) * 32767.0)
+		if v < 0:
+			v += 65536
+		bytes[i * 2] = v & 0xFF
+		bytes[i * 2 + 1] = (v >> 8) & 0xFF
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = rate
+	stream.stereo = false
+	stream.data = bytes
+	return stream
+
+
 # --- Explosions / barrels (vertical-slice main.gd:278-282, 642-710, 728-735) ---
 
 func _make_barrel(pos: Vector2) -> Dictionary:
@@ -485,6 +563,7 @@ func _spawn_explosion(pos: Vector2, radius: float, core: Color, mid: Color,
 func _explode_barrel_at(pos: Vector2) -> void:
 	_spawn_explosion(pos, EXPL_RADIUS, C_EXPL_CORE, C_EXPL_MID, C_EXPL_EDGE, false)
 	_spawn_debris(pos, 16, C_EXPL_MID)
+	_play_sfx(_boom_stream, 1.0)
 	# Damage nearby turrets (prototype falloff: 1 - dist / range, main.gd:688-692).
 	if _turret_parent != null:
 		for child in _turret_parent.get_children():
