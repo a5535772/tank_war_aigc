@@ -545,12 +545,14 @@ func _make_barrel(pos: Vector2) -> Dictionary:
 
 
 func _spawn_barrels() -> void:
+	# Seven barrels in a tight horizontal line ~140px apart (within
+	# CHAIN_LINK_RADIUS=200) so the chain reaction is easy to trigger
+	# and highly visible. Two isolated barrels for single-target testing.
 	var spots: Array[Vector2] = [
-		Vector2(500, -200), Vector2(180, -260),
-		Vector2(-100, -340), Vector2(-320, -180),
-		Vector2(300, 100), Vector2(-80, 180),
-		Vector2(480, 320), Vector2(-220, 360),
-		Vector2(-40, -60),
+		Vector2(-280, -40), Vector2(-140, -40), Vector2(0, -40),
+		Vector2(140, -40), Vector2(280, -40), Vector2(420, -40),
+		Vector2(560, -20),
+		Vector2(-350, 180), Vector2(300, 220),
 	]
 	for spot in spots:
 		_barrels.append(_make_barrel(spot))
