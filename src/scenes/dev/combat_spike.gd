@@ -29,6 +29,7 @@ const SHAKE_HIT := 8.0
 # Feedback colors (vertical-slice main.gd:94, 99).
 const C_PARRY := Color("#FFD700")
 const C_ENEMY := Color("#FF5A3C")
+const C_FAIL := Color(1.0, 0.3, 0.3)  # parry miss ring (vertical-slice main.gd:1024)
 # Hit knockback (vertical-slice main.gd:633: vel += dir*220). force is px/s^2
 # (mass=1), 100ms duration => +220 px/s velocity, matching the prototype shove.
 const KNOCKBACK_FORCE_HIT := 2200.0
@@ -305,11 +306,12 @@ func _on_parry_succeeded(ids: Array, _pos: Vector2, _action: int) -> void:
 	_add_trauma(SHAKE_PARRY)
 	_flash(C_PARRY, 0.2)
 	_spawn_debris(_tank.global_position if _tank != null else _pos, 10, C_PARRY)
-	_spawn_parry_ring(_tank.global_position if _tank != null else _pos)
+	_spawn_explosion(_tank.global_position if _tank != null else _pos, 110.0, C_PARRY, C_PARRY, C_PARRY, true)
 	_flash_banner("DUANG! reflected %d (+70)" % ids.size())
 
 
 func _on_parry_missed(_pos: Vector2) -> void:
+	_spawn_parry_ring(_tank.global_position if _tank != null else _pos, C_FAIL)
 	_flash_banner("parry whiff")
 
 
@@ -379,14 +381,15 @@ func _draw() -> void:
 			var r: float = lerp(BARREL_R + 14.0, BARREL_R + 2.0, p)
 			draw_arc(br.pos, r, -PI / 2.0, -PI / 2.0 + TAU * p, 24,
 				Color(1.0, 0.4, 0.1, 0.9), 3.0)
-	# Parry rings: soft gold arc fragments that drift and fade (wind-drift feel).
+	# Parry miss rings: red arc fragments that drift and fade (wind-drift feel).
 	for pr in _parry_rings:
 		var p: float = clamp(pr.t / pr.dur, 0.0, 1.0)
 		var a: float = 1.0 - p
 		var r: float = pr.radius * (1.0 + 0.2 * p)
 		var sa: float = pr.angle_center - pr.angle_span * 0.5
 		var ea: float = pr.angle_center + pr.angle_span * 0.5
-		draw_arc(pr.pos, r, sa, ea, 10, Color(C_PARRY.r, C_PARRY.g, C_PARRY.b, a * 0.5), 2.5)
+		var col: Color = pr.color
+		draw_arc(pr.pos, r, sa, ea, 10, Color(col.r, col.g, col.b, a * 0.5), 2.5)
 	# Explosions: 3-layer filled circles or ring-only (vertical-slice main.gd:1026-1035).
 	for ex in _explosions:
 		var p: float = clamp(ex.t / ex.dur, 0.0, 1.0)
@@ -472,7 +475,7 @@ func _flash_banner(text: String) -> void:
 
 # --- Parry ring fragments: soft arcs that drift and fade (wind-drift feel) ---
 
-func _spawn_parry_ring(pos: Vector2) -> void:
+func _spawn_parry_ring(pos: Vector2, color: Color) -> void:
 	for i in 6:
 		var angle := float(i) * TAU / 6.0 + randf_range(-0.2, 0.2)
 		_parry_rings.append({
@@ -483,6 +486,7 @@ func _spawn_parry_ring(pos: Vector2) -> void:
 			"radius": randf_range(60.0, 100.0),
 			"angle_center": angle,
 			"angle_span": randf_range(0.4, 0.9),
+			"color": color,
 		})
 	queue_redraw()
 
