@@ -23,6 +23,16 @@ const DUANG_SFX := preload("res://assets/audio/duang_parry.mp3")
 const LASER_SFX := preload("res://assets/audio/laser_biu.mp3")
 # Purchased licensed SFX (aigei.com) - proprietary, private-repo only.
 const FIRE_SFX := preload("res://assets/audio/fire.mp3")
+# Screen-shake amounts (vertical-slice main.gd:87-89).
+const SHAKE_PARRY := 16.0
+const SHAKE_HIT := 8.0
+# Feedback colors (vertical-slice main.gd:94, 99).
+const C_PARRY := Color("#FFD700")
+const C_ENEMY := Color("#FF5A3C")
+# Hit knockback (vertical-slice main.gd:633: vel += dir*220). force is px/s^2
+# (mass=1), 100ms duration => +220 px/s velocity, matching the prototype shove.
+const KNOCKBACK_FORCE_HIT := 2200.0
+const KNOCKBACK_DURATION_MS := 100
 
 var _tank: Node2D
 var _damageable: DamageableComponent2D
@@ -39,6 +49,12 @@ var _kill_count: int = 0
 var _player_slot: int = 0
 var _duang_state: int = 0
 var _laser_ready: bool = false
+# Impact feedback (vertical-slice main.gd:116, 135-136).
+var _camera: Camera2D
+var _shake_trauma: float = 0.0
+var _flash_rect: ColorRect
+var _flash_color: Color = Color(1, 1, 1, 0)
+var _debris: Array = []
 
 
 func _ready() -> void:
@@ -62,12 +78,14 @@ func _ready() -> void:
 	await _spawn_tank()
 	_spawn_turrets()
 
-	# Camera follows the tank.
-	var cam := Camera2D.new()
-	cam.position_smoothing_enabled = true
-	cam.position_smoothing_speed = 8.0
-	_tank.add_child(cam)
-	cam.make_current()
+	# Camera follows the tank via manual lerp (vertical-slice main.gd:776), NOT
+	# engine position_smoothing -- smoothing smooths the shake offset too, so
+	# hits felt mushy while moving. Lerp (follow) and offset (shake) stay
+	# independent channels, matching the prototype.
+	_camera = Camera2D.new()
+	add_child(_camera)
+	_camera.global_position = _tank.global_position
+	_camera.make_current()
 
 	# HUD (screen-space via a CanvasLayer so it doesn't move with the world).
 	var hud_layer := CanvasLayer.new()
@@ -83,6 +101,13 @@ func _ready() -> void:
 	_banner.add_theme_font_size_override("font_size", 16)
 	_banner.add_theme_color_override("font_color", Color(1, 0.8, 0.4))
 	hud_layer.add_child(_banner)
+
+	# Full-screen flash overlay (vertical-slice main.gd:179-183).
+	_flash_rect = ColorRect.new()
+	_flash_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_flash_rect.color = Color(0, 0, 0, 0)
+	hud_layer.add_child(_flash_rect)
 
 	# Reused SFX player (play() restarts the clang and cuts any silent tail).
 	_sfx = AudioStreamPlayer.new()
@@ -108,6 +133,7 @@ func _ready() -> void:
 	Resources.energy_gained.connect(_on_energy_gained)
 	CombatEventBus.combat_entity_died.connect(_on_entity_died)
 	_damageable.health_changed.connect(_on_health_changed)
+	_damageable.damage_taken.connect(_on_damage_taken)
 	_damageable.entity_died.connect(_on_tank_died)
 	if _weapon != null:
 		_weapon.fired.connect(_on_gun_fired)
@@ -126,7 +152,7 @@ func _ready() -> void:
 	print("[combat_spike] ready — WASD move, mouse aim, LMB fire, RMB laser, SPACE duang, R reset")
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if _tank == null or not is_instance_valid(_tank):
 		return
 	var hp: int = _damageable.current_health if _damageable != null else 0
@@ -141,6 +167,7 @@ func _process(_delta: float) -> void:
 	var laser_str := "LASER READY" if _laser_ready else "charging"
 	_hud.text = "HP %d/100   Ammo %d/%d   Energy %d/100 (cap 150)   Combo x%d   Kills %d   Duang[%s] %s   %s" % [
 		hp, ammo, ammo_max, energy, combo, _kill_count, _state_label(), stock_str, laser_str]
+	_update_vfx(delta)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -198,6 +225,27 @@ func _on_health_changed(_entity: int, old: int, new: int, _max: int) -> void:
 		_flash_banner("-%d HP" % (old - new))
 
 
+func _on_damage_taken(_entity: int, event: DamageEvent) -> void:
+	# Flash + shake on every hit, including i-frame blocks (health_changed only
+	# fires on actual HP loss, so i-frame hits had no feedback before).
+	_add_trauma(SHAKE_HIT)
+	_flash(Color(1.0, 0.3, 0.25), 0.28)
+	# Prototype shoves the tank on every hit (main.gd:633: vel += dir*220).
+	# Production knockback is ~20x weaker (force=100, 100ms, mass=1 => ~10px/s)
+	# and never enters KNOCKBACK for the player (triggers=false), so the shove
+	# was drowned out by movement -- only the ~3px camera shake remained, which
+	# motion masks. Re-apply prototype-grade recoil (+220px/s, KNOCKBACK state)
+	# for real and hit-i-frame hits; skip active-skill i-frames (duang/dash).
+	if _tank != null and event.block_type != DamageEvent.BlockType.DUANG_COUNTER \
+			and event.block_type != DamageEvent.BlockType.DASH_INVULN:
+		var dir: Vector2 = event.hit_normal
+		if dir.length_squared() <= 0.001 and event.hit_position.length_squared() > 0.001:
+			dir = _tank.global_position - event.hit_position
+		if dir.length_squared() > 0.001:
+			_tank.apply_external_force(dir, KNOCKBACK_FORCE_HIT,
+				KNOCKBACK_DURATION_MS, &"damage", true)
+
+
 func _on_energy_gained(_player: int, amount: int, new_energy: int, source: int, _action: int) -> void:
 	var label := "energy"
 	match source:
@@ -217,8 +265,9 @@ func _on_entity_died(event: DamageEvent) -> void:
 	pass
 
 
-func _on_turret_died(_turret: RedTurret) -> void:
+func _on_turret_died(turret: RedTurret) -> void:
 	_kill_count += 1
+	_spawn_debris(turret.global_position, 14, C_ENEMY)
 
 
 func _on_tank_died(_entity: int, _killer: int, _dtype: int, _pos: Vector2) -> void:
@@ -231,6 +280,9 @@ func _on_parry_succeeded(ids: Array, _pos: Vector2, _action: int) -> void:
 	# keeps ticking at time_scale=0).
 	if _sfx != null:
 		_sfx.play()
+	_add_trauma(SHAKE_PARRY)
+	_flash(C_PARRY, 0.2)
+	_spawn_debris(_tank.global_position if _tank != null else _pos, 10, C_PARRY)
 	_flash_banner("DUANG! reflected %d (+70)" % ids.size())
 
 
@@ -275,6 +327,70 @@ func _state_label() -> String:
 		DuangParryComponent.DuangState.COOLDOWN: return "cooldown"
 		DuangParryComponent.DuangState.NO_ENERGY: return "no-energy"
 		_: return "ready"
+
+
+func _draw() -> void:
+	# Debris (vertical-slice main.gd:1037-1040).
+	for de in _debris:
+		var a: float = clamp(de.t * 2.0, 0.0, 1.0)
+		var s: float = de.size
+		draw_rect(Rect2(de.pos - Vector2(s, s) * 0.5, Vector2(s, s)),
+			Color(de.color.r, de.color.g, de.color.b, a), true)
+
+
+# --- Impact feedback (vertical-slice main.gd:729, 747-766, 772-775) ---------
+
+func _update_vfx(delta: float) -> void:
+	# Screen shake: trauma decays and squares into a pixel offset.
+	_shake_trauma = max(0.0, _shake_trauma - delta * 1.5)
+	var amt: float = _shake_trauma * _shake_trauma * 26.0
+	if _camera != null and _tank != null:
+		# Manual follow (vertical-slice main.gd:776): lerp toward the tank,
+		# then layer the shake offset on top -- two independent channels.
+		_camera.global_position = _camera.global_position.lerp(_tank.global_position, 0.12)
+		_camera.offset = Vector2(randf_range(-amt, amt), randf_range(-amt, amt))
+	# Screen flash: alpha fades back to zero.
+	_flash_color.a = move_toward(_flash_color.a, 0.0, delta * 4.0)
+	if _flash_rect != null:
+		_flash_rect.color = _flash_color
+	# Debris: integrate and redraw while any are alive.
+	_update_debris(delta)
+	if not _debris.is_empty():
+		queue_redraw()
+
+
+func _add_trauma(amount: float) -> void:
+	_shake_trauma = min(1.0, _shake_trauma + amount / 24.0)
+
+
+func _flash(color: Color, alpha: float) -> void:
+	_flash_color = Color(color.r, color.g, color.b, alpha)
+
+
+func _spawn_debris(pos: Vector2, n: int, color: Color) -> void:
+	for k in n:
+		var a := randf() * TAU
+		var sp := randf_range(120.0, 420.0)
+		_debris.append({
+			"pos": pos,
+			"vel": Vector2.RIGHT.rotated(a) * sp,
+			"t": randf_range(0.3, 0.6),
+			"color": color,
+			"size": randf_range(2.0, 5.0),
+		})
+	queue_redraw()
+
+
+func _update_debris(d: float) -> void:
+	var i := _debris.size() - 1
+	while i >= 0:
+		var de: Dictionary = _debris[i]
+		de.pos += de.vel * d
+		de.vel = de.vel.move_toward(Vector2.ZERO, 500.0 * d)
+		de.t -= d
+		if de.t <= 0.0:
+			_debris.remove_at(i)
+		i -= 1
 
 
 func _flash_banner(text: String) -> void:
