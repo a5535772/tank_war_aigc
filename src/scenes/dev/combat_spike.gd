@@ -138,7 +138,6 @@ func _ready() -> void:
 	if _weapon != null:
 		_weapon.fired.connect(_on_gun_fired)
 	if _duang != null:
-		_duang.debug_draw = true
 		_duang.parry_succeeded.connect(_on_parry_succeeded)
 		_duang.parry_missed.connect(_on_parry_missed)
 		_duang.parry_no_energy.connect(_on_parry_no_energy)

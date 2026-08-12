@@ -32,10 +32,13 @@ signal state_changed(old_state: int, new_state: int)
 
 ## Collision layer for projectiles (matches bullet.tscn collision_layer = 2).
 const PROJECTILES_LAYER := 2
+# Parry visual colors + body radius (vertical-slice main.gd:99, 1010-1024).
+const C_PARRY := Color(1.0, 0.84, 0.0)        # #FFD700
+const C_CHARGE := Color(0.6, 0.65, 0.8)       # free-stock recharge ring
+const C_FAIL := Color(1.0, 0.3, 0.3)          # miss ring
+const BODY_R := 22.0                          # matches Tank PLAYER_R
 
 @export var player_slot: int = 0
-## Draw the ACTIVE parry circle (dev/debug). Off in production scenes.
-@export var debug_draw: bool = false
 
 var _config: DuangConfig = null
 var state: int = DuangState.READY
@@ -54,6 +57,9 @@ var _recharge_accum: float = 0.0
 var _no_energy_cooldown: float = 0.0
 var _no_energy_burst_count: int = 0
 var _already_reflected: Dictionary = {}  # instance_id -> true
+# Visual flag: the current cooldown follows a MISS, so keep the red ring up
+# for the whole cooldown (vertical-slice main.gd:1023 parry_cd + result==MISS).
+var _miss_pending: bool = false
 
 var _damageable: Node = null
 var _circle: CircleShape2D = null
@@ -98,6 +104,7 @@ func _physics_process(delta: float) -> void:
 	if state == DuangState.COOLDOWN:
 		_cooldown_remaining -= delta
 		if _cooldown_remaining <= 0.0:
+			_miss_pending = false
 			_change_state(DuangState.READY)
 
 	# Press edge (latched by InputReader in the input phase, ADR-0007).
@@ -117,20 +124,48 @@ func _physics_process(delta: float) -> void:
 			if _window_remaining <= 0.0:
 				_settle_miss()
 
-	if state == DuangState.ACTIVE:
+	# Redraw while any visible ring is animating: ACTIVE expands, READY pulses
+	# or tracks recharge, MISS/miss-cooldown shows the red ring.
+	if state == DuangState.ACTIVE or state == DuangState.READY \
+			or state == DuangState.MISS \
+			or (state == DuangState.COOLDOWN and _miss_pending):
 		queue_redraw()
 
 
 func _draw() -> void:
-	if state != DuangState.ACTIVE or _config == null:
+	if _config == null:
 		return
-	# Expanding ring (vertical-slice main.gd:1019-1022): grows from half to full
-	# radius and fades as the ACTIVE window elapses.
-	var window_sec: float = _config.parry_window_ms / 1000.0
-	var p: float = 1.0 - clamp(_window_remaining / max(window_sec, 0.001), 0.0, 1.0)
-	var r: float = lerp(_config.parry_radius_px * 0.5, _config.parry_radius_px, p)
-	var a: float = 1.0 - p * 0.6
-	draw_arc(Vector2.ZERO, r, 0.0, TAU, 48, Color(1.0, 0.84, 0.0, a), 4.0)
+	var pr: float = _config.parry_radius_px
+	match state:
+		DuangState.ACTIVE:
+			# Expanding ring (main.gd:1019-1022): grows half->full radius, fades.
+			var window_sec: float = _config.parry_window_ms / 1000.0
+			var p: float = 1.0 - clamp(_window_remaining / max(window_sec, 0.001), 0.0, 1.0)
+			var r: float = lerp(pr * 0.5, pr, p)
+			draw_arc(Vector2.ZERO, r, 0.0, TAU, 48,
+				Color(C_PARRY.r, C_PARRY.g, C_PARRY.b, 1.0 - p * 0.6), 4.0)
+		DuangState.READY:
+			if free_stock > 0:
+				# Ready pulse ring (main.gd:1010-1013).
+				var pulse: float = 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006)
+				draw_arc(Vector2.ZERO, BODY_R + 7.0, 0.0, TAU, 40,
+					Color(C_PARRY.r, C_PARRY.g, C_PARRY.b, 0.55 + 0.35 * pulse), 2.5)
+			else:
+				# Free-stock recharge progress ring (main.gd:1014-1017).
+				var cp: float = clamp(_stock_progress(), 0.0, 1.0)
+				draw_arc(Vector2.ZERO, BODY_R + 7.0, -PI / 2.0, -PI / 2.0 + TAU * cp, 28,
+					Color(C_CHARGE.r, C_CHARGE.g, C_CHARGE.b, 0.7), 2.0)
+		DuangState.MISS:
+			_draw_miss_ring(pr)
+		DuangState.COOLDOWN:
+			if _miss_pending:
+				_draw_miss_ring(pr)
+
+
+func _draw_miss_ring(pr: float) -> void:
+	# Fail red ring (main.gd:1023-1024).
+	draw_arc(Vector2.ZERO, pr * 0.6, 0.0, TAU, 32,
+		Color(C_FAIL.r, C_FAIL.g, C_FAIL.b, 0.4), 2.0)
 
 
 # ---------------------------------------------------------------------------
@@ -210,6 +245,7 @@ func _test_reset() -> void:
 	free_stock = 1
 	action_id = -1
 	_window_remaining = 0.0
+	_miss_pending = false
 	_cooldown_remaining = 0.0
 	_recharge_accum = 0.0
 	_no_energy_cooldown = 0.0
@@ -268,6 +304,7 @@ func _reject_no_energy() -> void:
 
 
 func _settle_success(bullets: Array) -> void:
+	_miss_pending = false
 	_change_state(DuangState.SUCCESS)
 	var reflected_ids: Array = []
 	var player_node: Node = get_parent()
@@ -302,6 +339,7 @@ func _settle_success(bullets: Array) -> void:
 
 
 func _settle_miss() -> void:
+	_miss_pending = true
 	_change_state(DuangState.MISS)
 	parry_missed.emit(global_position)
 	_begin_cooldown()
