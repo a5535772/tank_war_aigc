@@ -33,6 +33,20 @@ const C_ENEMY := Color("#FF5A3C")
 # (mass=1), 100ms duration => +220 px/s velocity, matching the prototype shove.
 const KNOCKBACK_FORCE_HIT := 2200.0
 const KNOCKBACK_DURATION_MS := 100
+# Screen-shake amount for explosions (vertical-slice main.gd:88).
+const SHAKE_EXPL := 22.0
+# Explosion colors (vertical-slice main.gd:100-102).
+const C_EXPL_CORE := Color("#FFE680")
+const C_EXPL_MID := Color("#FF8A1A")
+const C_EXPL_EDGE := Color("#C82E0E")
+# Barrel / chain constants (vertical-slice main.gd:57-63, 96).
+const BARREL_R := 20.0
+const C_BARREL := Color("#FFB800")
+const CHAIN_LINK_RADIUS := 200.0
+const FUSE_HOP_DELAY := 0.13
+const FUSE_WARN := 0.22
+const EXPL_RADIUS := 155.0
+const EXPL_DMG := 60.0
 
 var _tank: Node2D
 var _damageable: DamageableComponent2D
@@ -55,6 +69,8 @@ var _shake_trauma: float = 0.0
 var _flash_rect: ColorRect
 var _flash_color: Color = Color(1, 1, 1, 0)
 var _debris: Array = []
+var _explosions: Array = []
+var _barrels: Array = []
 
 
 func _ready() -> void:
@@ -77,6 +93,7 @@ func _ready() -> void:
 	# to resolve, so await the spawn before wiring references/signal handlers.
 	await _spawn_tank()
 	_spawn_turrets()
+	_spawn_barrels()
 
 	# Camera follows the tank via manual lerp (vertical-slice main.gd:776), NOT
 	# engine position_smoothing -- smoothing smooths the shake offset too, so
@@ -267,6 +284,7 @@ func _on_entity_died(event: DamageEvent) -> void:
 func _on_turret_died(turret: RedTurret) -> void:
 	_kill_count += 1
 	_spawn_debris(turret.global_position, 14, C_ENEMY)
+	_explode_barrel_at(turret.global_position)
 
 
 func _on_tank_died(_entity: int, _killer: int, _dtype: int, _pos: Vector2) -> void:
@@ -282,6 +300,7 @@ func _on_parry_succeeded(ids: Array, _pos: Vector2, _action: int) -> void:
 	_add_trauma(SHAKE_PARRY)
 	_flash(C_PARRY, 0.2)
 	_spawn_debris(_tank.global_position if _tank != null else _pos, 10, C_PARRY)
+	_spawn_explosion(_tank.global_position if _tank != null else _pos, 110.0, C_PARRY, C_PARRY, C_PARRY, true)
 	_flash_banner("DUANG! reflected %d (+70)" % ids.size())
 
 
@@ -329,6 +348,43 @@ func _state_label() -> String:
 
 
 func _draw() -> void:
+	# Barrels: chain network lines (vertical-slice main.gd:919-931).
+	var bn := _barrels.size()
+	for i in bn:
+		var a: Dictionary = _barrels[i]
+		for j in range(i + 1, bn):
+			var b: Dictionary = _barrels[j]
+			if a.pos.distance_to(b.pos) <= CHAIN_LINK_RADIUS:
+				var lit: bool = a.fuse >= 0.0 or b.fuse >= 0.0
+				draw_line(a.pos, b.pos, Color(C_BARREL.r, C_BARREL.g, C_BARREL.b, 0.85 if lit else 0.22), 3.0 if lit else 1.5)
+	# Barrels: body + fuse ring (vertical-slice main.gd:932-949).
+	for br in _barrels:
+		var fusing: bool = br.fuse >= 0.0
+		var base_c: Color = C_BARREL
+		if fusing:
+			var pulse: float = 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.04)
+			base_c = Color(1.0, 0.35 + 0.3 * pulse, 0.1)
+		elif br.hitflash > 0.0:
+			base_c = Color.WHITE
+		draw_circle(br.pos, BARREL_R, Color(0.2, 0.15, 0.05))
+		draw_circle(br.pos, BARREL_R - 3.0, base_c)
+		draw_rect(Rect2(br.pos - Vector2(4, 4), Vector2(8, 8)), Color(0.3, 0.2, 0.0), true)
+		if fusing and br.fuse_max > 0.0:
+			var p: float = 1.0 - clamp(br.fuse / br.fuse_max, 0.0, 1.0)
+			var r: float = lerp(BARREL_R + 14.0, BARREL_R + 2.0, p)
+			draw_arc(br.pos, r, -PI / 2.0, -PI / 2.0 + TAU * p, 24,
+				Color(1.0, 0.4, 0.1, 0.9), 3.0)
+	# Explosions: 3-layer filled circles or ring-only (vertical-slice main.gd:1026-1035).
+	for ex in _explosions:
+		var p: float = clamp(ex.t / ex.dur, 0.0, 1.0)
+		var r: float = ex.r_max * (0.3 + 0.7 * p)
+		var a: float = 1.0 - p
+		if ex.ring:
+			draw_arc(ex.pos, r, 0.0, TAU, 56, Color(ex.core.r, ex.core.g, ex.core.b, a), 5.0)
+		else:
+			draw_circle(ex.pos, r, Color(ex.edge.r, ex.edge.g, ex.edge.b, a * 0.5))
+			draw_circle(ex.pos, r * 0.6, Color(ex.mid.r, ex.mid.g, ex.mid.b, a * 0.75))
+			draw_circle(ex.pos, r * 0.3, Color(ex.core.r, ex.core.g, ex.core.b, a))
 	# Debris (vertical-slice main.gd:1037-1040).
 	for de in _debris:
 		var a: float = clamp(de.t * 2.0, 0.0, 1.0)
@@ -354,7 +410,10 @@ func _update_vfx(delta: float) -> void:
 		_flash_rect.color = _flash_color
 	# Debris: integrate and redraw while any are alive.
 	_update_debris(delta)
-	if not _debris.is_empty():
+	_update_explosions(delta)
+	_update_barrels(delta)
+	_check_barrel_bullet_collision()
+	if not _debris.is_empty() or not _explosions.is_empty() or not _barrels.is_empty():
 		queue_redraw()
 
 
@@ -395,3 +454,133 @@ func _update_debris(d: float) -> void:
 func _flash_banner(text: String) -> void:
 	if _banner != null:
 		_banner.text = text
+
+
+# --- Explosions / barrels (vertical-slice main.gd:278-282, 642-710, 728-735) ---
+
+func _make_barrel(pos: Vector2) -> Dictionary:
+	return {"pos": pos, "hp": 14.0, "hitflash": 0.0, "fuse": -1.0, "fuse_max": 1.0}
+
+
+func _spawn_barrels() -> void:
+	var spots: Array[Vector2] = [
+		Vector2(500, -200), Vector2(180, -260),
+		Vector2(-100, -340), Vector2(-320, -180),
+		Vector2(300, 100), Vector2(-80, 180),
+		Vector2(480, 320), Vector2(-220, 360),
+		Vector2(-40, -60),
+	]
+	for spot in spots:
+		_barrels.append(_make_barrel(spot))
+
+
+func _spawn_explosion(pos: Vector2, radius: float, core: Color, mid: Color,
+		edge: Color, ring: bool = false) -> void:
+	_explosions.append({"pos": pos, "t": 0.0, "dur": 0.4, "r_max": radius,
+		"core": core, "mid": mid, "edge": edge, "ring": ring})
+	_add_trauma(SHAKE_EXPL)
+	queue_redraw()
+
+
+func _explode_barrel_at(pos: Vector2) -> void:
+	_spawn_explosion(pos, EXPL_RADIUS, C_EXPL_CORE, C_EXPL_MID, C_EXPL_EDGE, false)
+	_spawn_debris(pos, 16, C_EXPL_MID)
+	# Damage nearby turrets (prototype falloff: 1 - dist / range, main.gd:688-692).
+	if _turret_parent != null:
+		for child in _turret_parent.get_children():
+			if not is_instance_valid(child) or not child is RedTurret:
+				continue
+			var dist := pos.distance_to(child.global_position)
+			if dist <= EXPL_RADIUS + 24.0:
+				var falloff := 1.0 - dist / (EXPL_RADIUS + 24.0)
+				var comp := child.get_node_or_null("DamageableComponent2D") as DamageableComponent2D
+				if comp != null and is_instance_valid(comp):
+					comp.take_damage(EXPL_DMG * falloff, _tank, child,
+						DamageEvent.DamageType.DIRECT, pos, false, -1.0,
+						(child.global_position - pos).normalized() if dist > 1.0 else Vector2.RIGHT,
+						-1, -1, -1, -1, 0, 1.0)
+	# Damage player if in range (prototype: dmg*0.5, main.gd:703-706).
+	if _tank != null and is_instance_valid(_tank) and _damageable != null:
+		var pd := pos.distance_to(_tank.global_position)
+		if pd <= EXPL_RADIUS + 22.0:
+			var falloff := 1.0 - pd / (EXPL_RADIUS + 22.0)
+			_damageable.take_damage(EXPL_DMG * 0.5 * falloff, _tank, _tank,
+				DamageEvent.DamageType.DIRECT, pos, false, -1.0,
+				(_tank.global_position - pos).normalized() if pd > 1.0 else Vector2.RIGHT,
+				-1, -1, -1, -1, 0, 1.0)
+	# Destroy nearby enemy bullets (prototype main.gd:707-709).
+	for node in get_tree().get_nodes_in_group("projectiles"):
+		if not node is Bullet:
+			continue
+		var bullet: Bullet = node as Bullet
+		if not is_instance_valid(bullet):
+			continue
+		if bullet.instigator_player_id < 0:
+			if pos.distance_to(bullet.global_position) <= EXPL_RADIUS:
+				bullet.destroy()
+	# Chain-ignite nearby idle barrels (vertical-slice main.gd:693-702).
+	for br in _barrels:
+		if br.fuse >= 0.0:
+			continue
+		var dd: float = (br.pos as Vector2).distance_to(pos)
+		if dd <= CHAIN_LINK_RADIUS:
+			var hop: float = FUSE_HOP_DELAY * clamp(dd / CHAIN_LINK_RADIUS, 0.3, 1.0)
+			_ignite_barrel(br, hop)
+
+
+func _ignite_barrel(br: Dictionary, fuse_time: float) -> void:
+	if br.fuse >= 0.0:
+		return
+	br.fuse = fuse_time
+	br.fuse_max = fuse_time
+	br.hp = 0.0
+
+
+func _damage_barrel(br: Dictionary, dmg: float) -> void:
+	if br.fuse >= 0.0:
+		return
+	br.hp -= dmg
+	br.hitflash = 0.08
+	if br.hp <= 0.0:
+		_ignite_barrel(br, FUSE_WARN)
+
+
+func _update_explosions(d: float) -> void:
+	var i := _explosions.size() - 1
+	while i >= 0:
+		var ex: Dictionary = _explosions[i]
+		ex.t += d
+		if ex.t >= ex.dur:
+			_explosions.remove_at(i)
+		i -= 1
+
+
+func _update_barrels(d: float) -> void:
+	var i := _barrels.size() - 1
+	while i >= 0:
+		var br: Dictionary = _barrels[i]
+		br.hitflash = max(0.0, br.hitflash - d)
+		if br.fuse >= 0.0:
+			br.fuse -= d
+			if br.fuse <= 0.0:
+				var barrel_pos: Vector2 = br.pos
+				_barrels.remove_at(i)
+				_explode_barrel_at(barrel_pos)
+		i -= 1
+
+
+func _check_barrel_bullet_collision() -> void:
+	var nodes: Array = get_tree().get_nodes_in_group("projectiles")
+	for node in nodes:
+		if not node is Bullet:
+			continue
+		var bullet: Bullet = node as Bullet
+		if not is_instance_valid(bullet):
+			continue
+		if bullet.instigator_player_id < 0:
+			continue
+		for br in _barrels:
+			if bullet.global_position.distance_to(br.pos) <= BARREL_R + bullet.visual_radius + 1.0:
+				_damage_barrel(br, bullet.damage)
+				bullet.destroy()
+				break
