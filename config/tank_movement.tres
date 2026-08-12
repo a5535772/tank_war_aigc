@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="TankMovementConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/gameplay/tank/tank_movement_config.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+version = 1
+max_speed = 460.0
+acceleration = 1500.0
+brake = 1200.0
+body_turn_rate = 10.0
+body_turn_min_speed = 40.0
+mass = 1.0
+body_radius = 22.0
+knockback_force_threshold = 200.0

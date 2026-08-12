@@ -1,19 +1,15 @@
-extends GutTest
+extends "res://tests/mocks/isolated_gut_test.gd"
 
 ## Framework smoke test - proves the GUT harness is vendored, loadable, and runs.
 ##
 ## This is the project's first test (Test Infrastructure GDD #27, Q-1 spike).
-## It intentionally does NOT test gameplay - there is no production code yet.
-## Its job is to confirm the green path end-to-end:
+## It intentionally does NOT test gameplay - its job is to confirm the green
+## path end-to-end:
 ##   godot --headless --path . -s res://addons/gut/gut_cmdln.gd
 ## finds tests/unit/**, executes this script, and exits 0 on all pass.
 ##
-## CR-6a NOTE: coding-standards require every *_test.gd to extend IsolatedGutTest
-## (the project's reset-aware base in tests/mocks/, owned by ADR-0001 D7 / Test
-## Infra #27). That base class does not exist yet. This framework-proof test is
-## the SOLE permitted exception and extends GutTest directly. Once IsolatedGutTest
-## lands, migrate this (and every later test) to extend it - the CI grep guard
-## check_isolated_gut_test_extends.sh will then enforce CR-6a.
+## It extends IsolatedGutTest like every other *_test.gd (CR-6a); the base
+## class landed with phase 0 of the src/ rewrite.
 ##
 ## Naming: [system]_[feature]_test.gd / test_[scenario]_[expected] (coding-standards).
 

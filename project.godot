@@ -1,26 +1,10 @@
 ; Engine configuration file.
-; Godot 4.6 (pinned 2026-02-12; spike-verified 4.6.3-stable)
-; Authored 2026-08-03 during Pre-Production gate-clearing session.
-; Config source of truth:
-;   - .claude/docs/technical-preferences.md  (Forward+, Jolt, 2D CanvasItem, PC 60FPS)
-;   - ADR-0001 (ConfigCatalog autoload, script-rooted, autoload-list-first)
-;   - ADR-0002 (InputReader autoload, process_physics_priority=-100)
-;   - ADR-0007 (physics-tick ordering via process_physics_priority)
-;   - ADR-0009 (PushSettlement node/autoload at process_physics_priority=+500)
-;   - ADR-0010 (Resources autoload at process_physics_priority=+1000)
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
 ;
-; IMPORTANT - DEFERRED ITEMS (do NOT add until the referenced scripts exist):
-;   [autoload] is EMPTY. Autoloads (ConfigCatalog, InputReader, PushSettlement,
-;   Resources) will be registered here as their .gd files are implemented under
-;   src/core/**. process_physics_priority values are set IN-SCRIPT, not here.
-;   [editor_plugins] is EMPTY. GUT (res://addons/gut/) is not vendored yet;
-;   enable after vendoring per tests/README.md (one-time manual step).
-;   run/main_scene is unset; set when the first playable scene exists.
-;
-; RENDERING: forward_plus is the Godot 4 desktop default and matches
-;   technical-preferences.md. (2D uses the CanvasItem pipeline regardless.)
-; PHYSICS: Godot 4.6 defaults 3D to Jolt and 2D to Godot Physics 2D -
-;   exactly what technical-preferences.md specifies. No [physics] override needed.
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
 
 config_version=5
 
@@ -29,7 +13,16 @@ config_version=5
 config/name="钢铁怒火：突击核心"
 config/description="俯视角 2D 坦克闯关动作游戏 - 高速重装坦克 + Duang 装甲反冲 + 连锁爆炸资源闭环"
 config/version="0.1.0-dev"
-; run/main_scene="res://..."  ; deferred
+run/main_scene="res://src/scenes/dev/combat_spike.tscn"
+config/features=PackedStringArray("4.6")
+
+[autoload]
+
+ConfigCatalog="*res://src/core/config/config_catalog.gd"
+CombatEventBus="*res://src/core/combat_event_bus.gd"
+InputReader="*res://src/core/input/input_reader.gd"
+HitStopManager="*res://src/core/hit_stop_manager.gd"
+Resources="*res://src/core/resources.gd"
 
 [display]
 
@@ -37,16 +30,6 @@ window/size/viewport_width=1920
 window/size/viewport_height=1080
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
-; Viewport resolution is a placeholder pending §8 Asset Standards / pixel-art
-; base-resolution decision (art bible §1 "高清像素"). Tunable.
-
-[rendering]
-
-renderer/rendering_method="forward_plus"
-
-[autoload]
-
-; (empty - autoloads added per ADR-0001/0002/0009/0010 as scripts land in src/core/**)
 
 [editor_plugins]
 

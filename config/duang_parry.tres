@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="DuangConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/gameplay/abilities/duang_config.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+version = 1
+parry_window_ms = 220
+parry_radius_px = 78.0
+parry_cooldown_ms = 450
+free_stock_recharge_sec = 5.0
+parry_cost = 30
+parry_reward = 70
+per_extra_reflect_bonus = 10
+max_reward_per_action = 100
+reflect_speed = 1805.0
+reflect_damage = 45.0
+invincibility_ms = 300
+hitstop_ms = 85
+knockback_ring_radius_px = 140.4
+max_knockback = 420.0
+knockback_falloff = 0.8
+knockback_duration_ms = 150
+no_energy_debounce_ms = 500
+no_energy_volumes = Array[float]([1.0, 0.5, 0.15])

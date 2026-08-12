@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="TurretConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/gameplay/enemies/turret_config.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+version = 1
+max_health = 40
+fire_interval = 1.9
+bullet_speed = 340.0
+bullet_damage = 14.0
+bullet_radius = 4.0
+bullet_lifetime = 3.0
+aim_rate = 1.6
+body_radius = 24.0
+shots_parriable = true

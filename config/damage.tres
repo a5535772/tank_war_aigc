@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="DamageConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/combat/damage_config.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+version = 1
+weakpoint_multiplier = 2.0
+max_damage_per_hit = 999
+knockback_per_damage = 20.0
+player_knockback_mult = 0.5
+invulnerable_push_force = 100.0
+friendly_push_force = 100.0
+knockback_duration_ms = 100
+hitstop_merge_window_ms = 50
+ram_dedup_ttl_ms = 500
+max_ram_entries = 64
+feedback_profile_laser_beam = 4

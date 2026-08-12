@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ChargedWeaponConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/gameplay/weapons/charged_weapon_config.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+version = 1
+laser_max_range = 1500.0
+laser_width = 26.0
+muzzle_offset = 34.0
+laser_beam_damage = 65
+laser_endpoint_damage = 50
+laser_endpoint_radius = 200.0
+laser_fire_cost = 100
+laser_beam_visual_duration = 0.22
+laser_fade_in_duration = 0.15
+laser_muzzle_wall_threshold_px = 4.0
+laser_max_vfx_targets = 12

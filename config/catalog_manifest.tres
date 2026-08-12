@@ -1,0 +1,43 @@
+[gd_resource type="Resource" script_class="CatalogManifest" load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://src/core/config/catalog_manifest.gd" id="1"]
+[ext_resource type="Script" path="res://src/core/config/catalog_entry.gd" id="2"]
+
+[sub_resource type="Resource" id="CatalogEntry_tank"]
+script = ExtResource("2")
+key = &"tank_movement"
+path = "res://config/tank_movement.tres"
+
+[sub_resource type="Resource" id="CatalogEntry_damage"]
+script = ExtResource("2")
+key = &"damage"
+path = "res://config/damage.tres"
+
+[sub_resource type="Resource" id="CatalogEntry_resources"]
+script = ExtResource("2")
+key = &"resources"
+path = "res://config/resources.tres"
+
+[sub_resource type="Resource" id="CatalogEntry_main_gun"]
+script = ExtResource("2")
+key = &"main_gun"
+path = "res://config/main_gun.tres"
+
+[sub_resource type="Resource" id="CatalogEntry_turret_enemy"]
+script = ExtResource("2")
+key = &"turret_enemy"
+path = "res://config/turret_enemy.tres"
+
+[sub_resource type="Resource" id="CatalogEntry_duang_parry"]
+script = ExtResource("2")
+key = &"duang_parry"
+path = "res://config/duang_parry.tres"
+
+[sub_resource type="Resource" id="CatalogEntry_charged_weapon"]
+script = ExtResource("2")
+key = &"charged_weapon"
+path = "res://config/charged_weapon.tres"
+
+[resource]
+script = ExtResource("1")
+entries = Array[CatalogEntry]([SubResource("CatalogEntry_tank"), SubResource("CatalogEntry_damage"), SubResource("CatalogEntry_resources"), SubResource("CatalogEntry_main_gun"), SubResource("CatalogEntry_turret_enemy"), SubResource("CatalogEntry_duang_parry"), SubResource("CatalogEntry_charged_weapon")])
