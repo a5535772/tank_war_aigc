@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="ExplosionConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/gameplay/explosions/explosion_config.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+version = 1
+explosion_radius = 120.0
+base_damage = 50.0
+explosion_inner_ratio = 0.8
+chain_radius = 200.0
+max_chain_depth = 4
+max_total_explosions_per_chain = 32
+fuse_warn_sec = 0.22
+fuse_hop_delay_sec = 0.13
+max_raycasts_per_explosion = 8
+max_total_raycasts_per_frame = 512
+max_intersect_shapes_per_frame = 48
+max_damage_dispatch_per_frame = 128
+hitstop_ms = 60
+shake_magnitude = 5.0
+shake_duration = 300
+max_concurrent_explosions = 8
+max_alive_particles = 1536
+max_scorch_decals = 128
+max_real_booms = 6
+occlusion_raycast = true
+large_chain_area_threshold = 0.1

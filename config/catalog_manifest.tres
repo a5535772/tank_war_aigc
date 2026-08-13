@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="CatalogManifest" load_steps=10 format=3]
+[gd_resource type="Resource" script_class="CatalogManifest" load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://src/core/config/catalog_manifest.gd" id="1"]
 [ext_resource type="Script" path="res://src/core/config/catalog_entry.gd" id="2"]
@@ -38,6 +38,11 @@ script = ExtResource("2")
 key = &"charged_weapon"
 path = "res://config/charged_weapon.tres"
 
+[sub_resource type="Resource" id="CatalogEntry_explosions"]
+script = ExtResource("2")
+key = &"explosions"
+path = "res://config/explosions.tres"
+
 [resource]
 script = ExtResource("1")
-entries = Array[CatalogEntry]([SubResource("CatalogEntry_tank"), SubResource("CatalogEntry_damage"), SubResource("CatalogEntry_resources"), SubResource("CatalogEntry_main_gun"), SubResource("CatalogEntry_turret_enemy"), SubResource("CatalogEntry_duang_parry"), SubResource("CatalogEntry_charged_weapon")])
+entries = Array[CatalogEntry]([SubResource("CatalogEntry_tank"), SubResource("CatalogEntry_damage"), SubResource("CatalogEntry_resources"), SubResource("CatalogEntry_main_gun"), SubResource("CatalogEntry_turret_enemy"), SubResource("CatalogEntry_duang_parry"), SubResource("CatalogEntry_charged_weapon"), SubResource("CatalogEntry_explosions")])

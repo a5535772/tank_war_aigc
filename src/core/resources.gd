@@ -239,7 +239,7 @@ func _settle_frame_events() -> void:
 	var seen: Dictionary = {}
 	var deduped: Array = []
 	for entry in sorted_events:
-		var key: Array = [entry.action_id, entry.target_id, entry.kind]
+		var key: Array = [entry.action_id, entry.batch_id, entry.target_id, entry.kind]
 		if not seen.has(key):
 			seen[key] = true
 			deduped.append(entry)

@@ -35,7 +35,6 @@ const PROJECTILES_LAYER := 2
 # Parry visual colors + body radius (vertical-slice main.gd:99, 1010-1024).
 const C_PARRY := Color(1.0, 0.84, 0.0)        # #FFD700
 const C_CHARGE := Color(0.6, 0.65, 0.8)       # free-stock recharge ring
-const C_FAIL := Color(1.0, 0.3, 0.3)          # miss ring
 const BODY_R := 22.0                          # matches Tank PLAYER_R
 
 @export var player_slot: int = 0
@@ -99,6 +98,8 @@ func _physics_process(delta: float) -> void:
 
 	if _no_energy_cooldown > 0.0:
 		_no_energy_cooldown -= delta
+		if _no_energy_cooldown <= 0.0 and state == DuangState.NO_ENERGY:
+			_change_state(DuangState.READY)
 
 	# Cooldown countdown.
 	if state == DuangState.COOLDOWN:
@@ -125,10 +126,11 @@ func _physics_process(delta: float) -> void:
 				_settle_miss()
 
 	# Redraw while any visible ring is animating: ACTIVE expands, READY pulses
-	# or tracks recharge, MISS/miss-cooldown shows the red ring.
-	if state == DuangState.ACTIVE or state == DuangState.READY \
-			or state == DuangState.MISS \
-			or (state == DuangState.COOLDOWN and _miss_pending):
+	# or tracks recharge. NO_ENERGY intentionally draws nothing here — the
+	# prototype's no-energy feedback is banner text + SFX only (main.gd:888-889),
+	# no ring. MISS/COOLDOWN likewise don't draw from this component; the miss
+	# drift VFX is owned by the scene via the parry_missed signal.
+	if state == DuangState.ACTIVE or state == DuangState.READY:
 		queue_redraw()
 
 
@@ -155,17 +157,6 @@ func _draw() -> void:
 				var cp: float = clamp(_stock_progress(), 0.0, 1.0)
 				draw_arc(Vector2.ZERO, BODY_R + 7.0, -PI / 2.0, -PI / 2.0 + TAU * cp, 28,
 					Color(C_CHARGE.r, C_CHARGE.g, C_CHARGE.b, 0.7), 2.0)
-		DuangState.MISS:
-			_draw_miss_ring(pr)
-		DuangState.COOLDOWN:
-			if _miss_pending:
-				_draw_miss_ring(pr)
-
-
-func _draw_miss_ring(pr: float) -> void:
-	# Fail red ring (main.gd:1023-1024).
-	draw_arc(Vector2.ZERO, pr * 0.6, 0.0, TAU, 32,
-		Color(C_FAIL.r, C_FAIL.g, C_FAIL.b, 0.4), 2.0)
 
 
 # ---------------------------------------------------------------------------

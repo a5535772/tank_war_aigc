@@ -59,11 +59,20 @@ class FakeProjectile extends Node2D:
 class FakeBarrel extends Node2D:
 	var trigger_calls: Array = []
 
-	func trigger_explosion(instigator: Node, action_id: int, profile_override: int) -> void:
+	# Mirrors ADR-0013 frozen 7-param signature on ExplosiveComponent.
+	func trigger_explosion(
+			instigator: Node,
+			_position: Vector2,
+			_config_override = null,
+			action_id: int = -1,
+			_override_batch_id: int = -1,
+			feedback_profile_override: int = -1,
+			_instigator_position: Vector2 = Vector2.ZERO,
+		) -> void:
 		trigger_calls.append({
 			"instigator": instigator,
 			"action_id": action_id,
-			"profile": profile_override,
+			"profile": feedback_profile_override,
 		})
 
 

@@ -32,6 +32,11 @@ extends BaseConfig
 ## Weapon #3 CR-7). Such damage grants NO energy in Resources.
 @export var feedback_profile_laser_beam: int = 4
 
+## Inner ring ratio for explosion F-7 falloff (ADR-0013).
+## d ≤ explosion_radius * this ⇒ full damage. Owned by Damage Resolution (#12)
+## per ADR-0013; stored here as single source of truth.
+@export var explosion_inner_ratio: float = 0.8
+
 
 func validate() -> Array[String]:
 	var errors: Array[String] = []

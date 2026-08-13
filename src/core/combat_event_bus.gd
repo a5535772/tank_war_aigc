@@ -1,5 +1,8 @@
 extends Node
 
+const ExplosionEvent = preload("res://src/gameplay/explosions/explosion_event.gd")
+const ChainInterruptedEvent = preload("res://src/gameplay/explosions/chain_interrupted_event.gd")
+
 ## Cross-system combat event router (ADR-0004, Accepted).
 ##
 ## Registered as the SECOND autoload (after ConfigCatalog). The bus is a pure
@@ -20,10 +23,21 @@ signal combat_entity_died(event: DamageEvent)
 signal armor_counter_succeeded(action_id: int, player_id: int, reflected_projectile_ids: Array)
 ## Emitted on player join/leave/death/respawn. state: 0=JOINED 1=LEFT 2=DIED 3=RESPAWNED.
 signal player_lifecycle_changed(player_id: int, state: int)
+## Emitted for each barrel in a chain reaction AFTER apply_collected_hits and
+## BEFORE the next barrel detonates (ADR-0013 AC-Exp-40).
+signal explosion_detonated(event: ExplosionEvent)
+## Emitted when a chain reaction is truncated by budget limits (ADR-0013).
+signal chain_interrupted(event: ChainInterruptedEvent)
 
 # The ONLY acceptable mutable state: monotonic ID generators (ADR-0004 §Constraints).
 var _next_action_id: int = 1
 var _next_batch_id: int = 1
+
+## Frame-scoped set of batch_ids whose take_damage() triggered hit-stop this
+## physics frame. Written synchronously at priority 0 by DamageableComponent2D;
+## read at +800 by VFX (#24); cleared at −100 by ExplosionSystem.
+## See ADR-0013 §Key Interfaces / ADR-0014 §Frame ordering.
+var hitstop_triggering: Array[int] = []
 
 
 ## Allocate a globally unique action ID. Call ONCE at chain initiation (weapon
@@ -44,6 +58,20 @@ func allocate_batch_id() -> int:
 ## The bus has no Config dependency and does nothing in _ready.
 func _ready() -> void:
 	pass
+
+
+## Add a batch_id to the frame-scoped hitstop_triggering set.
+## Called synchronously from DamageableComponent2D._apply_hitstop() during
+## priority-0 damage settlement. Idempotent (duplicate adds are safe).
+func add_hitstop_triggering(batch_id: int) -> void:
+	if not hitstop_triggering.has(batch_id):
+		hitstop_triggering.append(batch_id)
+
+
+## Clear the frame-scoped hitstop_triggering set.
+## Called by ExplosionSystem at _physics_process priority −100 step ①.
+func clear_hitstop_triggering() -> void:
+	hitstop_triggering.clear()
 
 
 ## Test seam (TR-test-004): reset both ID counters to 1.

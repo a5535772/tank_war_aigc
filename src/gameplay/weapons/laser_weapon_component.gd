@@ -243,6 +243,18 @@ func _try_fire(aim_dir: Vector2) -> void:
 		elif collider.is_in_group("explosives"):
 			barrels.append(collider)
 
+	# Fallback: group-based barrel detection for ExplosiveComponent nodes.
+	# Barrels are Node2D without collision shapes, so physics queries miss them.
+	for exp in get_tree().get_nodes_in_group("explosives"):
+		if not is_instance_valid(exp) or not exp.has_method("trigger_explosion"):
+			continue
+		if exp in barrels:
+			continue
+		var exp_pos: Vector2 = (exp as Node2D).global_position
+		var seg_dist: float = _point_to_segment_dist(exp_pos, muzzle, beam_end)
+		if seg_dist <= capsule_radius + 20.0:
+			barrels.append(exp)
+
 	# D.3 — beam damage (per-enemy, DIRECT, batch_id=-1, no weakpoint).
 	damage_target_count = enemies.size()
 	var vfx_counter: int = 0
@@ -276,8 +288,16 @@ func _try_fire(aim_dir: Vector2) -> void:
 	for barrel in barrels:
 		if not is_instance_valid(barrel) or not barrel.has_method("trigger_explosion"):
 			continue
-		# Explosions #5 contract: pass action_id + feedback_profile_override=LASER_BEAM.
-		barrel.trigger_explosion(get_parent(), _last_action_id, FEEDBACK_PROFILE)
+		# ADR-0013 frozen signature: (instigator, position, config, action_id, batch_id, feedback_profile, instigator_pos).
+		barrel.trigger_explosion(
+			get_parent(),
+			barrel.global_position,
+			null,
+			_last_action_id,
+			-1,
+			FEEDBACK_PROFILE,
+			get_parent().global_position,
+		)
 
 	# D.5 — endpoint explosion (F-7 attenuation, self-damage off).
 	_apply_endpoint_explosion(beam_end)
@@ -450,6 +470,16 @@ func _rid_of_parent() -> RID:
 	if p.has_method("get_rid"):
 		return p.get_rid()
 	return RID()
+
+## Minimum distance from [point] to line segment [a]-[b].
+func _point_to_segment_dist(point: Vector2, a: Vector2, b: Vector2) -> float:
+	var ab: Vector2 = b - a
+	var len_sq: float = ab.length_squared()
+	if len_sq < 0.0001:
+		return point.distance_to(a)
+	var t: float = clamp((point - a).dot(ab) / len_sq, 0.0, 1.0)
+	var closest: Vector2 = a + t * ab
+	return point.distance_to(closest)
 
 
 func _tank_forward() -> Vector2:

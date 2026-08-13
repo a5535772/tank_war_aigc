@@ -39,3 +39,9 @@ var player_index: int = -1
 var feedback_tier: int = FeedbackTier.TIER_D
 var block_type: int = -1
 var is_killing_blow: bool = false
+## Raw pixel distance from explosion center (≥0). Only meaningful for EXPLOSION type;
+## 0.0 for DIRECT/RAM/ENVIRONMENT. Set by DamageableComponent2D from take_damage param.
+var explosion_distance: float = 0.0
+## Radius of the detonating barrel. Only meaningful for EXPLOSION type;
+## 0.0 for DIRECT/RAM/ENVIRONMENT. Set by DamageableComponent2D from take_damage param.
+var explosion_radius: float = 0.0

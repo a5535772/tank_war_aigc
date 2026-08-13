@@ -108,8 +108,9 @@ func _exit_tree() -> void:
 # Public API
 # ---------------------------------------------------------------------------
 
-## Main damage entry point (CR-3). [explosion_distance_factor] is passed
-## through by Explosions (#5) — this component never queries physics space.
+## Main damage entry point (CR-3). For EXPLOSION damage, Explosions (#5) passes
+## raw geometry ([explosion_distance], [explosion_radius]); this component owns
+## the F-7 falloff formula per ADR-0013. This component never queries physics space.
 func take_damage(
 		amount: float,
 		instigator: Node = null,
@@ -124,45 +125,60 @@ func take_damage(
 		action_id: int = -1,
 		batch_id: int = -1,
 		feedback_profile: int = 0,
-		explosion_distance_factor: float = 1.0
-		) -> void:
+		explosion_distance: float = 0.0,
+		explosion_radius: float = 0.0
+		) -> DamageEvent:
 
 	# 1. Dead entities only produce grazing contact (CR-3 step 1).
 	if is_dead:
 		_emit_tier_b(instigator, source, damage_type, hit_position)
-		return
+		return null
 
 	# Ram dedup (sole ownership, TR-dam-006).
 	if damage_type == DamageType.RAM and dash_id != -1:
 		var ram_key: Array = [dash_id, _entity_id]
 		if _is_ram_key_active(ram_key):
 			_emit_tier_b(instigator, source, damage_type, hit_position)
-			return
+			return null
 		_record_ram_contact(ram_key)
 
 	# 2. Invulnerability (CR-3 step 2).
 	var invuln_source: StringName = _get_active_invulnerability_source()
 	if invuln_source != &"":
 		_emit_tier_c(instigator, source, damage_type, hit_position, invuln_source, hit_normal)
-		return
+		return null
 
 	# 3. Friendly fire (same player only, CR-1).
 	var instigator_player_id: int = _player_index_of(instigator)
 	var target_player_id: int = _player_index_of(get_parent())
 	if instigator_player_id != -1 and target_player_id != -1 and instigator_player_id == target_player_id:
 		_emit_tier_c(instigator, source, damage_type, hit_position, INVUL_SOURCE_FRIENDLY, hit_normal)
-		return
+		return null
 
-	# 4-6. Final damage (weakpoint, distance, min/clamp).
+	# 4-6. Final damage (weakpoint, explosion falloff, min/clamp).
 	var calculated: float = max(amount, 0.0)
 	if is_weakpoint:
 		calculated *= _config.weakpoint_multiplier
-	calculated *= explosion_distance_factor
+
+	# F-7 explosion falloff (ADR-0013): raw geometry → distance factor.
+	# Inner ring (d ≤ inner_radius): full damage (factor = 1.0).
+	# Outer ring (inner_radius < d ≤ explosion_radius): linear 1.0 → 0.0.
+	# Beyond explosion_radius: 0 damage (Tier B grazing below).
+	var explosion_factor: float = 1.0
+	if damage_type == DamageType.EXPLOSION and explosion_radius > 0.0:
+		if explosion_distance <= explosion_radius * _config.explosion_inner_ratio:
+			explosion_factor = 1.0
+		elif explosion_distance <= explosion_radius:
+			var inner: float = explosion_radius * _config.explosion_inner_ratio
+			explosion_factor = 1.0 - (explosion_distance - inner) / (explosion_radius - inner)
+		else:
+			explosion_factor = 0.0
+	calculated *= explosion_factor
 
 	var min_damage: int = 0
 	if damage_type == DamageType.DIRECT or damage_type == DamageType.RAM:
 		min_damage = 1
-	elif damage_type == DamageType.EXPLOSION and explosion_distance_factor > 0.0:
+	elif damage_type == DamageType.EXPLOSION and explosion_factor > 0.0:
 		min_damage = 1
 	if damage_type == DamageType.RAM and amount < 0.0:
 		# Invalid ram input: zero damage + Tier B + warning (CR-2).
@@ -200,6 +216,8 @@ func take_damage(
 	event.player_index = target_player_id
 	event.feedback_tier = feedback_tier
 	event.block_type = -1
+	event.explosion_distance = explosion_distance
+	event.explosion_radius = explosion_radius
 
 	# --- Fixed emission order (CR-7 / TR-dam-005) ---
 	health_changed.emit(_entity_id, old_health, current_health, max_health)
@@ -207,8 +225,6 @@ func take_damage(
 
 	if feedback_tier == FeedbackTier.TIER_A:
 		CombatEventBus.combat_damage_resolved.emit(event)
-
-	if feedback_tier == FeedbackTier.TIER_A:
 		_apply_knockback(event, knockback_override, hit_normal, instigator)
 		_apply_hitstop(event, is_weakpoint, damage_type)
 
@@ -220,6 +236,8 @@ func take_damage(
 		CombatEventBus.combat_entity_died.emit(event)
 		if get_parent().has_method("on_death"):
 			get_parent().on_death()
+
+	return event
 
 
 ## Add an invulnerability window for [source]. Same-source repeat calls do NOT
@@ -408,7 +426,9 @@ func _apply_hitstop(event: DamageEvent, is_weakpoint: bool, damage_type: int) ->
 			# HitStopManager is the sole writer of Engine.time_scale (ADR-0014).
 			# Routine explosions use GLOBAL_SLOW (0.8x); Duang FULL_FREEZE is
 			# requested by the Duang component directly in phase 3.
-			HitStopManager.request_hitstop(HitStopManager.Tier.GLOBAL_SLOW, base_duration)
+			HitStopManager.request_hitstop(HitStopManager.Tier.GLOBAL_SLOW, base_duration, event.batch_id)
+			# Frame-scoped hitstop_triggering for VFX frame-1 join (ADR-0013 §Key Interfaces).
+			CombatEventBus.add_hitstop_triggering(event.batch_id)
 	else:
 		if base_duration > _current_max_hitstop:
 			_current_max_hitstop = base_duration

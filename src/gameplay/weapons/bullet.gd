@@ -184,7 +184,8 @@ func _apply_damage(comp: DamageableComponent2D, entity_root: Node2D) -> void:
 		action_id,
 		-1,             # batch_id
 		feedback_profile,
-		1.0
+		0.0,            # explosion_distance (DIRECT damage = 0)
+		0.0,            # explosion_radius   (DIRECT damage = 0)
 	)
 	queue_free()
 
