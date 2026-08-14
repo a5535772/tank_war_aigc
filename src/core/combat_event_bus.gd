@@ -1,7 +1,6 @@
 extends Node
 
 const ExplosionEvent = preload("res://src/gameplay/explosions/explosion_event.gd")
-const ChainInterruptedEvent = preload("res://src/gameplay/explosions/chain_interrupted_event.gd")
 
 ## Cross-system combat event router (ADR-0004, Accepted).
 ##
@@ -23,11 +22,9 @@ signal combat_entity_died(event: DamageEvent)
 signal armor_counter_succeeded(action_id: int, player_id: int, reflected_projectile_ids: Array)
 ## Emitted on player join/leave/death/respawn. state: 0=JOINED 1=LEFT 2=DIED 3=RESPAWNED.
 signal player_lifecycle_changed(player_id: int, state: int)
-## Emitted for each barrel in a chain reaction AFTER apply_collected_hits and
-## BEFORE the next barrel detonates (ADR-0013 AC-Exp-40).
+## Emitted for each barrel in a chain reaction when that barrel blows (damage
+## already applied), in fuse-walk detonation order (ADR-0013).
 signal explosion_detonated(event: ExplosionEvent)
-## Emitted when a chain reaction is truncated by budget limits (ADR-0013).
-signal chain_interrupted(event: ChainInterruptedEvent)
 
 # The ONLY acceptable mutable state: monotonic ID generators (ADR-0004 §Constraints).
 var _next_action_id: int = 1
