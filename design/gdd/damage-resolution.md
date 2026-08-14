@@ -1,8 +1,8 @@
 # Damage Resolution (生命与伤害结算) — System #12
 
-> **Status**: Revised (2026-08-05 — added LASER_BEAM feedback_profile hit-stop exemption per Charged Weapon #3 re-review)
+> **Status**: Revised (2026-08-14 — aligned F-7 falloff, explosion seam, and hit-stop/knockback prose to the shipped fuse-walk implementation per ADR-0013)
 > **Author**: User + Claude (`/design-system` + `/design-review` full mode)
-> **Last Updated**: 2026-08-05 (CR-3 step 9 / CR-6 laser-profile note: `feedback_profile=LASER_BEAM` exempt from all hit-stop; 2026-07-20 lean re-review: CombatEventBus event contract, Ram dedup ownership, Ram zero/negative rules, explosion-query ownership, and stale AC/default corrections)
+> **Last Updated**: 2026-08-14 (F-7 is now flat-full inner core + linear outer-ring falloff computed inside #12 from raw geometry passed by #5; `take_damage` returns `DamageEvent` and takes `explosion_distance`/`explosion_radius`; global hit-stop reserved for weakpoint/explosion, not routine kills. Prior: 2026-08-05 LASER_BEAM hit-stop exemption; 2026-07-20 CombatEventBus contract, Ram dedup, explosion-query ownership)
 > **Implements Pillar**: Pillar 2 (爆炸即反馈) — every hit produces immediate, tangible feedback; Pillar 3 (主动进攻胜过被动生存) — provides event data for offense incentives, self-damage disabled to encourage aggressive play
 
 ## Overview
@@ -72,19 +72,19 @@ const INVUL_SOURCE_FRIENDLY: StringName = "friendly"
    - 伤害=0，不扣血
    - 施加独立友军推开力`FRIENDLY_PUSH_FORCE`（不依赖final_damage）
    - 触发Tier C友军反馈（钢银色火花+专属thump声），返回
-4. **距离衰减**：爆炸伤害按内圈距离从满伤到0线性衰减，外圈直接触发Tier B擦边反馈（涟漪特效+tink声）
+4. **距离衰减（F-7，#12 唯一所有者）**：#5 只把原始几何 `explosion_distance`/`explosion_radius` 传入 `take_damage()`，**绝不预算系数或重复查询物理空间**（ADR-0013）。#12 据此计算：内圈 `d ≤ explosion_radius * explosion_inner_ratio`（默认0.8）为**满伤核心**（factor=1.0）；外圈 `inner_radius < d ≤ explosion_radius` 从 1.0 线性衰减到 0.0；超出半径 factor=0（Tier B 擦边，涟漪+tink）。与早期"内圈从中心线性衰减"的草案不同——内圈现在是平坦满伤，衰减只发生在外环。
 5. **弱点判定**：命中弱点标记（坦克尾部/侧面、Boss弱点）则伤害×`weakpoint_multiplier`
 6. **伤害最终值**：
    - 整数，向下取整（类型转换使用`int(floor(...))`避免浮点精度问题）
    - 下限clamp到0，不允许负伤害
-   - 仅Direct伤害类型且非无敌非友军命中最小为1（保证每发主炮命中至少1点伤害）
-   - Ram伤害作为主动进攻动作，保底1点伤害（非Direct但属于玩家主动进攻，避免0伤害无反馈）
-   - Ram首次有效接触：`base_damage == 0`保底1，`base_damage < 0`视为无效输入，0伤害+结构化警告；无敌/友军/重复dash接触仍为0伤害
-   - 其他伤害类型（Explosion/Environment）可到0
+   - Direct 伤害非无敌非友军命中最小为1（保证每发主炮命中至少1点伤害）
+   - Ram 伤害作为主动进攻动作保底1（非Direct但属于玩家主动进攻，避免0伤害无反馈）；首次有效接触 `base_damage == 0` 保底1，`base_damage < 0` 视为无效输入→0伤害+结构化警告；无敌/友军/重复dash接触仍为0
+   - EXPLOSION 伤害在爆炸半径内（`explosion_factor > 0`，即内圈满伤核心 + 外环衰减带）保底1；半径外 factor=0 可到0
+   - Environment 可到0
 7. 扣减current_health，`current_health = max(current_health - final_damage, 0)`
 8. 计算击退力（输出原始力值，mass除法归属移动系统）：
    - 击退方向：优先使用hit_normal反方向，fallback到命中点到目标中心的反方向，零向量时使用固定向上方向
-   - 基础击退力：`final_damage * KNOCKBACK_PER_DAMAGE * explosion_distance_factor`
+   - 基础击退力：`final_damage * KNOCKBACK_PER_DAMAGE`（`final_damage` 已包含 F-7 距离衰减，不再单独乘距离系数）
    - 玩家受击：击退力 × `player_knockback_mult`（默认0.5），`triggers_knockback=false`（不触发硬直状态，保留控制权），击退位移上限≤32px（半坦克身位），防止被打飞过远
    - 敌人受击：原始击退力不除mass（移动系统负责mass计算），`triggers_knockback=true`（普通敌人触发硬直），精英/Boss可配置`knockback_resistance`减免
    - mass ≤ EPSILON的不可推动实体跳过击退（mass检查唯一归属移动系统，Damage只传递原始力值）
@@ -93,7 +93,7 @@ const INVUL_SOURCE_FRIENDLY: StringName = "friendly"
    - final_damage = 0 且有接触：Tier B擦边反馈（小火花+tink声，可选灰色缩小伤害数字由HUD系统控制）
    - 弱点命中：额外叠加1.5倍反馈强度，橙光+脆响+放大数字
    - 反馈分级判定基于final_damage最终值（包含弱点倍率、距离衰减后），弱点命中后伤害≥1即判定为Tier A
-   - **Hit-stop全局/局部规则**：普通敌人受击使用局部hit-stop（仅暂停该实体的逻辑/动画，玩家输入和全局时间不受影响）；爆炸、弱点命中、击杀触发全局hit-stop（全局时间缩放至0.8x，持续时间取最大值，玩家输入保持响应，不造成卡顿感）
+   - **Hit-stop全局/局部规则（实现已验证手感，待 ADR 修订）**：`hitstop_started` 信号始终按本地时长发射（玩家 20–50ms、敌人 30–80ms 按绝对伤害缩放，见 CR-5）；其中**仅弱点命中和爆炸**（`is_weakpoint or damage_type == EXPLOSION`）才通过 HitStopManager 请求全局 0.8x 慢镜。**常规击杀不触发全局 hit-stop**——垂直切片验证表明主炮连杀若每次都顿帧会破坏节奏，routine kills 只发本地信号供 VFX 反应。这是对早期"爆炸/弱点/击杀触发全局"草案的刻意偏离。
    - **充能激光（LASER_BEAM）豁免（2026-08-05 复审新增）**：当 `DamageEvent.feedback_profile == FEEDBACK_PROFILE_LASER_BEAM(4)` 时——包括激光光束 DIRECT 伤害、激光终点爆炸、以及激光直接引爆油桶的连锁爆炸——**不触发任何全局或局部 hit-stop**（`hitstop_duration_ms=0`、`Engine.time_scale` 保持 1.0），即便造成击杀或爆炸。这服务于激光"冷静、持续、不抢 Duang 风头"的手感（Duang 才有 85ms hit-stop），并满足 Charged Weapon #3 的 AC-Charged-30。该豁免只针对 hit-stop，不影响伤害结算、击杀流程、Tier A/B/C 反馈或 Resources 的产能过滤
    - **装甲反冲 Duang 全冻层（FORCE_FULL_STOP，2026-08-05 复审新增）**：Armor Counter / Duang (#4) 成功时触发独立的 **`Engine.time_scale=0` 完全冻结层，持续 85ms**，是 hit-stop 体系的最强档（强度序：Duang 全冻 > 0.8x 全局慢镜 > 局部实体 hit-stop > 无/豁免）。这服务于"金色一闪、画面静止"的英雄时刻（Player Fantasy load-bearing 文案），刻意高于激光(0)与爆炸/击杀(0.8x)。**合并规则（扩展 50ms 合并窗口）**：窗口内多源 hit-stop 叠加时取**最强档**而非最大时长——Duang 全冻期间任何 0.8x 慢镜被压制（不叠加、不延长），全冻结束后**不自动恢复**被压制的慢镜（避免 Duang 延长其他 hit-stop 造成 nondeterministic reset）。实现机制（Duang 组件设置/重置 `time_scale`、用 `SceneTree.create_timer(0.085, ignore_time_scale=true)` 调度重置以免重置定时器自身被冻结、4.6.3 spike 验证 `ignore_time_scale` 在 `time_scale=0` 下正常 tick）由 ADR-0012（DuangParryComponent）冻结。该全冻不豁免、不可被 LASER_BEAM 豁免覆盖。
 10. current_health ≤ 0时触发死亡流程，发射`entity_died`信号，进入Dying状态
@@ -163,6 +163,8 @@ var hitstop_duration_ms: int
 var hitstop_is_global: bool = false
 var is_killing_blow: bool
 var block_type: BlockType = BlockType.DASH_INVULN  # TierC时有效，使用BlockType枚举保证类型安全
+var explosion_distance: float = 0.0  # F-7原始几何：目标到爆炸中心的像素距离（#5传入，#12计算系数）
+var explosion_radius: float = 0.0    # F-7原始几何：该桶的爆炸半径（#5传入）
 
 func take_damage(
     amount: float,
@@ -177,8 +179,10 @@ func take_damage(
     dash_id: int = -1,  # 冲撞伤害专属：冲刺唯一ID，用于去重，-1=非冲撞伤害
     action_id: int = -1,  # 同一玩家行为链ID；武器/Duang/冲刺源头生成并透传
     batch_id: int = -1,  # 同一爆炸批次ID；非批量行为=-1
-    feedback_profile: int = 0  # 反馈类型，对应DamageEvent.FEEDBACK_PROFILE_*枚举
-) -> void:
+    feedback_profile: int = 0,  # 反馈类型，对应DamageEvent.FEEDBACK_PROFILE_*枚举
+    explosion_distance: float = 0.0,  # EXPLOSION专属：#5传入原始距离，F-7在#12内计算
+    explosion_radius: float = 0.0  # EXPLOSION专属：#5传入原始半径
+) -> DamageEvent:  # 返回不可变事件；dead/无敌/友军/重复ram等短路返回null或Tier B/C事件
 
 func is_invulnerable() -> bool:
 func get_health() -> int:
@@ -198,7 +202,7 @@ func is_friendly_to(other: Node) -> bool:  # 默认实现：双方都在"player"
 - 击退方向计算优先级：hit_normal反方向 → source位置到hit_position方向 → Vector2.UP（零向量兜底）
 - **激光反馈档位**：充能激光（Charged Weapon #3）提交伤害时使用`feedback_profile=FEEDBACK_PROFILE_LASER_BEAM=4`。该档位的命中/击杀事件仍正常发布到CombatEventBus并触发VFX/Audio反馈，但：(a) Resources #13按此标识过滤，**不为激光造成的击杀/伤害发放能量、不计连击、不发助攻**（包括激光直接引爆油桶的连锁击杀，由 Explosions #5 传播 `feedback_profile_override` 实现）；(b) 按 CR-3 step 9 **豁免全部全局/局部 hit-stop**（`Engine.time_scale` 恒为 1.0，满足 AC-Charged-30）。
 - 组件自动防止同实体多实例挂载：`_enter_tree()`检查父节点是否在`"has_damageable"`组，有则报错销毁自身；组操作使用`call_deferred()`避免同一帧组查询的竞态条件
-- **爆炸查询所有权**：Explosions (#5) 唯一负责`PhysicsDirectSpaceState.intersect_shape()`空间查询、遮挡判定和外圈接触识别；Damage Resolution只拥有距离衰减纯函数和最终伤害结算。Explosion将`explosion_distance_factor`、`action_id`、`batch_id`传入`take_damage()`，禁止Damage重复查询物理空间。
+- **爆炸查询所有权**：Explosions (#5) 唯一负责空间发现（基于 `"damageable"`/`"explosives"` 组的距离过滤，不依赖碰撞层）、`intersect_ray` 遮挡判定和外圈接触识别；Damage Resolution 只拥有 F-7 距离衰减和最终伤害结算。#5 将**原始几何** `explosion_distance`（目标到爆心的像素距离）与 `explosion_radius`（该桶半径）连同 `action_id`/`batch_id` 一起传入 `take_damage()`，由 #12 计算系数——**禁止** #12 预算/接收 `explosion_distance_factor` 或重复查询物理空间（ADR-0013 单向接缝）。
 - **Ram冲撞去重（唯一正确性所有者）**：Damage Resolution以`(dash_id, target_id)`为键维护`recent_ram_sources`字典，条目固定500ms TTL自动过期；同一dash+同一目标仅首次有效接触造成伤害，后续接触返回Tier B/0伤害。Movement不得跳过`take_damage()`调用或主动清理此字典；它可独立记录首次接触仅用于递减hit-stop/VFX，不参与伤害正确性。
 
 **CR-7 — 信号定义**：所有信号在状态更新完成后按固定顺序发射（health_changed → damage_taken → knockback_applied → hitstop_started → entity_died），`damage_taken`对所有命中事件触发（无论是否造成伤害），通过`feedback_tier`区分级别，下游系统统一订阅一个信号即可处理所有反馈：
@@ -240,7 +244,7 @@ signal invincibility_ended(entity_id: int, source: StringName)
 | **Config (#26)** | Config→伤害 | 所有基础伤害值、HP值、i-frame时长、弱点倍率、击退参数通过Config外部化 | 伤害系统读取Config配置，支持依赖注入参数方便单元测试 |
 | **Test Infrastructure (#27)** | 伤害→测试 | 确定性伤害公式单元测试覆盖所有计算路径、无敌帧判定、友军免伤逻辑 | 伤害系统提供可注入接口供单元测试 |
 | **Primary Weapon (#2) / Charged Weapon (#3)** | 武器→伤害 | 子弹命中/充能爆炸调用`take_damage()`提交伤害 | 武器系统负责命中检测，伤害系统负责结算 |
-| **Explosions (#5)** | 爆炸→伤害 | Explosions唯一负责Area2D物理空间查询和遮挡，将`explosion_distance_factor`、`action_id`、`batch_id`传入`take_damage()` | 伤害系统负责衰减纯函数和最终伤害结算，不重复物理查询 |
+| **Explosions (#5)** | 爆炸→伤害 | Explosions 唯一负责基于组的空间发现、遮挡判定和外圈接触识别，将**原始几何** `explosion_distance`/`explosion_radius` 与 `action_id`/`batch_id`/`feedback_profile` 传入 `take_damage()` | 伤害系统负责 F-7 衰减计算和最终伤害结算，不重复物理查询、不接收预算系数（ADR-0013） |
 | **Armor Counter / Duang (#4)** | 反冲→伤害 | Duang成功弹反敌方炮弹给反伤，同时调用`add_invulnerability(300, "duang")`给玩家0.3s无敌 | 反冲系统判定弹反成功，伤害系统结算反伤和无敌 |
 | **Enemy AI (#11)** | AI→伤害/伤害→AI | 敌人攻击玩家调用`take_damage()`；敌人HP=0时通知AI系统死亡触发掉落/计分 | 伤害系统广播`entity_died`信号 |
 | **Resources (#13)** | 伤害→CombatEventBus→资源 | 结算后向CombatEventBus发布`combat_damage_resolved(event)`和`combat_entity_died(event)`；Resources订阅总线事件 | 伤害系统提供完整Event载荷，资源计算规则由Resources拥有 |
@@ -253,39 +257,38 @@ signal invincibility_ended(entity_id: int, source: StringName)
 
 本系统公式简单，仅伤害结算相关计算，无复杂状态公式。所有浮点计算最后转换为int时使用`int(floor(...))`避免精度问题。
 
-### 爆炸距离衰减公式
-爆炸内圈伤害按距离线性衰减，所有计算加clamp防退化，内圈任何命中保底1点伤害，添加1px浮点误差容忍避免边界判定错误：
+### 爆炸距离衰减公式（F-7，#12 唯一所有者）
+与早期"内圈从中心线性衰减"草案不同：**内圈是平坦满伤核心**，线性衰减只发生在 `inner_radius → explosion_radius` 外环。`distance`/`radius` 由 #5 作为原始几何传入，#12 不做物理查询。非爆炸伤害 `explosion_factor = 1.0`。
 ```
-explosion_radius = max(configured_radius, EPSILON, 0.0)  # 防止除零和负半径
-inner_radius = explosion_radius * EXPLOSION_INNER_RATIO  # 默认0.8
-inner_radius = max(inner_radius, EPSILON)  # 内圈半径防除零
-distance = max(distance, 0.0)  # 距离非负
-EPSILON_DISTANCE = 1.0  # 1px浮点误差容忍，避免边界点被错误判定为外圈
-if distance > explosion_radius:
-    explosion_distance_factor = 0.0
-    explosion_min_damage = 0
-    # feedback_tier在final_damage计算后判定（包含弱点倍率）
-elif distance > inner_radius + EPSILON_DISTANCE:
-    explosion_distance_factor = 0.0
-    explosion_min_damage = 0
-    # feedback_tier = TIER_B 外圈擦边
+# 仅当 damage_type == EXPLOSION 且 explosion_radius > 0 时应用；否则 factor=1.0
+inner_radius = explosion_radius * explosion_inner_ratio  # explosion_inner_ratio 默认0.8，来自 DamageConfig
+if distance <= inner_radius:
+    explosion_factor = 1.0                       # 内圈满伤核心
+elif distance <= explosion_radius:
+    explosion_factor = 1.0 - (distance - inner_radius) / (explosion_radius - inner_radius)  # 外环 1→0 线性
 else:
-    explosion_distance_factor = clamp(1.0 - (distance / inner_radius), 0.0, 1.0)  # clamp防负值治疗
-    explosion_damage = max(0.0, base_damage * explosion_distance_factor)  # 防浮点误差导致负伤害
-    explosion_min_damage = 1  # 内圈任何命中保底1点伤害
+    explosion_factor = 0.0                       # 半径外，无伤害
+explosion_min_damage = 1 if explosion_factor > 0.0 else 0   # 半径内（含外环衰减带）保底1
+calculated_damage = max(base_damage, 0.0) * (WEAKPOINT_MULTIPLIER if is_weakpoint else 1.0) * explosion_factor
+final_damage = int(floor(calculated_damage))
+final_damage = clamp(final_damage, explosion_min_damage, MAX_DAMAGE_PER_HIT)
 ```
 
 **Variables:**
 | Variable | Symbol | Type | Range | Description |
 |----------|--------|------|-------|-------------|
-| 基础伤害 | `base_damage` | float | 0–999 | 爆炸中心满额伤害，由爆炸源配置 |
-| 距离 | `distance` | float | ≥0 | 目标到爆炸中心的像素距离 |
-| 爆炸半径 | `explosion_radius` | float | 16–512 px | 爆炸总有效范围 |
-| 内圈比例 | `EXPLOSION_INNER_RATIO` | float | 0.8 | 内圈占总半径比例，内圈有伤害，外圈仅涟漪 |
+| 基础伤害 | `base_damage` | float | 0–999 | 爆炸中心满额伤害，由爆炸源（桶）config 传入 |
+| 距离 | `explosion_distance` | float | ≥0 | 目标到爆炸中心的像素距离，#5 传入的原始几何 |
+| 爆炸半径 | `explosion_radius` | float | 16–512 px | 该桶爆炸总有效范围，#5 传入的原始几何 |
+| 内圈比例 | `explosion_inner_ratio` | float | 0.5–0.95（默认0.8） | 内圈占总半径比例，内圈满伤，外环线性衰减 |
 | 每击最大伤害 | `MAX_DAMAGE_PER_HIT` | int | 999 (Config可调) | 单次伤害上限，防止异常值 |
 
-**Output Range:** 1 到 `base_damage`（内圈），0（外圈）。内圈中心满伤，内圈边缘1点伤害，外圈仅视觉涟漪效果。
-**Example:** base_damage=50, radius=160px，inner_radius=128px，目标距离中心64px → 伤害 = 50 * (1 - 64/128) = 25点伤害；距离127px（内圈边缘）→ 伤害=1；距离140px（外圈）→ 0伤害，仅涟漪。
+**Output Range:** `base_damage`（内圈满伤）线性降到 1（外环边缘保底1，再 floor），半径外 0。
+**Example:** base_damage=50, radius=120px，inner_radius=96px：
+- 距离 0/30/96px（内圈）→ factor=1.0 → 50 点满伤；
+- 距离 108px（外环中点）→ factor=1−(108−96)/(120−96)=0.5 → 25 点；
+- 距离 119.9px（外环边缘）→ factor≈0.004 → floor(0.2)=0 但保底 1；
+- 距离 130px（半径外）→ factor=0 → 0 伤害，Tier B 擦边涟漪。
 
 ### 最终伤害计算公式
 ```
@@ -301,18 +304,18 @@ if entity.is_dying():
 # 无敌/友军伤害系数：0=完全免伤，1=正常伤害
 invulnerable_factor = 0.0 if (is_invulnerable or is_friendly or self_damage) else 1.0
 
-# 最小伤害规则：Direct/Ram/爆炸内圈命中保底1（非无敌非友军非自伤）
+# 最小伤害规则：Direct/Ram 保底1；EXPLOSION 在半径内（explosion_factor>0，含外环衰减带）保底1
 if invulnerable_factor > 0:
     if damage_type == DIRECT or damage_type == RAM:
         min_damage = 1
-    elif damage_type == EXPLOSION and distance <= inner_radius + EPSILON_DISTANCE:
-        min_damage = 1  # 爆炸内圈保底1伤害
+    elif damage_type == EXPLOSION and explosion_factor > 0.0:
+        min_damage = 1
     else:
         min_damage = 0
 else:
     min_damage = 0  # 无敌/友军/自伤时最小伤害为0，正确扣减为0
 
-calculated_damage = max(base_damage, 0.0) * (WEAKPOINT_MULTIPLIER if is_weakpoint else 1.0) * max(explosion_distance_factor, 0.0) * invulnerable_factor
+calculated_damage = max(base_damage, 0.0) * (WEAKPOINT_MULTIPLIER if is_weakpoint else 1.0) * max(explosion_factor, 0.0) * invulnerable_factor
 # Ram负输入为无效接触：不应用保底1，并记录结构化警告
 if damage_type == RAM and base_damage < 0.0:
     min_damage = 0
@@ -342,12 +345,12 @@ else:
 |----------|--------|------|-------|-------------|
 | 基础伤害 | `base_damage` | float | ≥0 | 武器/爆炸/冲撞提交的基础伤害，负数clamp到0 |
 | 弱点倍率 | `WEAKPOINT_MULTIPLIER` | float | 2.0 | 命中弱点时伤害翻倍，可Config调整 |
-| 爆炸距离系数 | `explosion_distance_factor` | float | 0–1 | 直接命中/冲撞/环境伤害=1，爆炸由上面公式计算 |
+| 爆炸距离系数 | `explosion_factor` | float | 0–1 | 非爆炸伤害=1；爆炸由 F-7 公式从 `explosion_distance`/`explosion_radius` 计算（内圈1，外环1→0，半径外0） |
 | 无敌/友军判定 | bool | — | true/false | 无敌或友军时伤害=0 |
-| 最小伤害 | `min_damage` | int | 0/1 | Direct/Ram/爆炸内圈命中为1，其他为0 |
+| 最小伤害 | `min_damage` | int | 0/1 | Direct/Ram 为1；EXPLOSION 半径内（factor>0）为1；其他为0 |
 | 每击最大伤害 | `MAX_DAMAGE_PER_HIT` | int | 999 | Config参数，单次伤害上限，防止异常值 |
 
-**Output Range:** 0（无敌/友军/外圈/未命中）到 `MAX_DAMAGE_PER_HIT`。非无敌非友军Direct/Ram/爆炸内圈命中至少造成1点伤害。
+**Output Range:** 0（无敌/友军/半径外/未命中）到 `MAX_DAMAGE_PER_HIT`。非无敌非友军 Direct/Ram 以及爆炸半径内命中至少造成1点伤害。
 
 ### 击退力公式（与移动系统联动，Dying状态实体跳过击退）
 ```
@@ -361,18 +364,16 @@ elif is_invulnerable:
     knockback_duration_ms = 100
     triggers_knockback = false
 elif is_friendly or self_damage:
-    # 友军/自伤推开力随爆炸距离缩放，近距离推开更强
-    if damage_type == EXPLOSION:
-        knockback_force = FRIENDLY_PUSH_FORCE * max(explosion_distance_factor, 0.3)  # 最小0.3倍力
-    else:
-        knockback_force = FRIENDLY_PUSH_FORCE
+    # 友军/自伤固定推开力（FRIENDLY_PUSH_FORCE），不随爆炸距离缩放
+    knockback_force = FRIENDLY_PUSH_FORCE
     knockback_duration_ms = 100
     triggers_knockback = false
 else:
     if knockback_override >= 0.0:
         knockback_force = max(knockback_override, 0.0)
     else:
-        knockback_force = max(final_damage, 0) * max(KNOCKBACK_PER_DAMAGE, 0.0) * max(explosion_distance_factor, 0.0)
+        # final_damage 已含 F-7 距离衰减，不再单独乘 explosion_factor
+        knockback_force = max(final_damage, 0) * max(KNOCKBACK_PER_DAMAGE, 0.0)
     
     if entity.is_player:
         knockback_force *= PLAYER_KNOCKBACK_MULT  # 默认0.5
@@ -410,7 +411,7 @@ else:
 - **instigator=null时**：默认判定为非友军，正常造成伤害，不触发友军免伤。
 - **同一次dash_id冲撞不同敌人**：每个敌人独立判定一次伤害，去重仅针对同dash+同目标。
 - **50ms内多次命中同一实体**：hit-stop取最大值不叠加，避免连续卡顿。
-- **如果弱点+爆炸同时命中**：弱点倍率和距离衰减叠乘，最终伤害 = base × WEAKPOINT_MULTIPLIER × 距离系数；外圈爆炸即使命中弱点也0伤害。
+- **如果弱点+爆炸同时命中**：弱点倍率和 F-7 距离系数叠乘，最终伤害 = base × WEAKPOINT_MULTIPLIER × explosion_factor；半径外（factor=0）即使命中弱点也0伤害。
 - **如果实体HP=0（Dying/Dead状态）时再次受到伤害**：忽略伤害，不重复触发死亡流程。
 - **如果伤害来源在伤害结算前被销毁**：先验证`is_instance_valid(source)`，无效source视为null，正常结算伤害不崩溃。
 - **如果玩家在受击i-frames冷却期内被击中**：正常扣血计算伤害和击退，但不触发新的受击无敌帧。
@@ -466,8 +467,7 @@ else:
 | `friendly_fire` | bool | false | bool | 友军伤害开关（默认关闭） | 双人模式互相坑 | 无 |
 | `friendly_push_force` | float | 80 px/s² | 50–200 | 友军碰撞基础推开力 | 推开太强影响走位 | 碰撞无反馈穿模 |
 | `min_damage_per_hit` | int | 1 | 0–5 | Direct/Ram/爆炸内圈伤害最小伤害 | 多段小伤害累计过强 | 擦边完全无伤害反馈 |
-| `explosion_linear_falloff` | bool | true | bool | 爆炸线性衰减开关（关闭则为满伤/0伤二段） | — | — |
-| `explosion_inner_ratio` | float | 0.8 | 0.6–1.0 | 爆炸有伤害内圈比例 | 内圈太大爆炸范围太广 | 内圈太小爆炸伤害范围太小 |
+| `explosion_inner_ratio` | float | 0.8 | 0.5–0.95 | F-7 满伤核心占爆炸半径比例：`d ≤ radius*ratio` 满伤，外环 `ratio→1.0` 线性衰减到0 | 满伤区太大爆炸过强 | 满伤区太小反馈不足 |
 | `enemy_stagger_duration_ms` | int | 60 | 0–120 | 普通敌人受击硬直时长 | 硬直太长敌人无还手之力 | 硬直太短命中无重量感 |
 | `player_max_hitstop_ms` | int | 50 | 20–80 | 玩家受击最大hit-stop时长（绝对伤害缩放） | 卡顿感太强输入延迟 | 命中重量感不足 |
 | `enemy_max_hitstop_ms` | int | 80 | 40–120 | 敌人受击最大hit-stop时长（高于玩家，服务Pillar3） | 卡顿破坏节奏 | 命中反馈不足 |
@@ -494,15 +494,15 @@ else:
 - **AC-Dam-05**：GIVEN 爆炸总半径160px（内圈128px），满伤50，WHEN 目标距离中心64px，THEN 受到25点伤害，`event.feedback_tier=TIER_A`；距离127px（内圈边缘）受到1点伤害，`event.feedback_tier=TIER_A`；距离140px（外圈）受到0点伤害，`event.feedback_tier=TIER_B`。
 - **AC-Dam-06**：GIVEN 玩家刚受击且`is_invulnerable()=true`（受击i-frames窗口内），WHEN 再次提交伤害，THEN 第二次伤害`event.final_damage=0`，`knockback_applied`信号触发固定推开力；同源i-frame重复调用`add_invulnerability`不延长现有窗口时长，定时器在`_exit_tree`时正确取消无崩溃。
 - **AC-Dam-07**：GIVEN 实体current_health=5，WHEN 提交10点DIRECT伤害，THEN current_health=0，`entity_died`信号触发一次（传递killer实例ID）；后续伤害调用`event.feedback_tier=TIER_B`但不扣血，`entity_died`仅触发一次，Dying状态实体无击退。
-- **AC-Dam-08**：GIVEN 实体被EXPLOSION外圈/ENVIRONMENT伤害命中，经衰减后计算值为0但有接触，THEN event.final_damage=0，`event.feedback_tier=TIER_B`；DIRECT/RAM/爆炸内圈伤害保底`event.final_damage≥1`（非无敌非友军）。
+- **AC-Dam-08**：GIVEN 实体被爆炸半径外（factor=0）或 ENVIRONMENT 伤害命中，经计算为0但有接触，THEN event.final_damage=0，`event.feedback_tier=TIER_B`；DIRECT/RAM 以及**爆炸半径内**（factor>0，含外环衰减带）伤害保底 `event.final_damage≥1`（非无敌非友军）。
 - **AC-Dam-09**：GIVEN 玩家受击，WHEN 伤害结算，THEN `hitstop_started`信号触发且参数`duration_ms=clamp(lerp(20, 50, final_damage / 30), 20, 50)`（玩家受击hitstop按绝对伤害缩放，上限50ms），`knockback_applied`信号参数`triggers_knockback=false`；50ms窗口内多次命中hit-stop取最大值不叠加。
 - **AC-Dam-10**：GIVEN 实体HP=0进入Dying状态，碰撞层降级为仅hitbox检测，WHEN 再次提交任意伤害，THEN `event.feedback_tier=TIER_B`但不扣血，无击退，`entity_died`信号仅触发一次。
-- **AC-Dam-11**：GIVEN 爆炸命中弱点，目标在64px处（内圈一半），基础伤害=40，THEN final_damage = int(floor(clamp(40,0,MAX_DAMAGE_PER_HIT) × 0.5 × 2.0)) = 40，倍率叠乘正确，`event.feedback_tier=TIER_A`。
+- **AC-Dam-11**：GIVEN 爆炸命中弱点，目标在外环 108px 处（radius=120，inner=96，外环中点 factor=0.5），基础伤害=40，THEN final_damage = int(floor(40 × 0.5 × 2.0)) = 40，F-7 衰减与弱点倍率叠乘正确，`event.feedback_tier=TIER_A`。
 - **AC-Dam-12**：GIVEN 实体current_health=100，WHEN 连续两次提交30点DIRECT伤害（无无敌非友军），THEN current_health=40，两次伤害全额叠加无衰减。
 - **AC-Dam-13**：GIVEN instigator和source Node在`take_damage()`调用后立即`queue_free()`，WHEN 结算伤害，THEN 不抛出异常，伤害正常扣减，信号正常发射（event.instigator_id/event.source_id为-1）。
 - **AC-Dam-14**：GIVEN 玩家被50点伤害命中，WHEN 计算击退原始力，THEN knockback_force = 50×20×0.5 = 500 px/s²，`knockback_applied`信号参数`triggers_knockback=false`，力值不超过`PLAYER_MAX_KNOCKBACK_FORCE=800`，位移上限32px。
 - **AC-Dam-15**：GIVEN 玩家处于受击i-frame冷却期（手动推进时间500ms内），WHEN 再次被命中，THEN 正常扣血和击退，但不触发新的受击无敌帧。
-- **AC-Dam-16**：GIVEN 爆炸距离129px（内圈128px），即浮点误差导致距离略大于内圈，WHEN 计算explosion_distance_factor，THEN factor=0，属于外圈，event.final_damage=0（clamp到0，不会出现负值治疗目标）。
+- **AC-Dam-16**：GIVEN 爆炸半径120px、目标距离121px（略超出爆炸半径），WHEN 计算 F-7，THEN explosion_factor=0，event.final_damage=0（半径外无伤害，不会出现负值治疗目标）。注意：略超出 inner_radius（96px）但仍在爆炸半径内属于外环衰减带，仍造成衰减伤害而非0——这是与旧"内圈外即0"草案的区别。
 - **AC-Dam-17**：GIVEN Ram伤害提交base_damage=0.5，非无敌非友军，WHEN 结算，THEN final_damage=1（Ram保底1点伤害）；提交base_damage=0时final_damage=1（首次有效接触保底1）；提交base_damage=-10时clamp到0，final_damage=0且记录结构化警告。
 - **AC-Dam-18**：GIVEN 实体mass=0（不可推动，如箱子/墙），WHEN 受击，THEN knockback_force=0，不施加击退，不崩溃。
 - **AC-Dam-19**：GIVEN hit_normal=Vector2.ZERO且source有效，WHEN 计算击退方向，THEN fallback到source指向目标的反方向；source无效时fallback到Vector2.UP，不出现零向量无击退。
@@ -518,7 +518,7 @@ else:
 - **AC-Dam-29**：GIVEN 实体提交base_damage=0、damage_type=RAM的冲撞伤害（同dash未命中过该目标），非无敌非友军，THEN final_damage=1（Ram首次有效接触保底1点）。
 - **AC-Dam-30**：GIVEN 3个爆炸同时命中同一实体在同一帧，每个爆炸基础伤害20，THEN 伤害全额叠加（共60点，无衰减），hit-stop取最大值不叠加，击退力合并计算。
 - **AC-Dam-31**：GIVEN source节点在take_damage()调用后、信号发射前被queue_free()，WHEN 信号发射，THEN event.source_id=-1，不抛出异常，伤害正常结算。
-- **AC-Dam-32**：GIVEN distance=-2px（浮点误差导致负距离），WHEN 计算爆炸衰减，THEN explosion_distance_factor=1.0（满伤），不出现负系数治疗。
+- **AC-Dam-32**：GIVEN explosion_distance=-2px（浮点误差导致负距离），WHEN 计算 F-7，THEN 该距离落在满伤核心内 → explosion_factor=1.0（满伤），不出现负系数治疗。
 - **AC-Dam-33**：GIVEN 玩家发射的炮弹命中爆炸桶，爆炸波及友军玩家，THEN 友军受到0伤害，仅触发Tier C友军反馈（连锁爆炸正确继承instigator）。
 - **AC-Dam-34**：GIVEN 玩家在自己触发的爆炸中心点（距离0），THEN final_damage=0（自伤免疫），触发推开力无伤害。
 - **AC-Dam-35**：GIVEN 实体处于Dying状态，WHEN 受到伤害，THEN 碰撞层仅响应子弹/爆炸查询，不阻挡玩家移动，伤害=0，触发Tier B反馈。
@@ -538,7 +538,7 @@ else:
 ### 实现完成条件
 - [ ] `DamageableComponent2D`节点实现完整，所有可伤害实体挂载该组件，`_enter_tree()`时加入`"damageable"`组
 - [ ] `DamageEvent` RefCounted类实现完整（含`action_id`、`batch_id`、`instigator_player_id`、`instigator_position`、`target_id`等新增字段）
-- [ ] 所有伤害类型（Direct/Explosion/Ram/Environment）正确路由到结算逻辑；Explosion传入`explosion_distance_factor`，Damage不重复物理查询
+- [ ] 所有伤害类型（Direct/Explosion/Ram/Environment）正确路由到结算逻辑；Explosion 传入原始几何 `explosion_distance`/`explosion_radius`，F-7 系数只在 #12 内计算，Damage 不重复物理查询（已由 `tests/unit/explosions/explosion_system_test.gd::test_raw_geometry_passed_unchanged_to_take_damage` 锁定）
 - [ ] 所有本地信号正确发射，携带DamageEvent完整数据；`combat_damage_resolved`和`combat_entity_died`按固定顺序发布到CombatEventBus
 - [ ] I-frame引用计数、定时器生命周期管理、冷却逻辑正确实现，_exit_tree时正确清理所有定时器
 - [ ] 击退参数正确传递给移动系统，玩家无硬直、敌人硬直规则生效，击退方向计算正确
@@ -553,7 +553,7 @@ else:
 - [x] ADR-0008：击退力/冲量契约，伤害系统输出原始加速度和持续时间，移动系统统一处理mass除法、冲量应用和位移/速度限制（玩家位移上限32px）
 - [x] ADR-0004：伤害事件使用`DamageEvent` RefCounted对象传递（不可变，禁止订阅方修改），而非多参数信号或Resource，提升性能和避免并发修改问题
 - [x] ADR-0008：玩家自伤完全禁用，鼓励近距离激进打法；友军伤害完全禁用，保障双人合作体验
-- [x] ADR-0008：Hit-stop合并规则：50ms窗口内取最大值不叠加不延长窗口，普通命中使用局部实体hit-stop，爆炸/击杀使用全局0.8x时间缩放
+- [x] ADR-0008：Hit-stop合并规则：50ms窗口内取最大值不叠加不延长窗口。**实现已验证手感偏离（待 ADR-0008 修订）**：`hitstop_started` 始终按本地时长发射，但仅**弱点命中/爆炸**通过 HitStopManager 请求全局 0.8x 慢镜，常规击杀只发本地信号不全局顿帧（见 CR-3 step 9）
 
 ## Open Questions
 

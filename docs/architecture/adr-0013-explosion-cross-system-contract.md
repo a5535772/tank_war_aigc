@@ -343,8 +343,11 @@ seams for deterministic GUT tests. Production spatial queries go through the
    priority −100.
 2. ✅ #12 `take_damage` uses the raw-geometry signature and owns F-7; returns
    `DamageEvent`; frames `hitstop_triggering` by `batch_id`.
-3. ⬜ `damage-resolution.md` prose must be aligned (stale `explosion_distance_factor`
-   and local-hit-stop text) — follow-up doc task.
+3. ✅ `damage-resolution.md` prose aligned (2026-08-14): F-7 is flat-full inner
+   core + linear outer-ring falloff, #5 passes raw geometry, global hit-stop
+   reserved for weakpoint/explosion (not routine kills). `explosions.md` F-7
+   prose and the `take_damage` signature block updated to match. Locked by
+   `tests/unit/explosions/explosion_system_test.gd`.
 4. ⬜ When VFX (#24) lands, read `hitstop_triggering` at +800 and join same-frame
    `ExplosionEvent`s (dev `combat_spike` currently does immediate VFX per event as
    a stand-in).
