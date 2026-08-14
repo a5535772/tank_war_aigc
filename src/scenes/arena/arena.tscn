@@ -1,0 +1,53 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/scenes/arena/arena.gd" id="1"]
+
+[node name="Arena" type="Node2D"]
+script = ExtResource("1")
+
+[node name="SpawnPoints" type="Node2D" parent="."]
+
+[node name="TankSpawn" type="Marker2D" parent="SpawnPoints"]
+position = Vector2(0, 0)
+
+[node name="TurretSpawn_0" type="Marker2D" parent="SpawnPoints"]
+position = Vector2(420, 0)
+
+[node name="TurretSpawn_1" type="Marker2D" parent="SpawnPoints"]
+position = Vector2(-380, 220)
+
+[node name="TurretSpawn_2" type="Marker2D" parent="SpawnPoints"]
+position = Vector2(260, -300)
+
+[node name="TurretSpawn_3" type="Marker2D" parent="SpawnPoints"]
+position = Vector2(-120, -360)
+
+[node name="TurretSpawn_4" type="Marker2D" parent="SpawnPoints"]
+position = Vector2(560, 280)
+
+[node name="BarrelSpawn_0" type="Marker2D" parent="SpawnPoints"]
+position = Vector2(-280, -40)
+
+[node name="BarrelSpawn_1" type="Marker2D" parent="SpawnPoints"]
+position = Vector2(-140, -40)
+
+[node name="BarrelSpawn_2" type="Marker2D" parent="SpawnPoints"]
+position = Vector2(0, -40)
+
+[node name="BarrelSpawn_3" type="Marker2D" parent="SpawnPoints"]
+position = Vector2(140, -40)
+
+[node name="BarrelSpawn_4" type="Marker2D" parent="SpawnPoints"]
+position = Vector2(280, -40)
+
+[node name="BarrelSpawn_5" type="Marker2D" parent="SpawnPoints"]
+position = Vector2(420, -40)
+
+[node name="BarrelSpawn_6" type="Marker2D" parent="SpawnPoints"]
+position = Vector2(560, -20)
+
+[node name="BarrelSpawn_7" type="Marker2D" parent="SpawnPoints"]
+position = Vector2(-350, 180)
+
+[node name="BarrelSpawn_8" type="Marker2D" parent="SpawnPoints"]
+position = Vector2(300, 220)
