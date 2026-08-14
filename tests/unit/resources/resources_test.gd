@@ -351,3 +351,22 @@ func test_decay_is_frame_rate_independent():
 	var delta: int = snapshots.max() - snapshots.min()
 	assert_lte(delta, 1,
 		"decay must differ by <=1 point across FPS (got %s)" % str(snapshots))
+
+
+func test_reset_player_restores_starting_energy_and_clears_combo():
+	# reset_player() is the production run-restart seam (the autoload survives
+	# scene reloads): energy returns to starting value, combo clears, and the
+	# player stays registered.
+	CombatEventBus.combat_entity_died.emit(_kill_event())
+	CombatEventBus.combat_entity_died.emit(_kill_event())
+	Resources._physics_process(0.0)
+	assert_gt(Resources.get_current_energy(P1), 20, "setup: kills grant energy")
+	assert_eq(Resources.get_combo_count(P1), 2, "setup: combo stacks within window")
+
+	var ok: bool = Resources.reset_player(P1)
+	assert_true(ok, "reset returns true for a registered player")
+	assert_eq(Resources.get_current_energy(P1), 20, "energy restored to starting value")
+	assert_eq(Resources.get_combo_count(P1), 0, "combo cleared")
+
+	# Unknown player is a no-op returning false (membership unchanged).
+	assert_false(Resources.reset_player(99), "unknown player reset returns false")

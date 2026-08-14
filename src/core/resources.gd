@@ -110,6 +110,16 @@ func get_energy_percentage(player_id: int) -> float:
 	return float(_player_state[player_id].energy) / float(_config.base_energy_cap)
 
 
+## Configured normal energy cap (HUD bar color threshold).
+func get_base_energy_cap() -> int:
+	return _config.base_energy_cap if _config != null else 100
+
+
+## Configured absolute energy ceiling (overflow cap; HUD bar max).
+func get_max_energy_overflow() -> int:
+	return _config.max_energy_overflow if _config != null else 150
+
+
 func register_player(player_id: int) -> bool:
 	if _player_state.has(player_id):
 		return false
@@ -122,6 +132,20 @@ func unregister_player(player_id: int) -> bool:
 	if not _player_state.has(player_id):
 		return false
 	_player_state.erase(player_id)
+	return true
+
+
+## Reset a player's economy to a fresh-run state (production run restart /
+## new attempt). Unlike register_player(), this works on an already-joined
+## player and does NOT change membership — energy returns to the configured
+## starting value, combo/cooldowns/decay accumulators are cleared, and update
+## signals fire so HUDs re-sync. Returns false for an unknown player.
+func reset_player(player_id: int) -> bool:
+	if not _player_state.has(player_id):
+		return false
+	_player_state[player_id] = _fresh_state(_config.starting_energy)
+	combo_updated.emit(player_id, 0, 1.0)
+	_update_energy_state(player_id, _player_state[player_id])
 	return true
 
 
