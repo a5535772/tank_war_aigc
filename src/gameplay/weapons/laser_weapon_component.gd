@@ -395,7 +395,10 @@ func _submit_damage(target: Node, dmg: int, dtype: int, weakpoint: bool,
 	if comp == null:
 		return
 	var instigator: Node = get_parent()
-	# DamageableComponent2D.take_damage signature (ADR-0008): 14 params.
+	# DamageableComponent2D.take_damage signature (ADR-0008/ADR-0013) has 15
+	# params; the last two are raw F-7 geometry (explosion_distance,
+	# explosion_radius=0.0 default). Laser damage is DIRECT so F-7 is skipped —
+	# we pass 14 args and leave explosion_radius at its 0.0 default.
 	comp.take_damage(
 		dmg,
 		instigator,
@@ -410,7 +413,7 @@ func _submit_damage(target: Node, dmg: int, dtype: int, weakpoint: bool,
 		_last_action_id,
 		batch,
 		FEEDBACK_PROFILE,
-		1.0             # explosion_distance_factor
+		1.0             # explosion_distance (DIRECT damage → F-7 skipped)
 	)
 
 
