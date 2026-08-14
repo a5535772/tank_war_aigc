@@ -13,7 +13,7 @@ config_version=5
 config/name="钢铁怒火：突击核心"
 config/description="俯视角 2D 坦克闯关动作游戏 - 高速重装坦克 + Duang 装甲反冲 + 连锁爆炸资源闭环"
 config/version="0.1.0-dev"
-run/main_scene="res://src/scenes/dev/combat_spike.tscn"
+run/main_scene="res://src/scenes/main_menu/main_menu.tscn"
 config/features=PackedStringArray("4.6")
 
 [autoload]
@@ -24,6 +24,7 @@ InputReader="*res://src/core/input/input_reader.gd"
 HitStopManager="*res://src/core/hit_stop_manager.gd"
 ExplosionSystem="*res://src/gameplay/explosions/explosion_system.gd"
 Resources="*res://src/core/resources.gd"
+GameDirector="*res://src/game/game_director.gd"
 
 [display]
 
