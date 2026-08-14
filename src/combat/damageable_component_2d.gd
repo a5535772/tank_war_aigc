@@ -6,13 +6,15 @@ extends Node
 ## Mount as a child of any damageable Node2D (Tank, enemy, barrel). Owns:
 ## health, the 4-tier feedback classification, per-source invulnerability
 ## (child Timers), ram-dedup, the 50ms hit-stop merge window, and the fixed
-## local-then-bus signal order. It NEVER queries physics space (explosions pass
-## a precomputed [explosion_distance_factor]) and NEVER divides by mass for
+## local-then-bus signal order. It NEVER queries physics space (ExplosionSystem
+## #5 passes raw geometry — explosion_distance / explosion_radius — and this
+## component computes the F-7 falloff factor) and NEVER divides by mass for
 ## knockback — it emits raw acceleration and Movement owns mass/cap.
 ##
-## Phase-2 scope: DIRECT / RAM damage path. Explosion ring/occlusion querying
-## lands with Explosions (#5); the [explosion_distance_factor] parameter is the
-## one-way seam already in place (default 1.0 = full damage).
+## The explosion seam is the two raw-geometry params on take_damage
+## (explosion_distance, explosion_radius). F-7 model: flat-full inside
+## radius*inner_ratio, linear 1→0 across the outer ring, 0 beyond radius.
+## DIRECT / RAM damage leaves these at their 0.0 defaults and skips F-7.
 ##
 ## Deviation from ADR-0008 (validated-feel, flagged for ADR amendment):
 ## global hit-stop (Engine.time_scale via HitStopManager) is reserved for
