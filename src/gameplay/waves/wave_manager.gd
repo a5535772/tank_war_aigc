@@ -103,6 +103,14 @@ func get_total_waves() -> int:
 	return _waves.size()
 
 
+## Wave definition for a 0-based index (null if out of range). Lets the Arena
+## read per-wave preview copy and pre-wave pacing for its transition banner.
+func get_wave_definition(index: int) -> WaveDefinition:
+	if index < 0 or index >= _waves.size():
+		return null
+	return _waves[index]
+
+
 ## Test seam: direct accessor for the internal state (tests only).
 func _test_get_state() -> int:
 	return _state

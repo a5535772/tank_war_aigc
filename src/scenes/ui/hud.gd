@@ -25,6 +25,8 @@ const C_DIM := Color(0.6, 0.66, 0.78)
 const C_GOLD := Color("#FFD24A")
 const C_CLEAR := Color("#7CFFB2")
 const C_DEAD := Color("#FF5A3C")
+## Danger accent for the final-wave preview (gold otherwise).
+const C_DANGER := Color("#FF5A3C")
 
 const BAR_W := 320.0
 const BAR_H := 22.0
@@ -44,6 +46,14 @@ var _laser_label: Label
 var _banner: Label
 var _banner_timer: float = 0.0
 var _banner_tween: Tween = null
+
+# --- Wave-transition preview (big stamped card; separate from the small banner) ---
+var _wave_band: Panel
+var _wave_title: Label
+var _wave_hint: Label
+var _wave_rule: ColorRect
+var _wave_font: SystemFont
+var _wave_tween: Tween = null
 
 const C_BANNER_DMG := Color("#FF6A4A")
 const C_BANNER_SYS := Color(0.93, 0.95, 1.0)
@@ -138,6 +148,52 @@ func show_banner(text: String, duration_sec: float = 1.6,
 	var rise := _banner_tween.tween_property(_banner, "position:y", 110.0, duration_sec)
 	rise.from(140.0).set_trans(Tween.TRANS_SINE)
 	_banner_tween.chain().tween_property(_banner, "modulate:a", 0.0, 0.25)
+
+
+## Wave-transition preview: a big stamped card (dark band + accent border) with a
+## huge title, a sweeping accent rule, and the warning hint — the "readable in one
+## glance" beat players won't miss. Transient combat messages still use show_banner()
+## (small, top). [is_final] switches the accent to danger red for the climax wave.
+func show_wave_banner(title: String, hint: String, duration_sec: float = 2.5,
+		is_final: bool = false) -> void:
+	var accent := C_DANGER if is_final else C_GOLD
+	_wave_title.text = title
+	_wave_title.add_theme_color_override("font_color", accent)
+	_wave_hint.text = hint
+	_wave_band.add_theme_stylebox_override("panel", _wave_style(accent))
+	_wave_rule.color = accent
+
+	if _wave_tween != null and _wave_tween.is_valid():
+		_wave_tween.kill()
+	for n in [_wave_band, _wave_title, _wave_hint, _wave_rule]:
+		n.modulate.a = 0.0
+	_wave_band.scale = Vector2(0.82, 0.82)
+	_wave_title.scale = Vector2(1.6, 1.6)
+	_wave_rule.scale = Vector2(0.05, 1.0)
+
+	_wave_tween = create_tween()
+	_wave_tween.set_parallel(true)
+	# Band stamps in, title slams on top, accent rule sweeps out from center, then
+	# the hint fades in after the title lands.
+	_wave_tween.tween_property(_wave_band, "scale", Vector2.ONE, 0.22) \
+		.from(Vector2(0.82, 0.82)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_wave_tween.tween_property(_wave_band, "modulate:a", 1.0, 0.12)
+	_wave_tween.tween_property(_wave_title, "scale", Vector2.ONE, 0.26) \
+		.from(Vector2(1.6, 1.6)).set_delay(0.05) \
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_wave_tween.tween_property(_wave_title, "modulate:a", 1.0, 0.14).set_delay(0.05)
+	_wave_tween.tween_property(_wave_rule, "scale", Vector2.ONE, 0.30) \
+		.from(Vector2(0.05, 1.0)).set_delay(0.10) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_wave_tween.tween_property(_wave_rule, "modulate:a", 1.0, 0.16).set_delay(0.10)
+	_wave_tween.tween_property(_wave_hint, "modulate:a", 1.0, 0.18).set_delay(0.24)
+
+	# Hold for the read time, then the whole card fades out together.
+	_wave_tween.chain().tween_interval(duration_sec)
+	_wave_tween.chain().tween_property(_wave_band, "modulate:a", 0.0, 0.30)
+	_wave_tween.parallel().tween_property(_wave_title, "modulate:a", 0.0, 0.30)
+	_wave_tween.parallel().tween_property(_wave_hint, "modulate:a", 0.0, 0.30)
+	_wave_tween.parallel().tween_property(_wave_rule, "modulate:a", 0.0, 0.30)
 
 
 func show_result(won: bool) -> void:
@@ -248,6 +304,7 @@ func _build_right_panel() -> void:
 
 
 func _build_banner() -> void:
+	# Transient combat banner (small, top-center). ASCII-only, default theme font.
 	_banner = Label.new()
 	_banner.position = Vector2(0, 130.0)
 	_banner.size = Vector2(1920, 48)
@@ -257,6 +314,68 @@ func _build_banner() -> void:
 	_banner.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
 	_banner.add_theme_constant_override("outline_size", 5)
 	add_child(_banner)
+
+	# Wave-transition preview: dark band + huge title + hint + accent rule. Built
+	# once, hidden (alpha 0) until show_wave_banner(). CJK + emoji-capable font so
+	# the Chinese warning copy and ⚠️ render on target Windows PCs.
+	_wave_font = SystemFont.new()
+	_wave_font.font_names = PackedStringArray([
+		"Microsoft YaHei", "SimHei", "DengXian",
+		"Noto Sans CJK SC", "Noto Sans SC", "Segoe UI Emoji",
+	])
+	_wave_font.antialiasing = TextServer.FONT_ANTIALIASING_LCD
+	_wave_font.hinting = TextServer.HINTING_LIGHT
+	_wave_font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
+
+	const BAND_POS := Vector2(300, 360)
+	const BAND_SIZE := Vector2(1320, 230)
+	_wave_band = Panel.new()
+	_wave_band.position = BAND_POS
+	_wave_band.size = BAND_SIZE
+	_wave_band.pivot_offset = BAND_SIZE * 0.5
+	_wave_band.modulate.a = 0.0
+	add_child(_wave_band)
+
+	_wave_title = _make_wave_label(Vector2(BAND_POS.x, 392), Vector2(1320, 120), 76, C_GOLD)
+	_wave_hint = _make_wave_label(Vector2(BAND_POS.x, 522), Vector2(1320, 60), 38, C_TEXT)
+
+	# Accent rule sweeping out from center under the title.
+	_wave_rule = ColorRect.new()
+	_wave_rule.position = Vector2(680, 508)
+	_wave_rule.size = Vector2(560, 4)
+	_wave_rule.pivot_offset = Vector2(280, 2)
+	_wave_rule.color = C_GOLD
+	_wave_rule.modulate.a = 0.0
+	add_child(_wave_rule)
+
+
+## Centered wave-preview label (CJK font, strong outline, starts hidden).
+func _make_wave_label(pos: Vector2, size: Vector2, font_size: int, color: Color) -> Label:
+	var l := Label.new()
+	l.position = pos
+	l.size = size
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.add_theme_font_override("font", _wave_font)
+	l.add_theme_font_size_override("font_size", font_size)
+	l.add_theme_color_override("font_color", color)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	l.add_theme_constant_override("outline_size", 8)
+	l.modulate.a = 0.0
+	add_child(l)
+	return l
+
+
+## Rounded dark band with an accent border for the wave-preview card. The fill is
+## semi-transparent so tanks/turret fire stay visible behind it; the strong text
+## outlines carry readability. (Tuned by playtest: 0.92 was a solid wall.)
+func _wave_style(accent: Color) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.02, 0.035, 0.07, 0.60)
+	sb.border_color = accent
+	sb.set_border_width_all(4)
+	sb.set_corner_radius_all(16)
+	return sb
 
 
 func _build_overlay() -> void:

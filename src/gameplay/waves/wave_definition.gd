@@ -20,6 +20,9 @@ extends Resource
 @export var spawn_delay: float = 0.8
 ## Wait (seconds) before this wave starts spawning after the previous clear.
 @export var pre_wave_delay: float = 2.0
+## Preview line shown in the wave-transition banner ("⚠️ 警告 · ..."). Generic
+## warning copy, authored here so it can be tuned without touching code.
+@export var preview_hint: String = ""
 
 
 ## Total enemies spawned by this wave.

@@ -114,11 +114,14 @@ func _ready() -> void:
 	# tank can't get stuck walking if the cursor drifts out of the window.
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
-	# Out-of-bounds void (seen only briefly past the camera limits on wide screens).
+	# Out-of-bounds ground. Stretch aspect is "expand", so a maximized window wider
+	# than 16:9 shows more world; when the camera clamps at a floor edge that extra
+	# view would otherwise read as a black bar. Fill it with the sand tile color
+	# (sampled #E6D3A8) and oversize it well past the camera's worst-case reach.
 	var bg := ColorRect.new()
-	bg.color = Color(0.05, 0.05, 0.07)
-	bg.size = Vector2(4096, 4096)
-	bg.position = Vector2(-2048, -2048)
+	bg.color = Color(0.902, 0.827, 0.659)
+	bg.size = Vector2(8192, 8192)
+	bg.position = Vector2(-4096, -4096)
 	bg.z_index = -200
 	add_child(bg)
 
@@ -272,15 +275,39 @@ func _spawn_bomber(pos: Vector2) -> void:
 	_enemies_remaining += 1
 
 
-## Spawn the wave-3 climax: a tight cluster of barrels in the arena center.
-## Bombers spawning in wave 3 can be kited into it (or shot to ignite it) for a
-## large chain explosion — the slice's signature moment.
+## Spawn the wave-3 climax: 18 barrels scattered randomly across the floor (2x
+## the old 9-barrel center cluster). Rejection-sampled to stay inside a floor
+## margin, clear of the player spawn ring, and not overlapping the existing static
+## barrels — so each run reads fresh, and chains still form wherever two barrels
+## happen to land within chain_radius.
 func _spawn_wave3_barrel_cluster() -> void:
-	var center := Vector2.ZERO
-	var spacing := 72.0
-	for ix in range(-1, 2):
-		for iy in range(-1, 2):
-			_spawn_barrel(center + Vector2(ix, iy) * spacing)
+	var count := 18
+	var min_spacing := 56.0
+	var min_player_dist := 260.0
+	# Occupied: static barrels (spawned from markers at arena start) plus each new
+	# one as it lands, so nothing overlaps.
+	var occupied: Array[Vector2] = []
+	for b in get_tree().get_nodes_in_group("explosives"):
+		if is_instance_valid(b) and b is ExplosiveComponent:
+			occupied.append((b as Node2D).global_position)
+	var placed := 0
+	var attempts := 0
+	var max_attempts := count * 60
+	while placed < count and attempts < max_attempts:
+		attempts += 1
+		var pos := Vector2(randf_range(-1100.0, 1100.0), randf_range(-720.0, 720.0))
+		if pos.length() < min_player_dist:
+			continue
+		var too_close := false
+		for p in occupied:
+			if pos.distance_to(p) < min_spacing:
+				too_close = true
+				break
+		if too_close:
+			continue
+		occupied.append(pos)
+		placed += 1
+		_spawn_barrel(pos)
 
 
 # ---------------------------------------------------------------------------
@@ -289,7 +316,13 @@ func _spawn_wave3_barrel_cluster() -> void:
 ## Prototype wave set (3 escalating waves). WaveDefinition fields are data, but
 ## the composition is still authored here until the set stabilises — then move
 ## to .tres files under res://config/. pre_wave_delay is the banner beat between
-## waves; spawn_delay spaces enemies within a wave.
+## waves; spawn_delay spaces enemies within a wave; preview_hint is the generic
+## warning copy shown in the wave-transition banner.
+##
+## Boss preview templates (generic — for when a boss slot lands post-slice):
+##   "🔴 警告 · 强敌接近中"
+##   "🔴 警报 · 大型敌人逼近"
+##   "💀 警告 · 巨大威胁接近中"
 func _build_waves() -> Array[WaveDefinition]:
 	var waves: Array[WaveDefinition] = []
 
@@ -299,6 +332,7 @@ func _build_waves() -> Array[WaveDefinition]:
 	w1.tank_count = 1
 	w1.spawn_delay = 0.8
 	w1.pre_wave_delay = 2.0
+	w1.preview_hint = "⚠️ 警告 · 新的敌人接近中"
 	waves.append(w1)
 
 	var w2 := WaveDefinition.new()
@@ -307,15 +341,17 @@ func _build_waves() -> Array[WaveDefinition]:
 	w2.tank_count = 3
 	w2.spawn_delay = 0.8
 	w2.pre_wave_delay = 2.5
+	w2.preview_hint = "⚠️ 警告 · 敌方增援接近中"
 	waves.append(w2)
 
 	var w3 := WaveDefinition.new()
 	w3.wave_number = 3
-	w3.turret_count = 4
-	w3.tank_count = 3
-	w3.bomber_count = 3
+	w3.turret_count = 8
+	w3.tank_count = 6
+	w3.bomber_count = 6
 	w3.spawn_delay = 0.8
 	w3.pre_wave_delay = 2.5
+	w3.preview_hint = "⚠️ 警告 · 敌军大举接近中"
 	waves.append(w3)
 
 	return waves
@@ -333,8 +369,15 @@ func _start_waves() -> void:
 
 func _on_wave_started(idx: int, total: int) -> void:
 	_hud.set_wave(idx + 1, total)
-	# show_banner defaults to the HUD's gold tint — no custom color needed.
-	_hud.show_banner("WAVE  %d / %d" % [idx + 1, total], 2.5)
+	var def: WaveDefinition = _wave_manager.get_wave_definition(idx)
+	# Banner outlives the pre-wave pause slightly so it fades as enemies walk in.
+	var duration: float = def.pre_wave_delay + 0.6 if def != null else 2.5
+	_hud.show_wave_banner(
+		"WAVE  %d / %d" % [idx + 1, total],
+		def.preview_hint if def != null else "",
+		duration,
+		idx == total - 1,
+	)
 	# Wave 3 climax: a barrel cluster at center for bombers to be kited into.
 	if idx == total - 1:
 		_spawn_wave3_barrel_cluster()

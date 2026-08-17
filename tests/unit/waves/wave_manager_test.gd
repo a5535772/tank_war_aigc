@@ -95,6 +95,17 @@ func test_setup_clears_state() -> void:
 	assert_false(_manager.is_all_waves_spawned())
 
 
+func test_get_wave_definition_returns_configured_definition() -> void:
+	var waves := _waves_3()
+	_manager.setup(waves, [Vector2.ZERO])
+	assert_eq(_manager.get_wave_definition(0), waves[0])
+	assert_eq(_manager.get_wave_definition(2), waves[2])
+	assert_null(_manager.get_wave_definition(3),
+		"out-of-range index must return null")
+	assert_null(_manager.get_wave_definition(-1),
+		"negative index must return null")
+
+
 func test_start_emits_wave_started_after_pre_wave_delay() -> void:
 	_manager.setup(_waves_1(), [Vector2(10, 0)])
 	_manager.start()
