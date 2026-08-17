@@ -145,6 +145,8 @@ func _start_current_wave_spawns() -> void:
 		_pending_spawns.append(&"turret")
 	for i in wave.tank_count:
 		_pending_spawns.append(&"tank")
+	for i in wave.bomber_count:
+		_pending_spawns.append(&"bomber")
 	# Shuffle so turrets and tanks are interleaved (deterministic enough for
 	# a prototype; no shuffle_rng on Array in 4.6, so do it by hand).
 	_pending_spawns.shuffle()

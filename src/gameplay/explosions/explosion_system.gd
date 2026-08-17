@@ -167,6 +167,14 @@ func _detonate_now(barrel: ExplosiveComponent) -> void:
 		batch_id = CombatEventBus.allocate_batch_id()
 
 	var instigator: Node = barrel.chain_instigator
+	# The instigator can be freed before this barrel's fuse elapses — a suicide
+	# Bomber triggers its barrel and queue_frees itself in the same frame, but
+	# the barrel detonates 0.22s later. Handing a freed Object to the typed
+	# take_damage param would abort _detonate_now (no damage, no event, no chain,
+	# and the barrel leaks as DETONATED). Collapse to null: take_damage already
+	# guards null instigator (killer_id -1, no direction).
+	if not is_instance_valid(instigator):
+		instigator = null
 	var instigator_position: Vector2 = barrel.chain_instigator_position
 	var profile: int = barrel.chain_feedback_profile
 	var instigator_pid: int = barrel.chain_instigator_pid

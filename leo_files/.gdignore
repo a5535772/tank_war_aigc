@@ -1,0 +1,2 @@
+# Godot ignores this whole directory (raw licensed-asset backup only).
+# All runtime assets live under assets/ — never reference leo_files from code.

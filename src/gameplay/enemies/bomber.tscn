@@ -1,0 +1,32 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://src/gameplay/enemies/bomber.gd" id="1"]
+[ext_resource type="Script" path="res://src/combat/damageable_component_2d.gd" id="2"]
+[ext_resource type="Script" path="res://src/gameplay/explosions/explosive_component.gd" id="3"]
+[ext_resource type="Texture2D" path="res://assets/art/tanks/tankBody_dark.png" id="4"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_body"]
+radius = 22.0
+
+[node name="Bomber" type="CharacterBody2D"]
+script = ExtResource("1")
+collision_layer = 4
+collision_mask = 5
+
+[node name="chassis_pivot" type="Node2D" parent="."]
+
+[node name="ChassisSprite" type="Sprite2D" parent="chassis_pivot"]
+rotation = 1.5707963
+texture = ExtResource("4")
+texture_filter = 1
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_body")
+
+[node name="ExplosiveComponent" type="Node2D" parent="."]
+position = Vector2(0, -2)
+script = ExtResource("3")
+
+[node name="DamageableComponent2D" type="Node" parent="."]
+script = ExtResource("2")
+max_health = 30

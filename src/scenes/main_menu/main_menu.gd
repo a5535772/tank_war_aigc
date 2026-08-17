@@ -38,6 +38,13 @@ var _embers: Array = []
 var _prompt: Label
 var _glow: Label
 
+# Menu theme. Purchased AI BGM, transcoded to mp3 by the user (source:
+# leo_files/美术资源/ai_bgm/主题旋律乐章_开场.m4a). We load at runtime (not
+# preload) so the menu still runs if the asset is absent; silent until added.
+const MENU_THEME_PATH := "res://assets/audio/bgm/menu_theme.mp3"
+const MENU_THEME_VOLUME_DB := -8.0
+var _bgm: AudioStreamPlayer
+
 # Fuse walk timing (loops): a ring shrinks on each barrel in turn and the next
 # ignites — a tiny looping echo of the ADR-0013 fuse walk.
 const HOP_SEC := 0.55
@@ -48,8 +55,31 @@ func _ready() -> void:
 	_build_font()
 	_build_background()
 	_build_text()
+	_build_bgm()
 	_spawn_embers()
 	set_process(true)
+
+
+## Loop the menu theme if present. Missing file = silent menu (warn).
+func _build_bgm() -> void:
+	if not ResourceLoader.exists(MENU_THEME_PATH):
+		push_warning("MainMenu: menu theme not found at %s" % MENU_THEME_PATH)
+		return
+	var stream: AudioStream = load(MENU_THEME_PATH)
+	if stream == null:
+		return
+	_bgm = AudioStreamPlayer.new()
+	_bgm.stream = stream
+	# Menu theme loops seamlessly where the format supports it (mp3/ogg loop
+	# flag); the finished->play fallback restarts streams without one. A looping
+	# stream never emits finished, so the two paths don't double-play.
+	if "loop" in stream:
+		stream.loop = true
+	_bgm.finished.connect(_bgm.play)
+	_bgm.bus = "Master"
+	_bgm.volume_db = MENU_THEME_VOLUME_DB
+	add_child(_bgm)
+	_bgm.play()
 
 
 func _process(delta: float) -> void:
@@ -57,6 +87,13 @@ func _process(delta: float) -> void:
 	_update_embers(delta)
 	_update_prompt()
 	queue_redraw()
+
+
+func _exit_tree() -> void:
+	# Stop the looping menu theme so its stream resource isn't held past the
+	# scene when GameDirector switches to the arena.
+	if _bgm != null:
+		_bgm.stop()
 
 
 func _unhandled_input(event: InputEvent) -> void:

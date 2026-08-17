@@ -123,6 +123,31 @@ func test_spawn_types_match_wave_definition() -> void:
 	assert_eq(tanks, 1, "wave has 1 tank")
 
 
+func test_bomber_count_spawns_bomber_type() -> void:
+	var w := WaveDefinition.new()
+	w.wave_number = 1
+	w.turret_count = 1
+	w.tank_count = 0
+	w.bomber_count = 2
+	w.spawn_delay = 0.1
+	w.pre_wave_delay = 0.0
+	_manager.setup([w], [Vector2(5, 5)])
+	_manager.start()
+	_tick(2.0)
+	var turrets := 0
+	var tanks := 0
+	var bombers := 0
+	for s in _spawns:
+		match s[0]:
+			&"turret": turrets += 1
+			&"tank": tanks += 1
+			&"bomber": bombers += 1
+	assert_eq(turrets, 1, "wave has 1 turret")
+	assert_eq(tanks, 0, "wave has 0 tanks")
+	assert_eq(bombers, 2, "wave has 2 bombers")
+	assert_eq(w.total_enemies(), 3, "total_enemies must include bombers")
+
+
 func test_spawn_positions_come_from_points_list() -> void:
 	var points: Array[Vector2] = [Vector2(100, 0), Vector2(0, 100), Vector2(-100, 0)]
 	_manager.setup(_waves_1(), points)

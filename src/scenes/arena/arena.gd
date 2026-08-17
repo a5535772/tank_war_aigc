@@ -22,6 +22,7 @@ extends Node2D
 const TANK_SCENE := preload("res://src/gameplay/tank/tank.tscn")
 const TURRET_SCENE := preload("res://src/gameplay/enemies/red_turret.tscn")
 const ENEMY_TANK_SCENE := preload("res://src/gameplay/enemies/enemy_tank.tscn")
+const BOMBER_SCENE := preload("res://src/gameplay/enemies/bomber.tscn")
 const HUD_SCENE := preload("res://src/scenes/ui/hud.tscn")
 const ExplosiveComponent = preload("res://src/gameplay/explosions/explosive_component.gd")
 const ExplosionEvent = preload("res://src/gameplay/explosions/explosion_event.gd")
@@ -32,6 +33,10 @@ const DUANG_SFX := preload("res://assets/audio/duang_parry.mp3")
 const LASER_SFX := preload("res://assets/audio/laser_biu.mp3")
 # Purchased licensed SFX (aigei.com) - proprietary, private-repo only.
 const FIRE_SFX := preload("res://assets/audio/fire.mp3")
+# Battle theme — purchased AI BGM (ai_bgm, source in leo_files/美术资源/ai_bgm/
+# 坦克大战_remax.mp3). Proprietary; private-repo only.
+const BATTLE_THEME := preload("res://assets/audio/bgm/battle_theme.mp3")
+const BATTLE_THEME_VOLUME_DB := -10.0
 
 # --- Feedback tuning (carried verbatim from the validated vertical slice) ---
 const SHAKE_PARRY := 16.0
@@ -65,6 +70,7 @@ var _laser_sfx: AudioStreamPlayer
 var _gun_sfx: AudioStreamPlayer
 var _enemy_gun_sfx: AudioStreamPlayer
 var _engine_sfx: AudioStreamPlayer
+var _bgm_sfx: AudioStreamPlayer
 var _boom_stream: AudioStreamWAV
 var _hit_sfx: AudioStreamPlayer
 var _hit_stream: AudioStreamWAV
@@ -159,6 +165,13 @@ func _ready() -> void:
 	print("[arena] ready — WASD move, mouse aim, LMB fire, RMB laser, SPACE duang, R restart, Esc menu")
 
 
+func _exit_tree() -> void:
+	# Stop the looping battle theme cleanly so the resource isn't held past the
+	# scene (GameDirector switches scenes without freeing the tree's resources).
+	if _bgm_sfx != null:
+		_bgm_sfx.stop()
+
+
 func _process(delta: float) -> void:
 	_update_vfx(delta)
 	_update_run_state(delta)
@@ -248,6 +261,28 @@ func _spawn_barrel(pos: Vector2) -> void:
 	barrel.global_position = pos
 
 
+func _spawn_bomber(pos: Vector2) -> void:
+	var bomber: Bomber = BOMBER_SCENE.instantiate() as Bomber
+	_enemy_parent.add_child(bomber)
+	bomber.global_position = pos
+	bomber.died.connect(_on_bomber_died)
+	var dmg := bomber.get_node_or_null("DamageableComponent2D") as DamageableComponent2D
+	if dmg != null:
+		dmg.damage_taken.connect(_on_enemy_damage_taken.bind(bomber))
+	_enemies_remaining += 1
+
+
+## Spawn the wave-3 climax: a tight cluster of barrels in the arena center.
+## Bombers spawning in wave 3 can be kited into it (or shot to ignite it) for a
+## large chain explosion — the slice's signature moment.
+func _spawn_wave3_barrel_cluster() -> void:
+	var center := Vector2.ZERO
+	var spacing := 72.0
+	for ix in range(-1, 2):
+		for iy in range(-1, 2):
+			_spawn_barrel(center + Vector2(ix, iy) * spacing)
+
+
 # ---------------------------------------------------------------------------
 # Wave system
 
@@ -278,6 +313,7 @@ func _build_waves() -> Array[WaveDefinition]:
 	w3.wave_number = 3
 	w3.turret_count = 4
 	w3.tank_count = 3
+	w3.bomber_count = 3
 	w3.spawn_delay = 0.8
 	w3.pre_wave_delay = 2.5
 	waves.append(w3)
@@ -299,6 +335,9 @@ func _on_wave_started(idx: int, total: int) -> void:
 	_hud.set_wave(idx + 1, total)
 	# show_banner defaults to the HUD's gold tint — no custom color needed.
 	_hud.show_banner("WAVE  %d / %d" % [idx + 1, total], 2.5)
+	# Wave 3 climax: a barrel cluster at center for bombers to be kited into.
+	if idx == total - 1:
+		_spawn_wave3_barrel_cluster()
 
 
 func _on_spawn_requested(enemy_type: StringName, pos: Vector2) -> void:
@@ -307,6 +346,8 @@ func _on_spawn_requested(enemy_type: StringName, pos: Vector2) -> void:
 			_spawn_turret(pos)
 		&"tank":
 			_spawn_enemy_tank(pos)
+		&"bomber":
+			_spawn_bomber(pos)
 
 
 # ---------------------------------------------------------------------------
@@ -369,6 +410,23 @@ func _build_feedback() -> void:
 	_engine_sfx.volume_db = linear_to_db(0.0)  # silence until moving
 	add_child(_engine_sfx)
 	_engine_sfx.play()
+
+	# Battle theme — loops the purchased remix under the combat ambience.
+	_bgm_sfx = AudioStreamPlayer.new()
+	# AudioStreamMP3 defaults to loop=false — the remix played once and stopped.
+	# Loop seamlessly on the stream where the format supports it; the
+	# finished->play fallback restarts any stream without a loop flag (a looping
+	# stream never emits finished, so the two never double-play). Copied into a
+	# local var first: GDScript forbids mutating properties on a const reference.
+	var theme: AudioStream = BATTLE_THEME
+	if "loop" in theme:
+		theme.loop = true
+	_bgm_sfx.stream = theme
+	_bgm_sfx.finished.connect(_bgm_sfx.play)
+	_bgm_sfx.bus = "Master"
+	_bgm_sfx.volume_db = BATTLE_THEME_VOLUME_DB
+	_bgm_sfx.autoplay = true
+	add_child(_bgm_sfx)
 
 
 func _wire_signals() -> void:
@@ -513,6 +571,12 @@ func _on_turret_died(turret: RedTurret) -> void:
 
 func _on_enemy_tank_died(tank: EnemyTank) -> void:
 	_register_enemy_killed(tank.global_position, 170.0)
+
+
+func _on_bomber_died(bomber: Bomber) -> void:
+	# The barrel blast VFX/SFX is driven by ExplosionSystem.explosion_detonated;
+	# here we only register the kill for wave/bookkeeping.
+	_register_enemy_killed(bomber.global_position, 170.0)
 
 
 ## Shared enemy-death bookkeeping for turrets and tanks. Advances the wave
