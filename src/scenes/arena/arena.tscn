@@ -10,20 +10,29 @@ script = ExtResource("1")
 [node name="TankSpawn" type="Marker2D" parent="SpawnPoints"]
 position = Vector2(0, 0)
 
-[node name="TurretSpawn_0" type="Marker2D" parent="SpawnPoints"]
-position = Vector2(860, 470)
+[node name="WaveSpawn_0" type="Marker2D" parent="SpawnPoints"]
+position = Vector2(-900, -560)
 
-[node name="TurretSpawn_1" type="Marker2D" parent="SpawnPoints"]
-position = Vector2(-880, -470)
+[node name="WaveSpawn_1" type="Marker2D" parent="SpawnPoints"]
+position = Vector2(900, -560)
 
-[node name="TurretSpawn_2" type="Marker2D" parent="SpawnPoints"]
-position = Vector2(840, -520)
+[node name="WaveSpawn_2" type="Marker2D" parent="SpawnPoints"]
+position = Vector2(-900, 560)
 
-[node name="TurretSpawn_3" type="Marker2D" parent="SpawnPoints"]
-position = Vector2(-830, 540)
+[node name="WaveSpawn_3" type="Marker2D" parent="SpawnPoints"]
+position = Vector2(900, 560)
 
-[node name="TurretSpawn_4" type="Marker2D" parent="SpawnPoints"]
-position = Vector2(0, -640)
+[node name="WaveSpawn_4" type="Marker2D" parent="SpawnPoints"]
+position = Vector2(0, -720)
+
+[node name="WaveSpawn_5" type="Marker2D" parent="SpawnPoints"]
+position = Vector2(0, 720)
+
+[node name="WaveSpawn_6" type="Marker2D" parent="SpawnPoints"]
+position = Vector2(-1100, 0)
+
+[node name="WaveSpawn_7" type="Marker2D" parent="SpawnPoints"]
+position = Vector2(1100, 0)
 
 [node name="BarrelSpawn_0" type="Marker2D" parent="SpawnPoints"]
 position = Vector2(-320, 200)

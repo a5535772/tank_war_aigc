@@ -1,0 +1,53 @@
+class_name EnemyTankConfig
+extends BaseConfig
+
+## Mobile red-tank enemy tuning (wave system vertical slice).
+##
+## A moving Kenney red tank that patrols, detects the player within
+## [detection_range] (with line-of-sight), chases and fires parriable red
+## rounds. Values are tuned to feel heavier/slower than the player tank.
+
+@export var max_health: int = 60
+## Cruise speed in px/s.
+@export var move_speed: float = 180.0
+## Acceleration toward target velocity in px/s^2.
+@export var acceleration: float = 600.0
+## Chassis turn lerp rate (higher = snappier heading changes).
+@export var body_turn_rate: float = 4.0
+
+@export var fire_interval: float = 1.6
+@export var bullet_speed: float = 360.0
+@export var bullet_damage: float = 12.0
+@export var bullet_lifetime: float = 3.0
+## Turret turn lerp rate (same model as RedTurret for consistent aim feel).
+@export var aim_rate: float = 2.0
+@export var body_radius: float = 22.0
+
+## Player must be within this distance (and in line-of-sight) to trigger chase.
+@export var detection_range: float = 600.0
+## After losing sight, wait this long before returning to patrol.
+@export var lost_target_timeout: float = 2.5
+## Pick a new random patrol heading on this interval.
+@export var patrol_change_interval: float = 3.0
+
+## Whether this tank's shots can be Duang-parried.
+@export var shots_parriable: bool = true
+
+
+func validate() -> Array[String]:
+	var errors: Array[String] = []
+	if max_health < 1:
+		errors.append("max_health must be >= 1")
+	if move_speed <= 0.0:
+		errors.append("move_speed must be > 0")
+	if acceleration <= 0.0:
+		errors.append("acceleration must be > 0")
+	if fire_interval <= 0.0:
+		errors.append("fire_interval must be > 0")
+	if bullet_speed <= 0.0:
+		errors.append("bullet_speed must be > 0")
+	if bullet_damage < 0.0:
+		errors.append("bullet_damage must be >= 0")
+	if detection_range <= 0.0:
+		errors.append("detection_range must be > 0")
+	return errors

@@ -21,6 +21,7 @@ extends Node2D
 
 const TANK_SCENE := preload("res://src/gameplay/tank/tank.tscn")
 const TURRET_SCENE := preload("res://src/gameplay/enemies/red_turret.tscn")
+const ENEMY_TANK_SCENE := preload("res://src/gameplay/enemies/enemy_tank.tscn")
 const HUD_SCENE := preload("res://src/scenes/ui/hud.tscn")
 const ExplosiveComponent = preload("res://src/gameplay/explosions/explosive_component.gd")
 const ExplosionEvent = preload("res://src/gameplay/explosions/explosion_event.gd")
@@ -55,7 +56,8 @@ var _damageable: DamageableComponent2D
 var _weapon: MainWeapon
 var _duang: DuangParryComponent
 var _laser: LaserWeaponComponent
-var _turret_parent: Node2D
+var _enemy_parent: Node2D
+var _wave_manager: WaveManager
 var _vfx: BattleVfx
 var _hud: HUD
 var _sfx: AudioStreamPlayer
@@ -64,12 +66,15 @@ var _gun_sfx: AudioStreamPlayer
 var _enemy_gun_sfx: AudioStreamPlayer
 var _engine_sfx: AudioStreamPlayer
 var _boom_stream: AudioStreamWAV
+var _hit_sfx: AudioStreamPlayer
+var _hit_stream: AudioStreamWAV
 
 var _player_slot: int = 0
 var _kill_count: int = 0
 var _enemies_remaining: int = 0
 var _duang_state: int = 0
 var _laser_ready: bool = false
+var _wave_spawn_points: Array[Vector2] = []
 
 # Run outcome state.
 var _ending: bool = false
@@ -117,9 +122,9 @@ func _ready() -> void:
 	_vfx = BattleVfx.new()
 	add_child(_vfx)
 
-	_turret_parent = Node2D.new()
-	_turret_parent.name = "Turrets"
-	add_child(_turret_parent)
+	_enemy_parent = Node2D.new()
+	_enemy_parent.name = "Enemies"
+	add_child(_enemy_parent)
 
 	# Tank's @onready children need a frame to resolve.
 	await _spawn_tank()
@@ -148,6 +153,7 @@ func _ready() -> void:
 
 	_wire_signals()
 	_sync_hud()
+	_start_waves()
 
 	InputReader.register_aim_source(_tank)
 	print("[arena] ready — WASD move, mouse aim, LMB fire, RMB laser, SPACE duang, R restart, Esc menu")
@@ -205,18 +211,33 @@ func _spawn_from_markers() -> void:
 			"TankSpawn":
 				pass  # handled in _spawn_tank
 			_:
-				if child.name.begins_with("TurretSpawn"):
-					_spawn_turret(node.global_position)
+				if child.name.begins_with("WaveSpawn"):
+					_wave_spawn_points.append(node.global_position)
 				elif child.name.begins_with("BarrelSpawn"):
 					_spawn_barrel(node.global_position)
 
 
 func _spawn_turret(pos: Vector2) -> void:
 	var turret: RedTurret = TURRET_SCENE.instantiate() as RedTurret
-	_turret_parent.add_child(turret)
+	_enemy_parent.add_child(turret)
 	turret.global_position = pos
 	turret.died.connect(_on_turret_died)
 	turret.fired.connect(_on_turret_fired)
+	var dmg := turret.get_node_or_null("DamageableComponent2D") as DamageableComponent2D
+	if dmg != null:
+		dmg.damage_taken.connect(_on_enemy_damage_taken.bind(turret))
+	_enemies_remaining += 1
+
+
+func _spawn_enemy_tank(pos: Vector2) -> void:
+	var tank: EnemyTank = ENEMY_TANK_SCENE.instantiate() as EnemyTank
+	_enemy_parent.add_child(tank)
+	tank.global_position = pos
+	tank.died.connect(_on_enemy_tank_died)
+	tank.fired.connect(_on_turret_fired)
+	var dmg := tank.get_node_or_null("DamageableComponent2D") as DamageableComponent2D
+	if dmg != null:
+		dmg.damage_taken.connect(_on_enemy_damage_taken.bind(tank))
 	_enemies_remaining += 1
 
 
@@ -225,6 +246,67 @@ func _spawn_barrel(pos: Vector2) -> void:
 	barrel.name = "Barrel"
 	add_child(barrel)
 	barrel.global_position = pos
+
+
+# ---------------------------------------------------------------------------
+# Wave system
+
+## Prototype wave set (3 escalating waves). WaveDefinition fields are data, but
+## the composition is still authored here until the set stabilises — then move
+## to .tres files under res://config/. pre_wave_delay is the banner beat between
+## waves; spawn_delay spaces enemies within a wave.
+func _build_waves() -> Array[WaveDefinition]:
+	var waves: Array[WaveDefinition] = []
+
+	var w1 := WaveDefinition.new()
+	w1.wave_number = 1
+	w1.turret_count = 3
+	w1.tank_count = 1
+	w1.spawn_delay = 0.8
+	w1.pre_wave_delay = 2.0
+	waves.append(w1)
+
+	var w2 := WaveDefinition.new()
+	w2.wave_number = 2
+	w2.turret_count = 2
+	w2.tank_count = 3
+	w2.spawn_delay = 0.8
+	w2.pre_wave_delay = 2.5
+	waves.append(w2)
+
+	var w3 := WaveDefinition.new()
+	w3.wave_number = 3
+	w3.turret_count = 4
+	w3.tank_count = 3
+	w3.spawn_delay = 0.8
+	w3.pre_wave_delay = 2.5
+	waves.append(w3)
+
+	return waves
+
+
+func _start_waves() -> void:
+	_wave_manager = WaveManager.new()
+	_wave_manager.name = "WaveManager"
+	add_child(_wave_manager)
+	_wave_manager.wave_started.connect(_on_wave_started)
+	_wave_manager.spawn_requested.connect(_on_spawn_requested)
+	_wave_manager.setup(_build_waves(), _wave_spawn_points)
+	_wave_manager.start()
+
+
+func _on_wave_started(idx: int, total: int) -> void:
+	_hud.set_wave(idx + 1, total)
+	# show_banner defaults to the HUD's gold tint — no custom color needed.
+	_hud.show_banner("WAVE  %d / %d" % [idx + 1, total], 2.5)
+
+
+func _on_spawn_requested(enemy_type: StringName, pos: Vector2) -> void:
+	match enemy_type:
+		&"turret":
+			_spawn_turret(pos)
+		&"tank":
+			_spawn_enemy_tank(pos)
 
 
 # ---------------------------------------------------------------------------
@@ -270,6 +352,15 @@ func _build_feedback() -> void:
 	add_child(_enemy_gun_sfx)
 
 	_boom_stream = _make_boom()
+
+	# Short "clang" on any solid hit (Battle-City-style). Reused player so rapid
+	# multi-hits don't allocate an AudioStreamPlayer per impact.
+	_hit_stream = _make_hit()
+	_hit_sfx = AudioStreamPlayer.new()
+	_hit_sfx.stream = _hit_stream
+	_hit_sfx.bus = "Master"
+	_hit_sfx.volume_db = linear_to_db(0.85)
+	add_child(_hit_sfx)
 
 	# Looping tank engine; pitch/volume track speed in _process. Starts at idle.
 	_engine_sfx = AudioStreamPlayer.new()
@@ -372,9 +463,23 @@ func _on_health_changed(_entity: int, old: int, new: int, _max: int) -> void:
 		_hud.show_banner("-%d HP" % (old - new), 1.0)
 
 
+## Enemy (turret/tank) took a hit. Solid hits only (Tier A) — grazing/blocked
+## contacts (final_damage 0) skip both the clang and the flash.
+func _on_enemy_damage_taken(_entity: int, event: DamageEvent, target: Node2D) -> void:
+	if event.final_damage <= 0:
+		return
+	_play_hit_sfx()
+	if is_instance_valid(target):
+		_hit_flash(target)
+
+
 func _on_damage_taken(_entity: int, event: DamageEvent) -> void:
 	_add_trauma(SHAKE_HIT)
 	_flash(Color(1.0, 0.3, 0.25), 0.28)
+	if event.final_damage > 0:
+		_play_hit_sfx()
+		if _tank != null and is_instance_valid(_tank):
+			_hit_flash(_tank)
 	if _tank != null and event.block_type != DamageEvent.BlockType.DUANG_COUNTER \
 			and event.block_type != DamageEvent.BlockType.DASH_INVULN:
 		var dir: Vector2 = event.hit_normal
@@ -403,16 +508,28 @@ func _on_combo_updated(_player: int, count: int, mult: float) -> void:
 
 
 func _on_turret_died(turret: RedTurret) -> void:
+	_register_enemy_killed(turret.global_position, 155.0)
+
+
+func _on_enemy_tank_died(tank: EnemyTank) -> void:
+	_register_enemy_killed(tank.global_position, 170.0)
+
+
+## Shared enemy-death bookkeeping for turrets and tanks. Advances the wave
+## manager and, only when the last wave is fully spawned AND the field is
+## empty, triggers the win. VFX-only burst (not the production ExplosionSystem).
+func _register_enemy_killed(pos: Vector2, vfx_radius: float) -> void:
 	_kill_count += 1
 	_enemies_remaining = max(0, _enemies_remaining - 1)
 	_hud.set_kills(_kill_count)
 	_hud.set_enemies_remaining(_enemies_remaining)
-	# VFX-only turret death burst. Does NOT trigger the production
-	# ExplosionSystem — this is just visual feedback.
+	if _wave_manager != null:
+		_wave_manager.notify_enemy_killed()
 	if _vfx != null:
-		_vfx.spawn_explosion(turret.global_position, 155.0)
+		_vfx.spawn_explosion(pos, vfx_radius)
 	_play_sfx(_boom_stream, 1.0)
-	if _enemies_remaining == 0:
+	if _enemies_remaining == 0 and _wave_manager != null \
+			and _wave_manager.is_all_waves_spawned():
 		_begin_end(true)
 
 
@@ -694,6 +811,57 @@ func _play_sfx(stream: AudioStream, pitch: float = 1.0) -> void:
 	add_child(p)
 	p.finished.connect(p.queue_free)
 	p.play()
+
+
+## Play the short hit "clang" on a solid impact. Reuses one player so the
+## sample restarts cleanly on rapid multi-hits (no per-hit allocation).
+func _play_hit_sfx() -> void:
+	if _hit_sfx != null:
+		_hit_sfx.play()
+
+
+## White-flash every Sprite2D under [node] for a beat (hit feedback), then
+## tween back to normal. Used for both enemies and the player tank.
+func _hit_flash(node: Node2D) -> void:
+	var sprites: Array[Sprite2D] = []
+	_collect_sprites(node, sprites)
+	for s in sprites:
+		s.modulate = Color(2.4, 2.4, 2.4)
+		var tw := create_tween()
+		tw.tween_property(s, "modulate", Color.WHITE, 0.14)
+
+
+func _collect_sprites(node: Node, out: Array[Sprite2D]) -> void:
+	if node is Sprite2D:
+		out.append(node as Sprite2D)
+	for child in node.get_children():
+		_collect_sprites(child, out)
+
+
+func _make_hit() -> AudioStreamWAV:
+	var rate := 44100
+	var dur_ms := 110
+	var count := int(rate * dur_ms / 1000.0)
+	var bytes := PackedByteArray()
+	bytes.resize(count * 2)
+	for i in count:
+		var t := float(i) / rate
+		# Short, bright "clang": higher-pitched than the boom, very fast decay.
+		var f0 := 160.0 * exp(-t * 18.0) + 70.0
+		var tone: float = sin(t * TAU * f0) * 0.6 + sin(t * TAU * f0 * 2.0) * 0.25
+		var n: float = randf_range(-1.0, 1.0) * exp(-t * 40.0) * 0.5
+		var s: float = (tone + n) * exp(-t * 22.0) * 0.9
+		var v := int(clamp(s, -1.0, 1.0) * 32767.0)
+		if v < 0:
+			v += 65536
+		bytes[i * 2] = v & 0xFF
+		bytes[i * 2 + 1] = (v >> 8) & 0xFF
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = rate
+	stream.stereo = false
+	stream.data = bytes
+	return stream
 
 
 func _make_boom() -> AudioStreamWAV:

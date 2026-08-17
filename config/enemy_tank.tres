@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="EnemyTankConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/gameplay/enemies/enemy_tank_config.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+version = 1
+max_health = 60
+move_speed = 180.0
+acceleration = 600.0
+body_turn_rate = 4.0
+fire_interval = 1.6
+bullet_speed = 360.0
+bullet_damage = 12.0
+bullet_lifetime = 3.0
+aim_rate = 2.0
+body_radius = 22.0
+detection_range = 600.0
+lost_target_timeout = 2.5
+patrol_change_interval = 3.0
+shots_parriable = true

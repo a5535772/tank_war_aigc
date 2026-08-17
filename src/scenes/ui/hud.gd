@@ -35,6 +35,7 @@ var _hp_label: Label
 var _energy_fill: ColorRect
 var _energy_label: Label
 var _ammo_label: Label
+var _wave_label: Label
 var _enemies_label: Label
 var _kills_label: Label
 var _combo_label: Label
@@ -93,6 +94,11 @@ func set_enemies_remaining(n: int) -> void:
 	_enemies_label.text = "HOSTILES  %d" % n
 
 
+## Show the current wave number (1-based) vs total.
+func set_wave(current: int, total: int) -> void:
+	_wave_label.text = "WAVE  %d / %d" % [current, total]
+
+
 func set_kills(n: int) -> void:
 	_kills_label.text = "KILLS  %d" % n
 
@@ -128,9 +134,9 @@ func show_banner(text: String, duration_sec: float = 1.6,
 	_banner_tween = create_tween()
 	_banner_tween.set_parallel(true)
 	var pop := _banner_tween.tween_property(_banner, "scale", Vector2.ONE, 0.18)
-	pop.from_(Vector2(1.5, 1.5)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	pop.from(Vector2(1.5, 1.5)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	var rise := _banner_tween.tween_property(_banner, "position:y", 110.0, duration_sec)
-	rise.from_(140.0).set_trans(Tween.TRANS_SINE)
+	rise.from(140.0).set_trans(Tween.TRANS_SINE)
 	_banner_tween.chain().tween_property(_banner, "modulate:a", 0.0, 0.25)
 
 
@@ -226,13 +232,16 @@ func _build_left_panel() -> void:
 
 func _build_right_panel() -> void:
 	var x := 1920.0 - MARGIN - 280.0
-	_enemies_label = _make_label(x, MARGIN + 8.0, 24, C_DEAD,
+	_wave_label = _make_label(x, MARGIN + 8.0, 26, C_GOLD,
+		HORIZONTAL_ALIGNMENT_RIGHT)
+	_wave_label.size.x = 280.0
+	_enemies_label = _make_label(x, MARGIN + 44.0, 22, C_DEAD,
 		HORIZONTAL_ALIGNMENT_RIGHT)
 	_enemies_label.size.x = 280.0
-	_kills_label = _make_label(x, MARGIN + 44.0, 20, C_TEXT,
+	_kills_label = _make_label(x, MARGIN + 76.0, 20, C_TEXT,
 		HORIZONTAL_ALIGNMENT_RIGHT)
 	_kills_label.size.x = 280.0
-	_combo_label = _make_label(x, MARGIN + 76.0, 22, C_GOLD,
+	_combo_label = _make_label(x, MARGIN + 106.0, 22, C_GOLD,
 		HORIZONTAL_ALIGNMENT_RIGHT)
 	_combo_label.size.x = 280.0
 	_combo_label.modulate.a = 0.0
