@@ -13,7 +13,9 @@ extends Area2D
 # Bullet art by owner (Kenney topdownTanksRedux — licensed, source in leo_files).
 const TEX_PLAYER := preload("res://assets/art/weapons/bulletBlue1.png")
 const TEX_ENEMY := preload("res://assets/art/weapons/bulletRed1.png")
-const TEX_PARRY := preload("res://assets/art/weapons/bulletSand1.png")
+# Reflected rounds reuse the player's own blue (tank color) but are drawn
+# bolder so a reflected volley reads clearly among normal fire.
+const TEX_PARRY := preload("res://assets/art/weapons/bulletBlue1.png")
 
 ## Direction of travel (unit vector), set by the weapon at spawn.
 var direction: Vector2 = Vector2.RIGHT
@@ -77,7 +79,7 @@ func _apply_visual() -> void:
 	_sprite.rotation = direction.angle() + PI / 2.0
 	_sprite.texture = TEX_PARRY if _is_reflected \
 		else (TEX_PLAYER if instigator_player_id >= 0 else TEX_ENEMY)
-	_sprite.scale = Vector2(2.5, 2.5) if _is_reflected else Vector2(2.0, 2.0)
+	_sprite.scale = Vector2(3.2, 3.2) if _is_reflected else Vector2(2.0, 2.0)
 
 
 ## Configure the bullet after instantiation (called by the firing weapon).
@@ -149,6 +151,16 @@ func _try_hit(node: Node) -> void:
 			return
 	var comp: DamageableComponent2D = _find_damageable(node)
 	if comp == null:
+		# Spent on non-damageable geometry (walls / props). Spark + bullet hole.
+		if node is CollisionObject2D and (node.collision_layer & 0x4) != 0:
+			var n: Vector2 = -direction
+			if node is Node2D:
+				var to_wall: Vector2 = (node as Node2D).global_position - global_position
+				if to_wall.length_squared() > 0.001:
+					n = -to_wall.normalized()
+			CombatEventBus.projectile_impacted.emit(global_position, n, instigator_player_id >= 0)
+			_hit = true
+			queue_free()
 		return
 	# DamageableComponent2D is a plain Node (no transform); the entity root
 	# (Node2D) owns global_position. Pass it so hit_normal resolves correctly.

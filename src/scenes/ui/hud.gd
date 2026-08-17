@@ -42,6 +42,10 @@ var _duang_label: Label
 var _laser_label: Label
 var _banner: Label
 var _banner_timer: float = 0.0
+var _banner_tween: Tween = null
+
+const C_BANNER_DMG := Color("#FF6A4A")
+const C_BANNER_SYS := Color(0.93, 0.95, 1.0)
 
 var _overlay: Control
 var _result_title: Label
@@ -57,11 +61,10 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	# Auto-fade the transient banner.
+	# Banner lifetime drives nothing now (the tween handles fade-out); kept as a
+	# simple guard so callers can still pass durations without errors.
 	if _banner_timer > 0.0:
 		_banner_timer -= delta
-		if _banner_timer <= 0.0:
-			_banner.text = ""
 
 
 # ---------------------------------------------------------------------------
@@ -112,9 +115,23 @@ func set_laser_ready(ready: bool) -> void:
 
 
 ## Show a short upper-center message (energy gains, parry result, etc.).
-func show_banner(text: String, duration_sec: float = 1.6) -> void:
+## [tint] recolors the banner; pops in scale and floats up while fading.
+func show_banner(text: String, duration_sec: float = 1.6,
+		tint: Color = C_GOLD) -> void:
 	_banner.text = text
+	_banner.add_theme_color_override("font_color", tint)
 	_banner_timer = duration_sec
+	_banner.modulate.a = 1.0
+	_banner.pivot_offset = _banner.size * 0.5
+	if _banner_tween != null and _banner_tween.is_valid():
+		_banner_tween.kill()
+	_banner_tween = create_tween()
+	_banner_tween.set_parallel(true)
+	var pop := _banner_tween.tween_property(_banner, "scale", Vector2.ONE, 0.18)
+	pop.from_(Vector2(1.5, 1.5)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var rise := _banner_tween.tween_property(_banner, "position:y", 110.0, duration_sec)
+	rise.from_(140.0).set_trans(Tween.TRANS_SINE)
+	_banner_tween.chain().tween_property(_banner, "modulate:a", 0.0, 0.25)
 
 
 func show_result(won: bool) -> void:

@@ -36,7 +36,9 @@ const FIRE_SFX := preload("res://assets/audio/fire.mp3")
 const SHAKE_PARRY := 16.0
 const SHAKE_HIT := 8.0
 const SHAKE_EXPL := 22.0
-const C_PARRY := Color("#FFD700")
+# Tank-blue parry flash (matches tankBody_blue / bulletBlue1), so the clang
+# reads as the player's own color reflecting fire instead of gold-on-sand.
+const C_PARRY := Color("#5BB8FF")
 const C_ENEMY := Color("#FF5A3C")
 const C_FAIL := Color(1.0, 0.3, 0.3)
 const C_EXPL_CORE := Color("#FFE680")
@@ -54,10 +56,13 @@ var _weapon: MainWeapon
 var _duang: DuangParryComponent
 var _laser: LaserWeaponComponent
 var _turret_parent: Node2D
+var _vfx: BattleVfx
 var _hud: HUD
 var _sfx: AudioStreamPlayer
 var _laser_sfx: AudioStreamPlayer
 var _gun_sfx: AudioStreamPlayer
+var _enemy_gun_sfx: AudioStreamPlayer
+var _engine_sfx: AudioStreamPlayer
 var _boom_stream: AudioStreamWAV
 
 var _player_slot: int = 0
@@ -77,21 +82,40 @@ var _camera: Camera2D
 var _shake_trauma: float = 0.0
 var _flash_rect: ColorRect
 var _flash_color: Color = Color(1, 1, 1, 0)
+# Crosshair (world-space reticle). Pulse decays in _process.
+var _crosshair_pulse: float = 0.0
+var _mouse_screen: Vector2 = Vector2.ZERO
 var _debris: Array = []
 var _explosions: Array = []
 var _parry_rings: Array = []
 
 
+# Playable rectangle half-extents — must match ArenaFloor.bounds_half.
+const FLOOR_HALF := Vector2(1216, 832)
+const CAM_ZOOM := 1.1
+
+var _floor: ArenaFloor
+
 func _ready() -> void:
 	randomize()
+	# Show the system cursor alongside the in-world reticle. The cursor is no
+	# longer captured; the InputReader clears held keys on focus loss so the
+	# tank can't get stuck walking if the cursor drifts out of the window.
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
-	# Dark backdrop (viewport space around the origin).
+	# Out-of-bounds void (seen only briefly past the camera limits on wide screens).
 	var bg := ColorRect.new()
-	bg.color = Color(0.07, 0.07, 0.10)
-	bg.size = Vector2(1920, 1080)
-	bg.position = Vector2(-960, -540)
-	bg.z_index = -100
+	bg.color = Color(0.05, 0.05, 0.07)
+	bg.size = Vector2(4096, 4096)
+	bg.position = Vector2(-2048, -2048)
+	bg.z_index = -200
 	add_child(bg)
+
+	_floor = ArenaFloor.new()
+	add_child(_floor)
+
+	_vfx = BattleVfx.new()
+	add_child(_vfx)
 
 	_turret_parent = Node2D.new()
 	_turret_parent.name = "Turrets"
@@ -107,6 +131,13 @@ func _ready() -> void:
 	_camera = Camera2D.new()
 	add_child(_camera)
 	_camera.global_position = _tank.global_position
+	_camera.zoom = Vector2(CAM_ZOOM, CAM_ZOOM)
+	# Clamp the camera center to the floor bounds so the void never shows.
+	_camera.limit_left = int(-FLOOR_HALF.x)
+	_camera.limit_right = int(FLOOR_HALF.x)
+	_camera.limit_top = int(-FLOOR_HALF.y)
+	_camera.limit_bottom = int(FLOOR_HALF.y)
+	_camera.limit_smoothed = true
 	_camera.make_current()
 
 	_build_feedback()
@@ -127,6 +158,12 @@ func _process(delta: float) -> void:
 	_update_run_state(delta)
 	if _tank != null and is_instance_valid(_tank):
 		_refresh_hud()
+		var vel: Vector2 = (_tank as CharacterBody2D).velocity
+		var speed: float = vel.length()
+		if _vfx != null:
+			var heading: float = vel.angle() if vel.length_squared() > 4.0 else _tank.global_rotation
+			_vfx.update_tracks(_tank.global_position, heading, speed, delta)
+		_update_engine_sound(speed, delta)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -179,6 +216,7 @@ func _spawn_turret(pos: Vector2) -> void:
 	_turret_parent.add_child(turret)
 	turret.global_position = pos
 	turret.died.connect(_on_turret_died)
+	turret.fired.connect(_on_turret_fired)
 	_enemies_remaining += 1
 
 
@@ -222,11 +260,29 @@ func _build_feedback() -> void:
 	_gun_sfx.bus = "Master"
 	add_child(_gun_sfx)
 
+	# Enemy turret fire: same sample, pitched down so it sounds lower/heavier
+	# than the player's gun and is easy to distinguish by ear.
+	_enemy_gun_sfx = AudioStreamPlayer.new()
+	_enemy_gun_sfx.stream = FIRE_SFX
+	_enemy_gun_sfx.bus = "Master"
+	_enemy_gun_sfx.pitch_scale = 0.7
+	_enemy_gun_sfx.volume_db = linear_to_db(0.85)
+	add_child(_enemy_gun_sfx)
+
 	_boom_stream = _make_boom()
+
+	# Looping tank engine; pitch/volume track speed in _process. Starts at idle.
+	_engine_sfx = AudioStreamPlayer.new()
+	_engine_sfx.stream = _make_engine()
+	_engine_sfx.bus = "Master"
+	_engine_sfx.volume_db = linear_to_db(0.0)  # silence until moving
+	add_child(_engine_sfx)
+	_engine_sfx.play()
 
 
 func _wire_signals() -> void:
 	CombatEventBus.explosion_detonated.connect(_on_explosion_detonated)
+	CombatEventBus.projectile_impacted.connect(_on_projectile_impacted)
 	if _damageable != null:
 		_damageable.health_changed.connect(_on_health_changed)
 		_damageable.damage_taken.connect(_on_damage_taken)
@@ -284,6 +340,16 @@ func _begin_end(won: bool) -> void:
 	_won = won
 	_end_timer = END_DELAY_SEC
 	_hud.show_banner("AREA CLEARED" if won else "YOU DIED", END_DELAY_SEC)
+	# Slow push-in on the kill/clear for weight.
+	if _camera != null:
+		var tw := create_tween()
+		tw.tween_property(_camera, "zoom",
+			Vector2(CAM_ZOOM * 1.25, CAM_ZOOM * 1.25), END_DELAY_SEC).set_trans(Tween.TRANS_SINE)
+	# Fade the engine out as the run ends.
+	if _engine_sfx != null:
+		var etw := create_tween()
+		etw.tween_property(_engine_sfx, "volume_db", linear_to_db(0.0), END_DELAY_SEC)
+		etw.tween_callback(_engine_sfx.stop)
 
 
 func _update_run_state(delta: float) -> void:
@@ -341,15 +407,24 @@ func _on_turret_died(turret: RedTurret) -> void:
 	_enemies_remaining = max(0, _enemies_remaining - 1)
 	_hud.set_kills(_kill_count)
 	_hud.set_enemies_remaining(_enemies_remaining)
-	_spawn_debris(turret.global_position, 14, C_ENEMY)
-	# VFX-only turret death burst (ring + debris + boom). Does NOT trigger the
-	# production ExplosionSystem — this is just visual feedback.
-	_spawn_explosion_vfx(turret.global_position, 155.0, C_EXPL_CORE, C_EXPL_MID, C_EXPL_EDGE)
+	# VFX-only turret death burst. Does NOT trigger the production
+	# ExplosionSystem — this is just visual feedback.
+	if _vfx != null:
+		_vfx.spawn_explosion(turret.global_position, 155.0)
+	_play_sfx(_boom_stream, 1.0)
 	if _enemies_remaining == 0:
 		_begin_end(true)
 
 
-func _on_tank_died(_entity: int, _killer: int, _dtype: int, _pos: Vector2) -> void:
+func _on_tank_died(_entity: int, _killer: int, _dtype: int, pos: Vector2) -> void:
+	# Big death explosion on the tank. Same VFX as a turret kill but larger,
+	# plus heavy shake + boom.
+	var at: Vector2 = pos if pos.length_squared() > 0.001 else _tank.global_position
+	if _vfx != null:
+		_vfx.spawn_explosion(at, 200.0)
+	_add_trauma(SHAKE_EXPL * 1.3)
+	_flash(C_FAIL, 0.45)
+	_play_sfx(_boom_stream, 0.85)
 	_begin_end(false)
 
 
@@ -359,7 +434,8 @@ func _on_parry_succeeded(ids: Array, pos: Vector2, _action: int) -> void:
 	_add_trauma(SHAKE_PARRY)
 	_flash(C_PARRY, 0.2)
 	var at: Vector2 = _tank.global_position if _tank != null else pos
-	_spawn_debris(at, 10, C_PARRY)
+	# Duang keeps the original gold ring flash (the particle explosion is
+	# reserved for real explosions, so the parry reads as a distinct "clang").
 	_spawn_explosion(at, 110.0, C_PARRY, C_PARRY, C_PARRY, true)
 	_hud.show_banner("DUANG!  reflected %d  (+70)" % ids.size())
 
@@ -398,6 +474,12 @@ func _on_laser_ready_changed(_pid: int, is_ready: bool) -> void:
 func _on_gun_fired(_aim: Vector2, _muzzle: Vector2) -> void:
 	if _gun_sfx != null:
 		_gun_sfx.play()
+	_crosshair_pulse = 1.0
+
+
+func _on_turret_fired(_muzzle: Vector2) -> void:
+	if _enemy_gun_sfx != null:
+		_enemy_gun_sfx.play()
 
 
 func _state_label() -> String:
@@ -469,10 +551,32 @@ func _draw() -> void:
 		draw_rect(Rect2(de.pos - Vector2(s, s) * 0.5, Vector2(s, s)),
 			Color(de.color.r, de.color.g, de.color.b, a), true)
 
+	# The OS cursor is visible (set in _ready); we only draw the aim line from
+	# the tank toward the mouse. It covers 75% of the gap (short enough to read
+	# at a glance, long enough to align the shot) and is gapped ahead of the
+	# tank so it doesn't cross the body. Dashed and pale blue to read against
+	# the yellow sand.
+	var aim_world: Vector2 = get_global_mouse_position()
+	if _tank != null and is_instance_valid(_tank):
+		var origin: Vector2 = _tank.global_position
+		var to_aim: Vector2 = aim_world - origin
+		var dist: float = to_aim.length()
+		if dist > 1.0:
+			var dirn: Vector2 = to_aim / dist
+			var near: float = 56.0            # gap ahead of the tank body
+			var span: float = dist - near     # usable length from tank to cursor
+			var line_len: float = span * 0.75
+			if line_len > 20.0:
+				var a: Vector2 = origin + dirn * near
+				var b: Vector2 = origin + dirn * (near + line_len)
+				var line_col := Color(0.55, 0.82, 1.0, 0.7)
+				draw_dashed_line(a, b, line_col, 4.0, 12.0, true)
+
 
 # --- Impact feedback -------------------------------------------------------
 
 func _update_vfx(delta: float) -> void:
+	_crosshair_pulse = max(0.0, _crosshair_pulse - delta * 4.0)
 	_shake_trauma = max(0.0, _shake_trauma - delta * 1.5)
 	var amt: float = _shake_trauma * _shake_trauma * 26.0
 	if _camera != null and _tank != null:
@@ -551,6 +655,36 @@ func _update_parry_rings(d: float) -> void:
 		i -= 1
 
 
+# --- Engine sound ----------------------------------------------------------
+
+const IDLE_PITCH := 0.55
+const MAX_PITCH := 1.15
+const IDLE_VOL := 0.0     # audible low idle rumble
+const MOVE_VOL := 0.32    # max engine volume at top speed
+var _cur_pitch: float = IDLE_PITCH
+var _cur_vol: float = IDLE_VOL
+
+
+# Drive the looping engine sample from tank speed: idle is a low, quiet rumble;
+# moving raises pitch and volume toward MAX_PITCH/MOVE_VOL. Smoothed so gear
+# changes don't zipper.
+func _update_engine_sound(speed: float, delta: float) -> void:
+	if _engine_sfx == null:
+		return
+	var max_speed: float = 1.0
+	if _tank != null:
+		var ms: float = (_tank as Tank).get_max_speed()
+		if ms > 0.0:
+			max_speed = ms
+	var t: float = clamp(speed / max_speed, 0.0, 1.0)
+	var target_pitch: float = lerp(IDLE_PITCH, MAX_PITCH, t)
+	var target_vol: float = lerp(IDLE_VOL, MOVE_VOL, t)
+	_cur_pitch = move_toward(_cur_pitch, target_pitch, delta * 1.2)
+	_cur_vol = move_toward(_cur_vol, target_vol, delta * 0.6)
+	_engine_sfx.pitch_scale = _cur_pitch
+	_engine_sfx.volume_db = linear_to_db(max(0.0001, _cur_vol))
+
+
 # --- Synthesized boom ------------------------------------------------------
 
 func _play_sfx(stream: AudioStream, pitch: float = 1.0) -> void:
@@ -587,6 +721,45 @@ func _make_boom() -> AudioStreamWAV:
 	return stream
 
 
+# Build a seamless 1s looping tank engine/drivetrain rumble. Low-frequency
+# engine harmonics (48/96/144 Hz) plus brown-noise "tracks" rumble and a slow
+# 2 Hz lope; the buffer is exactly one loop period so WAV looping has no click.
+# Pitch/volume are driven live by tank speed in _process().
+func _make_engine() -> AudioStreamWAV:
+	var rate := 22050
+	var count := rate  # 1 second loop
+	var bytes := PackedByteArray()
+	bytes.resize(count * 2)
+	var brown := 0.0
+	for i in count:
+		var t := float(i) / rate
+		# Engine harmonics (mild detune-ish stack).
+		var eng: float = sin(t * TAU * 48.0) * 0.55
+		eng += sin(t * TAU * 96.0) * 0.22
+		eng += sin(t * TAU * 144.0) * 0.12
+		# Brown-noise rumble (tracks / chassis).
+		var white: float = randf_range(-1.0, 1.0)
+		brown = clamp(brown + 0.02 * white, -1.5, 1.5) * 0.98
+		var rumble: float = brown * 0.35
+		# Slow exhaust lope.
+		var lope: float = 0.75 + 0.25 * sin(t * TAU * 2.0)
+		var s: float = (eng * 0.7 + rumble) * lope * 0.5
+		var v := int(clamp(s, -1.0, 1.0) * 32767.0)
+		if v < 0:
+			v += 65536
+		bytes[i * 2] = v & 0xFF
+		bytes[i * 2 + 1] = (v >> 8) & 0xFF
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = rate
+	stream.stereo = false
+	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	stream.loop_begin = 0
+	stream.loop_end = count
+	stream.data = bytes
+	return stream
+
+
 # --- Explosions / barrels --------------------------------------------------
 
 func _spawn_explosion(pos: Vector2, radius: float, core: Color, mid: Color,
@@ -597,16 +770,22 @@ func _spawn_explosion(pos: Vector2, radius: float, core: Color, mid: Color,
 	queue_redraw()
 
 
-func _spawn_explosion_vfx(pos: Vector2, radius: float, core: Color, mid: Color,
-		edge: Color) -> void:
-	_spawn_explosion(pos, radius, core, mid, edge, false)
-	_spawn_debris(pos, 16, mid)
+func _spawn_explosion_vfx(pos: Vector2, radius: float, _core: Color, _mid: Color,
+		_edge: Color) -> void:
+	if _vfx != null:
+		_vfx.spawn_explosion(pos, radius)
 	_play_sfx(_boom_stream, 1.0)
 
 
 func _on_explosion_detonated(event: ExplosionEvent) -> void:
 	_spawn_explosion_vfx(event.position, event.explosion_radius,
 		C_EXPL_CORE, C_EXPL_MID, C_EXPL_EDGE)
+
+
+func _on_projectile_impacted(pos: Vector2, normal: Vector2, from_player: bool) -> void:
+	if _vfx != null:
+		_vfx.spawn_spark(pos, normal, false)
+		_vfx.spawn_bullet_hole(pos)
 
 
 func _update_explosions(d: float) -> void:

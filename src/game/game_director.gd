@@ -49,4 +49,6 @@ func return_to_menu() -> void:
 	state = GameState.MENU
 	state_changed.emit(state)
 	Engine.time_scale = 1.0
+	# Release the arena's captured mouse so the menu cursor is usable.
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().change_scene_to_file(MENU_SCENE)

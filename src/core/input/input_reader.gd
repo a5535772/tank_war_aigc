@@ -56,7 +56,19 @@ func _ready() -> void:
 func _input(event: InputEvent) -> void:
 	# Feed through the same inject path so real and injected events are handled
 	# identically (and tests can drive the reader without the engine singleton).
+	# NOTE: do NOT reset held keys on mouse motion — focus-loss handling lives in
+	# _notification(); resetting here would drop WASD every time the mouse moves
+	# in VISIBLE mode, causing keyboard/mouse conflict.
 	_digest(event)
+
+
+func _notification(what: int) -> void:
+	# Window focus lost / game paused externally: drop held keys so movement
+	# can't get stuck. WM_* constants differ across Godot 4 builds; match on
+	# the documented focus-loss ids.
+	match what:
+		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+			_reset_held()
 
 
 ## Publish the frame at the START of each fixed tick (priority -100).
@@ -140,6 +152,15 @@ func request_context_change(_new_context: int) -> void:
 	# Context gating lands with the menu/pause system (Phase: UI). Phase 1 is
 	# always GAMEPLAY.
 	pass
+
+
+## Drop all held movement/button state. Used when the window loses focus so a
+## stuck key can't leave the tank moving forever.
+func _reset_held() -> void:
+	_move_held = Vector2.ZERO
+	_held.clear()
+	_pressed_edges.clear()
+	_released_edges.clear()
 
 
 # ---------------------------------------------------------------------------

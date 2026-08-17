@@ -13,6 +13,9 @@ extends StaticBody2D
 const BULLET_SCENE := preload("res://src/gameplay/weapons/bullet.tscn")
 
 signal died(turret: RedTurret)
+## Emitted each time the turret fires (muzzle world position). The Arena wires
+## this to a lower-pitched gun SFX so enemy fire is audible from the player's.
+signal fired(muzzle: Vector2)
 
 var _config: TurretConfig = null
 var _aim: float = 0.0
@@ -104,6 +107,7 @@ func _fire() -> void:
 		_config.shots_parriable,
 		_config.bullet_lifetime
 	)
+	fired.emit(muzzle)
 
 
 func _on_entity_died(_entity_id: int, _killer_id: int, _damage_type: int, _pos: Vector2) -> void:

@@ -33,7 +33,7 @@ signal state_changed(old_state: int, new_state: int)
 ## Collision layer for projectiles (matches bullet.tscn collision_layer = 2).
 const PROJECTILES_LAYER := 2
 # Parry visual colors + body radius (vertical-slice main.gd:99, 1010-1024).
-const C_PARRY := Color(1.0, 0.84, 0.0)        # #FFD700
+const C_PARRY := Color(0.357, 0.722, 1.0)    # #5BB8FF — tank blue (matches arena C_PARRY)
 const C_CHARGE := Color(0.6, 0.65, 0.8)       # free-stock recharge ring
 const BODY_R := 22.0                          # matches Tank PLAYER_R
 

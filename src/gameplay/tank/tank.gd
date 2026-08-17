@@ -153,6 +153,12 @@ func get_mass() -> float:
 	return _config.mass if _config != null else 1.0
 
 
+## Max movement speed in px/s (0 if config unavailable). Used by presentation
+## (engine sound) to normalize the 0..1 speed fraction.
+func get_max_speed() -> float:
+	return _config.max_speed if _config != null else 0.0
+
+
 ## Test seam (TR-test-004): reset velocity/facing/state/forces.
 func _test_reset() -> void:
 	velocity = Vector2.ZERO

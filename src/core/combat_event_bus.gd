@@ -25,6 +25,9 @@ signal player_lifecycle_changed(player_id: int, state: int)
 ## Emitted for each barrel in a chain reaction when that barrel blows (damage
 ## already applied), in fuse-walk detonation order (ADR-0013).
 signal explosion_detonated(event: ExplosionEvent)
+## Emitted when a bullet hits non-damageable geometry (a wall / prop) and is
+## spent. Presentation (spark + bullet-hole decal) listens; gameplay does not.
+signal projectile_impacted(position: Vector2, normal: Vector2, from_player: bool)
 
 # The ONLY acceptable mutable state: monotonic ID generators (ADR-0004 §Constraints).
 var _next_action_id: int = 1
