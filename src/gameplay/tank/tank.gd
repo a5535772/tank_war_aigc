@@ -17,11 +17,6 @@ extends CharacterBody2D
 
 enum MovementState { STUN, DASH_RAM, KNOCKBACK, HANDBRAKE_DRIFT, AUTO_DRIFT, NORMAL, IDLE }
 
-# Visual constants (vertical-slice main.gd:92-93, 29).
-const C_PLAYER := Color("#1E5AFF")
-const C_PLAYER_TURRET := Color("#8AB0FF")
-const PLAYER_R := 22.0
-
 # --- Public read-only state (ADR-0009) ---
 var current_state: int = MovementState.IDLE
 var facing: Vector2 = Vector2.RIGHT
@@ -54,12 +49,6 @@ func _ready() -> void:
 	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
 	floor_stop_on_slope = false
 	_load_config()
-	# Hide the placeholder ColorRects; _draw paints the validated prototype look.
-	for sp in ["chassis_pivot/ChassisSprite", "turret_pivot/TurretSprite"]:
-		var n: Node = get_node_or_null(sp)
-		if n != null:
-			n.visible = false
-	queue_redraw()
 
 
 func _physics_process(delta: float) -> void:
@@ -73,25 +62,6 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 	_publish_state()
-	queue_redraw()
-
-
-func _draw() -> void:
-	# Chassis layer (vertical-slice main.gd:996-999): dark outer ring + blue body
-	# + turret hub, drawn in the chassis pivot frame so the hub turns with travel.
-	var chassis_rot: float = _chassis.rotation if _chassis != null else 0.0
-	draw_set_transform_matrix(Transform2D(chassis_rot, Vector2.ZERO))
-	draw_circle(Vector2.ZERO, PLAYER_R + 3.0, Color(0.05, 0.1, 0.3))
-	draw_circle(Vector2.ZERO, PLAYER_R, C_PLAYER)
-	draw_rect(Rect2(PLAYER_R - 6.0, -3.0, 12.0, 6.0), C_PLAYER_TURRET)
-	draw_circle(Vector2.ZERO, 9.0, C_PLAYER_TURRET)
-	draw_set_transform_matrix(Transform2D())
-	# Turret barrel (vertical-slice main.gd:1001-1004): line + white muzzle tip,
-	# aimed along the turret pivot's global rotation.
-	var turret_rot: float = _turret.global_rotation if _turret != null else 0.0
-	var tip: Vector2 = Vector2.RIGHT.rotated(turret_rot) * (PLAYER_R + 14.0)
-	draw_line(Vector2.ZERO, tip, C_PLAYER_TURRET, 7.0)
-	draw_circle(tip, 3.5, Color.WHITE)
 
 
 ## Integrates accumulated external (knockback/recoil) forces for one tick.

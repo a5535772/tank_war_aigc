@@ -46,9 +46,11 @@ var chain_override_batch_id: int = -1
 ## Per-barrel explosion config. Falls back to ConfigCatalog &"explosions".
 @export var config: ExplosionConfig = null
 
-# Visual constants (match combat_spike.gd barrel draw).
+# Visual constants. Kenney barrel top-view art (licensed, source in leo_files)
+# drawn at 1.5x to match the pre-art BARREL_R footprint; BARREL_R still drives
+# the fuse-ring radius.
 const BARREL_R: float = 20.0
-const C_BARREL: Color = Color("#FFB800")
+const BARREL_TEX := preload("res://assets/art/props/barrelRed_top.png")
 
 var _loaded_config: bool = false
 
@@ -76,13 +78,9 @@ func _draw() -> void:
 
 
 func _draw_barrel() -> void:
-	# Dark outline + body (combat_spike.gd barrel draw).
-	draw_circle(Vector2.ZERO, BARREL_R + 2.0, Color(0.1, 0.05, 0.0))
-	draw_circle(Vector2.ZERO, BARREL_R, C_BARREL)
-	# Cross marks.
-	var cross_r: float = BARREL_R * 0.35
-	draw_line(Vector2(-cross_r, -cross_r), Vector2(cross_r, cross_r), Color.BLACK, 2.0)
-	draw_line(Vector2(-cross_r, cross_r), Vector2(cross_r, -cross_r), Color.BLACK, 2.0)
+	# Kenney barrel (top view), centered, 1.5x scaled (see BARREL_R note).
+	var size := Vector2(36.0, 36.0)
+	draw_texture_rect(BARREL_TEX, Rect2(-size.x * 0.5, -size.y * 0.5, size.x, size.y), false)
 
 
 func _draw_fusing() -> void:

@@ -10,10 +10,10 @@ extends Area2D
 ## the player and hit enemies; enemy bullets hit the player. The bullet carries
 ## the firing [action_id] so the whole shot chain shares one ID for Resources.
 
-# Bullet colors by owner (vertical-slice main.gd:97-99).
-const C_PLAYER_BULLET := Color("#E8F1FF")
-const C_ENEMY_BULLET := Color("#FF7A4D")
-const C_PARRY := Color("#FFD700")
+# Bullet art by owner (Kenney topdownTanksRedux — licensed, source in leo_files).
+const TEX_PLAYER := preload("res://assets/art/weapons/bulletBlue1.png")
+const TEX_ENEMY := preload("res://assets/art/weapons/bulletRed1.png")
+const TEX_PARRY := preload("res://assets/art/weapons/bulletSand1.png")
 
 ## Direction of travel (unit vector), set by the weapon at spawn.
 var direction: Vector2 = Vector2.RIGHT
@@ -35,13 +35,15 @@ var feedback_profile: int = 0
 var lifetime: float = 1.6
 ## Whether this bullet can be caught by a Duang parry (enemy fire is parriable).
 var parriable: bool = false
-## Visual radius for debug ColorRect (collision radius lives on the shape).
+## Hit-detection radius used by arena barrel collision (collision lives on shape).
 @export var visual_radius: float = 4.0
 
 var _velocity: Vector2 = Vector2.ZERO
 var _hit: bool = false
 var _is_reflected: bool = false
 var _config: MainGunConfig = null
+
+@onready var _sprite: Sprite2D = $Sprite
 
 
 func _ready() -> void:
@@ -55,6 +57,7 @@ func _ready() -> void:
 	if cfg != null and cfg is MainGunConfig:
 		_config = cfg as MainGunConfig
 	_velocity = direction * speed
+	_apply_visual()
 
 
 func _physics_process(delta: float) -> void:
@@ -64,21 +67,17 @@ func _physics_process(delta: float) -> void:
 		queue_free()
 
 
-func _draw() -> void:
-	# Owner-tinted halo + body (vertical-slice main.gd:986-992).
-	var col: Color
-	var r: float = 4.0  # matches CollisionShape2D radius
-	if _is_reflected:
-		col = C_PARRY
-		r = 6.0  # reflected rounds are larger (main.gd:510)
-	elif instigator_player_id >= 0:
-		col = C_PLAYER_BULLET
-	else:
-		col = C_ENEMY_BULLET
-	draw_circle(Vector2.ZERO, r + 3.0, Color(col.r, col.g, col.b, 0.35))  # halo
-	draw_circle(Vector2.ZERO, r, col)  # body
-	if _is_reflected:
-		draw_circle(Vector2.ZERO, 3.0, Color(1.0, 1.0, 1.0, 0.9))  # white core
+## Point the bullet sprite along travel and pick the owner's tint. Reflected
+## rounds are bigger (vertical-slice main.gd:510). +90°: the Kenney bullet art
+## points tip-up by default (same convention as body/barrel), so rotate it onto
+## the travel axis.
+func _apply_visual() -> void:
+	if _sprite == null:
+		return
+	_sprite.rotation = direction.angle() + PI / 2.0
+	_sprite.texture = TEX_PARRY if _is_reflected \
+		else (TEX_PLAYER if instigator_player_id >= 0 else TEX_ENEMY)
+	_sprite.scale = Vector2(2.5, 2.5) if _is_reflected else Vector2(2.0, 2.0)
 
 
 ## Configure the bullet after instantiation (called by the firing weapon).
@@ -96,11 +95,7 @@ func configure(dir: Vector2, spd: float, dmg: float, firer: Node,
 	parriable = is_parriable
 	lifetime = life
 	_velocity = direction * speed
-	# _draw paints the bullet; hide the placeholder ColorRect and refresh.
-	var sprite: Node = get_node_or_null("Sprite")
-	if sprite != null:
-		sprite.visible = false
-	queue_redraw()
+	_apply_visual()
 
 
 ## Destroy this bullet (e.g. laser clears orange parriable rounds — System #3 D.4).
@@ -130,10 +125,7 @@ func reflect(new_dir: Vector2, new_speed: float, new_damage: float,
 	parriable = false
 	_velocity = direction * speed
 	_is_reflected = true
-	var sprite: Node = get_node_or_null("Sprite")
-	if sprite != null:
-		sprite.visible = false
-	queue_redraw()
+	_apply_visual()
 
 
 # ---------------------------------------------------------------------------

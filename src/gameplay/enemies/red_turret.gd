@@ -12,11 +12,6 @@ extends StaticBody2D
 
 const BULLET_SCENE := preload("res://src/gameplay/weapons/bullet.tscn")
 
-# Visual constants (vertical-slice main.gd:94-95).
-const C_ENEMY := Color("#FF5A3C")
-const C_ENEMY_DARK := Color("#B23020")
-const BODY_R := 24.0  # matches CollisionShape2D
-
 signal died(turret: RedTurret)
 
 var _config: TurretConfig = null
@@ -42,12 +37,6 @@ func _ready() -> void:
 	# Stagger first shots so a cluster doesn't all fire on the same frame.
 	_fire_timer = randf_range(0.4, _config.fire_interval)
 	add_to_group("enemy")
-	# Hide placeholder ColorRects; _draw paints the validated prototype look.
-	for sp in ["BodySprite", "turret_pivot/Barrel"]:
-		var n: Node = get_node_or_null(sp)
-		if n != null:
-			n.visible = false
-	queue_redraw()
 
 
 func _physics_process(delta: float) -> void:
@@ -64,17 +53,6 @@ func _physics_process(delta: float) -> void:
 	if _fire_timer <= 0.0:
 		_fire_timer = _config.fire_interval
 		_fire()
-	queue_redraw()
-
-
-func _draw() -> void:
-	# Enemy body (vertical-slice main.gd:973-974): dark outer ring + red body.
-	draw_circle(Vector2.ZERO, BODY_R + 3.0, C_ENEMY_DARK)
-	draw_circle(Vector2.ZERO, BODY_R, C_ENEMY)
-	# Barrel + muzzle dot (vertical-slice main.gd:982-984), aimed along _aim.
-	var btip: Vector2 = Vector2.RIGHT.rotated(_aim) * (BODY_R + 12.0)
-	draw_line(Vector2.ZERO, btip, C_ENEMY_DARK, 8.0)
-	draw_circle(btip, 4.0, C_ENEMY_DARK)
 
 
 ## Test seam.

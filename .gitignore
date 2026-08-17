@@ -45,6 +45,9 @@ dist/
 export_presets.cfg
 # Uncomment if using Godot:
 # *.import
+# leo_files/ is a raw licensed-asset backup — never track its Godot import
+# metadata (assets/art/*.import IS committed for shared import settings).
+leo_files/**/*.import
 
 # === Engine: Unity ===
 [Ll]ibrary/

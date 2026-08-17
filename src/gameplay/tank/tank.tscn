@@ -1,10 +1,12 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://src/gameplay/tank/tank.gd" id="1"]
 [ext_resource type="Script" path="res://src/combat/damageable_component_2d.gd" id="2"]
 [ext_resource type="Script" path="res://src/gameplay/weapons/main_weapon.gd" id="3"]
 [ext_resource type="Script" path="res://src/gameplay/abilities/duang_parry_component.gd" id="4"]
 [ext_resource type="Script" path="res://src/gameplay/weapons/laser_weapon_component.gd" id="5"]
+[ext_resource type="Texture2D" path="res://assets/art/tanks/tankBody_blue.png" id="6"]
+[ext_resource type="Texture2D" path="res://assets/art/tanks/tankBlue_barrel1.png" id="7"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_body"]
 radius = 22.0
@@ -16,21 +18,18 @@ collision_mask = 1
 
 [node name="chassis_pivot" type="Node2D" parent="."]
 
-[node name="ChassisSprite" type="ColorRect" parent="chassis_pivot"]
-offset_left = -24.0
-offset_top = -18.0
-offset_right = 24.0
-offset_bottom = 18.0
-color = Color(0.35, 0.55, 0.35, 1)
+[node name="ChassisSprite" type="Sprite2D" parent="chassis_pivot"]
+rotation = 1.5707963
+texture = ExtResource("6")
+texture_filter = 1
 
 [node name="turret_pivot" type="Node2D" parent="."]
 
-[node name="TurretSprite" type="ColorRect" parent="turret_pivot"]
-offset_left = 0.0
-offset_top = -5.0
-offset_right = 34.0
-offset_bottom = 5.0
-color = Color(0.2, 0.25, 0.2, 1)
+[node name="TurretSprite" type="Sprite2D" parent="turret_pivot"]
+position = Vector2(19, 0)
+rotation = 1.5707963
+texture = ExtResource("7")
+texture_filter = 1
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
 shape = SubResource("CircleShape2D_body")
