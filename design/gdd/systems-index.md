@@ -29,8 +29,8 @@ MVP 涵盖 25 个系统，Alpha 推迟 2 个跨局系统（永久成长 + 存档
 
 | # | System Name | Category | Priority | Status | Design Doc | Depends On |
 |---|-------------|----------|----------|--------|------------|------------|
-| 1 | Tank Movement (坦克移动) | Gameplay | MVP | Needs Revision | [tank-movement.md](tank-movement.md) | Input, Config, Test Infrastructure, Damage Resolution |
-| 2 | Primary Weapon (主武器) | Gameplay | MVP | Not Started | — | Tank Movement, Damage Resolution, Resources, VFX, Audio |
+| 1 | Tank Movement (坦克移动) | Gameplay | MVP | Reviewed (2026-08-21; tank-system 实体装配/组件/校准值 reverse-doc'd+revised; 移动数学见 tank-movement.md, 七态仅实装三态) | [tank-system.md](tank-system.md) (+ [tank-movement.md](tank-movement.md)) | Input, Config, Test Infrastructure, Damage Resolution |
+| 2 | Primary Weapon (主武器) | Gameplay | MVP | Reviewed (2026-08-21, reverse-documented then revised; MainWeapon + Bullet, 充能激光/Duang/爆炸接缝) | [weapons-system.md](weapons-system.md) | Tank Movement, Damage Resolution, Resources, VFX, Audio |
 | 3 | Charged Weapon (充能武器) | Gameplay | MVP | Approved (2026-08-05, fourth /design-review — 0 blockers) | [charged-weapon.md](charged-weapon.md) | Primary Weapon, Resources, VFX, Audio |
 | 4 | Armor Counter / Duang (装甲反冲) | Gameplay | MVP | Approved (2026-08-05, first review + re-review — 12 blockers fixed) | [armor-counter-duang.md](armor-counter-duang.md) | Tank Movement, Damage Resolution, Resources, VFX, Audio, Primary Weapon |
 | 5 | Explosions / Chain Reactions (爆炸/连锁爆炸) | Gameplay | MVP | **Approved (2026-08-07, 7th full /design-review — 18 blockers fixed same pass; architecture confirmed sound across 7 reviews, blocker trajectory 33→17→6→21→17→6→18. Approved for implementation; 8 cross-file blockers (#12 sig, #13 dedup/8×cap, ADR-0013, HitStopManager ADR, PhotosafetyBudget, #2/#11 masks, art sign-off, content BFS validation) move to vertical-slice task list, NOT further GDD review)** | [explosions.md](explosions.md) | Damage Resolution, Charged Weapon (LASER_BEAM override), Armor Counter, VFX, Audio, Destructible Environment |
@@ -39,7 +39,7 @@ MVP 涵盖 25 个系统，Alpha 推迟 2 个跨局系统（永久成长 + 存档
 | 8 | Level Progression (关卡推进) | Gameplay | MVP | Not Started | — | Level Data, Enemy AI, Destructible Environment |
 | 9 | Boss Encounter (Boss 战) | Gameplay | MVP | Not Started | — | Enemy AI, Explosions, Armor Counter, VFX, Audio |
 | 10 | Hidden Content (隐藏要素) (inferred) | Gameplay | MVP | Not Started | — | Destructible Environment, Level Data, Level Progression |
-| 11 | Enemy AI (敌人 AI) (inferred) | Gameplay | MVP | Not Started | — | Damage Resolution, Resources, Tank Movement (player ref) |
+| 11 | Enemy AI (敌人 AI) (inferred) | Gameplay | MVP | Reverse-Documented (2026-08-21, 3 slice enemies: RedTurret/EnemyTank/Bomber; 共享契约正式化) | [enemies-system.md](enemies-system.md) | Damage Resolution, Resources, Tank Movement (player ref) |
 | 12 | Damage Resolution (生命与伤害结算) (inferred) | Core | MVP | Needs Revision | [damage-resolution.md](damage-resolution.md) | Config |
 | 13 | Resources (资源系统) (inferred) | Core | MVP | Needs Revision | [resources.md](resources.md) | Config, Damage Resolution, ADR-0004 (CombatEventBus, Accepted) |
 | 14 | Loot / Pickups (掉落/拾取) (inferred) | Economy | MVP | Not Started | — | Resources, Damage Resolution |
