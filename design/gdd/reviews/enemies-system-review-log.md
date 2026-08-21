@@ -29,4 +29,4 @@ drift states) were filed as MVP design decisions, not doc blockers.
 
 - Anti-kiting: player 460 speed outclasses all enemies + 1520px main-gun range vs 600 detection (creative-director recommends enemy anti-kite tools over raw speed buff).
 - Unify knockback model; allow enemy bullets to detonate barrels.
-- AI robustness fixes (LOS flicker resetting lost-sight timer, PATROL concave-corner oscillation, Bomber U-wall stuck).
+- ~~AI robustness fixes (LOS flicker resetting lost-sight timer, PATROL concave-corner oscillation, Bomber U-wall stuck).~~ **RESOLVED** 2026-08-21: LOS enemy-penetration + debounce (`7f66d16`), Bomber wall-slide (`84dafb6`), patrol tangent-slide + stuck escape (`4965c7c`); +15 tests, full suite 188/188 green, playtest手感 confirmed.
