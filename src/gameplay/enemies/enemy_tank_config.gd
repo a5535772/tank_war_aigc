@@ -30,6 +30,20 @@ extends BaseConfig
 ## Pick a new random patrol heading on this interval.
 @export var patrol_change_interval: float = 3.0
 
+# --- Line-of-sight robustness (AI follow-up) -------------------------------
+# The LOS ray also hits other enemies (they share collision layer 0x4 with
+# walls), which can flicker the chase/patrol decision when a friendly crosses
+# the line. These settings (a) let the ray pass through enemies, and (b)
+# debounce the confirmed-LOS state so edge-of-cover flicker doesn't reset the
+# lost-sight timer every other frame.
+## Seconds a blocked ray must persist before LOS is considered lost.
+@export var los_drop_confirmed_time: float = 0.3
+## Seconds a clear ray must persist before LOS is considered regained.
+@export var los_gain_confirmed_time: float = 0.1
+## How many enemy bodies the LOS ray passes through before giving up (a wall
+## beyond them still blocks). 0 = enemies block sight like walls (legacy).
+@export var los_max_enemy_penetrations: int = 4
+
 ## Whether this tank's shots can be Duang-parried.
 @export var shots_parriable: bool = true
 
@@ -50,4 +64,10 @@ func validate() -> Array[String]:
 		errors.append("bullet_damage must be >= 0")
 	if detection_range <= 0.0:
 		errors.append("detection_range must be > 0")
+	if los_drop_confirmed_time <= 0.0:
+		errors.append("los_drop_confirmed_time must be > 0")
+	if los_gain_confirmed_time <= 0.0:
+		errors.append("los_gain_confirmed_time must be > 0")
+	if los_max_enemy_penetrations < 0:
+		errors.append("los_max_enemy_penetrations must be >= 0")
 	return errors

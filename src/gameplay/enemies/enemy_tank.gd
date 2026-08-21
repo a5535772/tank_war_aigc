@@ -37,6 +37,12 @@ var _fire_timer: float = 0.0
 var _patrol_heading: float = 0.0
 var _patrol_timer: float = 0.0
 var _lost_sight_timer: float = 0.0
+# Debounced LOS state — the raw per-frame ray flickers when another enemy
+# crosses the line or the target grazes a wall edge; we only switch confirmed
+# state after a short hold time so the lost-sight timer isn't reset every frame.
+var _confirmed_los: bool = true
+var _los_drop_timer: float = 0.0
+var _los_gain_timer: float = 0.0
 
 var _dead: bool = false
 
@@ -124,11 +130,16 @@ func apply_external_force(direction: Vector2, force: float, _duration_ms: int,
 
 func _update_patrol(delta: float) -> void:
 	# See if we can detect the player (distance + line of sight).
+	# Acquisition uses the raw ray — responding fast when the player walks into
+	# view is good; the debounce only applies to LOS loss while already chasing.
 	if _target != null and is_instance_valid(_target):
 		var dist: float = global_position.distance_to(_target.global_position)
 		if dist <= _config.detection_range and _has_line_of_sight(_target):
 			_state = State.CHASE
 			_lost_sight_timer = 0.0
+			_confirmed_los = true
+			_los_drop_timer = 0.0
+			_los_gain_timer = 0.0
 			return
 
 	# Wander: drive forward along patrol heading, pick a new one on a timer.
@@ -158,9 +169,12 @@ func _update_chase(delta: float) -> void:
 
 	var to_player: Vector2 = _target.global_position - global_position
 	var dist: float = to_player.length()
-	var has_los: bool = _has_line_of_sight(_target)
+	var raw_los: bool = _has_line_of_sight(_target)
+	_update_confirmed_los(raw_los, delta)
 
-	if dist > _config.detection_range * 1.2 or not has_los:
+	# Out of range is an immediate give-up; LOS loss is debounced so a friendly
+	# crossing the beam or grazing cover doesn't instantly drop the chase.
+	if dist > _config.detection_range * 1.2 or not _confirmed_los:
 		# Out of range / lost sight — wait, then return to patrol.
 		_lost_sight_timer += delta
 		if _lost_sight_timer >= _config.lost_target_timeout:
@@ -181,10 +195,39 @@ func _update_chase(delta: float) -> void:
 	_turn_chassis_to(desired_dir.angle(), delta)
 
 	# Fire on interval (aim is handled in _update_aim, which points the turret).
+	# Gating on confirmed LOS prevents shooting the wall a friendly is standing
+	# in front of, while still allowing fire the instant sight is confirmed.
 	_fire_timer -= delta
-	if _fire_timer <= 0.0 and has_los:
+	if _fire_timer <= 0.0 and _confirmed_los:
 		_fire_timer = _config.fire_interval
 		_fire()
+
+
+## Debounce the raw per-frame LOS ray into a stable confirmed state.
+## A blocked ray must hold for [los_drop_confirmed_time] before we accept LOS
+## as lost; a clear ray must hold for [los_gain_confirmed_time] before we
+## accept it as regained. This filters single-frame flicker from enemies
+## crossing the beam or the target grazing a wall edge.
+func _update_confirmed_los(raw_los: bool, delta: float) -> void:
+	if raw_los == _confirmed_los:
+		# Stable — reset the opposing edge timer.
+		_los_drop_timer = 0.0
+		_los_gain_timer = 0.0
+		return
+	if raw_los:
+		# Currently blocked, ray just cleared — wait for confirmation.
+		_los_gain_timer += delta
+		_los_drop_timer = 0.0
+		if _los_gain_timer >= _config.los_gain_confirmed_time:
+			_confirmed_los = true
+			_los_gain_timer = 0.0
+	else:
+		# Currently clear, ray just blocked — wait for confirmation.
+		_los_drop_timer += delta
+		_los_gain_timer = 0.0
+		if _los_drop_timer >= _config.los_drop_confirmed_time:
+			_confirmed_los = false
+			_los_drop_timer = 0.0
 
 
 func _update_aim(delta: float) -> void:
@@ -241,17 +284,41 @@ func _acquire_target() -> void:
 		_target = players[0]
 
 
-## True if a straight ray to [target] is clear of walls / other enemies.
-## Uses the direct physics state (no collider allocation on hit beyond the
-## returned Dictionary — acceptable for one ray per enemy per frame).
+## True if a straight ray to [target] is clear of walls. Other enemies (which
+## share collision layer 0x4 with walls) are *penetrated*: a friendly crossing
+## the line must not blind this tank. Up to [los_max_enemy_penetrations] enemies
+## are passed through; a wall beyond them still blocks.
+##
+## The ray origin is offset from the tank center along the target direction by
+## body_radius + 2px so the ray starts at the hull edge, reducing self/edge
+## geometric flicker. Uses the direct physics state (one ray per hop).
 func _has_line_of_sight(target: Node2D) -> bool:
 	var space: PhysicsDirectSpaceState2D = get_world_2d().direct_space_state
-	var query := PhysicsRayQueryParameters2D.create(
-		global_position, target.global_position, LOS_MASK, [self])
-	query.collide_with_areas = false
-	query.collide_with_bodies = true
-	var result: Dictionary = space.intersect_ray(query)
-	return result.is_empty()
+	var to: Vector2 = target.global_position
+	var dir: Vector2 = (to - global_position).normalized()
+	var from: Vector2 = global_position + dir * (_config.body_radius + 2.0)
+	var exclude: Array[RID] = [get_rid()]
+	var max_passes: int = _config.los_max_enemy_penetrations + 1
+	for i in max_passes:
+		var query := PhysicsRayQueryParameters2D.create(
+			from, to, LOS_MASK, exclude)
+		query.collide_with_areas = false
+		query.collide_with_bodies = true
+		var result: Dictionary = space.intersect_ray(query)
+		if result.is_empty():
+			return true
+		var collider: Object = result.get("collider", null)
+		if collider is Node and (collider as Node).is_in_group("enemy"):
+			# Penetrate this enemy: exclude its RID and restart the ray just
+			# past the hit point so we can see what's behind it.
+			var hit_rid: RID = result.get("rid", RID())
+			if hit_rid.is_valid():
+				exclude.append(hit_rid)
+			from = result.get("position", from) + dir * 0.5
+			continue
+		# Hit a wall (or non-enemy body) — sight is blocked.
+		return false
+	return false
 
 
 # ---------------------------------------------------------------------------
