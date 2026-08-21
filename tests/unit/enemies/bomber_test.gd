@@ -99,3 +99,70 @@ func test_bomber_config_rejects_invalid_values() -> void:
 	cfg.warn_distance = 0.0
 	var errors := cfg.validate()
 	assert_gt(errors.size(), 0, "invalid fields must produce validation errors")
+
+
+func test_bomber_config_rejects_invalid_wall_slide_values() -> void:
+	var cfg := BomberConfig.new()
+	cfg.wall_slide_turn_angle = 0.0
+	cfg.wall_slide_turn_interval = -0.1
+	cfg.wall_stuck_flip_time = 0.0
+	var errors := cfg.validate()
+	assert_eq(errors.size(), 3, "each invalid wall-slide field must produce an error")
+
+
+# --- Wall-slide steering (AI follow-up) -----------------------------------
+# The live "did move_and_slide hit a wall" signal needs real physics (covered
+# by playtest); the steering state machine itself is pure decision logic and is
+# unit-tested here by calling _engage_wall_slide / _process_contacts directly.
+
+func _bomber_with_wall_config() -> Bomber:
+	var b := _bomber_in_tree()
+	var cfg := BomberConfig.new()
+	cfg.wall_slide_turn_angle = 0.7
+	cfg.wall_slide_turn_interval = 0.25
+	cfg.wall_stuck_flip_time = 1.2
+	b.test_set_config(cfg)
+	return b
+
+
+func test_wall_slide_deflects_heading_away_from_player_dir() -> void:
+	var b := _bomber_with_wall_config()
+	var to_player := Vector2.RIGHT
+	# First wall contact engages a deflected slide heading to one side.
+	b._engage_wall_slide(0.01, to_player)
+	assert_gt(abs(b._steer_heading.x - to_player.x), 0.01,
+		"wall contact must deflect the charge heading off the straight line")
+	assert_almost_eq(b._steer_heading.length(), 1.0, 0.001,
+		"deflected slide heading must be a unit vector")
+
+
+func test_wall_slide_flips_side_after_stuck_timeout() -> void:
+	var b := _bomber_with_wall_config()
+	var to_player := Vector2.RIGHT
+	b._engage_wall_slide(0.01, to_player)
+	var first_side := b._steer_heading
+	var handedness := b._wall_handedness
+	# Stay pinned just under the flip time — handedness must not change.
+	b._engage_wall_slide(1.0, to_player)
+	assert_eq(b._wall_handedness, handedness,
+		"sub-threshold wall contact must not flip slide side")
+	# Crossing the flip threshold flips to the other side.
+	b._engage_wall_slide(0.3, to_player)
+	assert_eq(b._wall_handedness, -handedness,
+		"staying pinned past wall_stuck_flip_time must flip deflection side")
+	assert_almost_eq(b._steer_heading.y, -first_side.y, 0.01,
+		"flipped slide heading must mirror the lateral component")
+
+
+func test_wall_slide_resets_when_path_clears() -> void:
+	var b := _bomber_with_wall_config()
+	var to_player := Vector2.RIGHT
+	b._engage_wall_slide(0.01, to_player)
+	assert_gt(b._steer_heading.length(), 0.0, "setup: slide is engaged")
+	# No slide collisions on a clear path → _process_contacts resets steering.
+	# (Without a preceding move_and_slide, get_slide_collision_count() is 0.)
+	b._process_contacts(0.016, to_player)
+	assert_almost_eq(b._steer_heading.length(), 0.0, 0.001,
+		"clearing the wall must drop the slide and resume a straight charge")
+	assert_almost_eq(b._wall_stuck_timer, 0.0, 0.001,
+		"stuck timer must reset when the path clears")

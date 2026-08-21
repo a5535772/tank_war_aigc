@@ -25,6 +25,17 @@ var _dead: bool = false
 ## explosion's self-damage path from re-arming a second detonation).
 var _exploded: bool = false
 
+# Wall-slide steering (AI follow-up). Instead of pathfinding, the bomber does a
+# reckless slide: when move_and_slide reports a non-player wall hit, it keeps a
+# deflected [_steer_heading] and grinds along the cover, flipping deflection
+# side if it stays pinned long enough. When nothing is in the way it charges
+# straight at the player again.
+var _steer_heading: Vector2 = Vector2.ZERO
+var _wall_stuck_timer: float = 0.0
+var _slide_turn_timer: float = 0.0
+## +1 / -1 — which side we deflect toward while sliding.
+var _wall_handedness: int = 1
+
 @onready var _chassis: Sprite2D = $chassis_pivot/ChassisSprite
 @onready var _damageable: DamageableComponent2D = $DamageableComponent2D
 @onready var _explosive: ExplosiveComponent = $ExplosiveComponent
@@ -61,19 +72,25 @@ func _physics_process(delta: float) -> void:
 	var dist: float = to_player.length()
 	var dir: Vector2 = to_player / max(dist, 0.001)
 
-	var target_vel: Vector2 = dir * _config.move_speed
+	# While pinned to a wall, hold the deflected slide heading instead of
+	# charging straight into cover; otherwise run directly at the player.
+	var desired: Vector2 = dir
+	if _steer_heading.length_squared() > 0.01:
+		desired = _steer_heading
+
+	var target_vel: Vector2 = desired * _config.move_speed
 	velocity = velocity.move_toward(target_vel, _config.acceleration * delta)
 
 	# Steer the body toward the travel direction.
 	var _chassis_pivot := get_node_or_null("chassis_pivot") as Node2D
 	if _chassis_pivot != null:
 		var cur: float = _chassis_pivot.rotation
-		_chassis_pivot.rotation = _lerp_angle(cur, dir.angle(),
+		_chassis_pivot.rotation = _lerp_angle(cur, desired.angle(),
 			clamp(_config.body_turn_rate * delta, 0.0, 1.0))
 
 	_update_warning(dist)
 	move_and_slide()
-	_check_player_contact()
+	_process_contacts(delta, dir)
 
 
 # ---------------------------------------------------------------------------
@@ -139,16 +156,47 @@ func _update_warning(dist: float) -> void:
 		lerp(1.0, 0.4, closeness * pulse))
 
 
-## After moving, if we slid into the player body, detonate on contact.
-func _check_player_contact() -> void:
-	if _exploded:
-		return
+## After moving, resolve slide contacts: touching the player detonates; touching
+## a wall/cover (a non-player body) engages the reckless wall-slide steering so
+## the bomber grinds around the obstacle instead of parking on it.
+func _process_contacts(delta: float, to_player_dir: Vector2) -> void:
+	var hit_wall := false
 	for i in get_slide_collision_count():
 		var col: KinematicCollision2D = get_slide_collision(i)
 		var collider: Object = col.get_collider()
-		if collider is Node and (collider as Node).is_in_group("player"):
-			_detonate(global_position)
+		if not (collider is Node):
+			continue
+		if (collider as Node).is_in_group("player"):
+			if not _exploded:
+				_detonate(global_position)
 			return
+		# Any other body is terrain/cover — slide along it.
+		hit_wall = true
+
+	if hit_wall:
+		_engage_wall_slide(delta, to_player_dir)
+	else:
+		# Clear path — drop the slide and charge straight again.
+		_steer_heading = Vector2.ZERO
+		_wall_stuck_timer = 0.0
+		_slide_turn_timer = 0.0
+
+
+## Start or maintain a wall slide: deflect the charge heading by a fixed angle
+## to one side and grind along the cover. If we stay pinned for
+## [wall_stuck_flip_time] without clearing, flip deflection side and try the
+## other way (handles L/U-shaped corners).
+func _engage_wall_slide(delta: float, to_player_dir: Vector2) -> void:
+	_wall_stuck_timer += delta
+	_slide_turn_timer -= delta
+	if _wall_stuck_timer >= _config.wall_stuck_flip_time:
+		_wall_handedness *= -1
+		_wall_stuck_timer = 0.0
+		_slide_turn_timer = 0.0
+	if _steer_heading.length_squared() < 0.01 or _slide_turn_timer <= 0.0:
+		var angle: float = _config.wall_slide_turn_angle * float(_wall_handedness)
+		_steer_heading = to_player_dir.rotated(angle).normalized()
+		_slide_turn_timer = _config.wall_slide_turn_interval
 
 
 ## Hand the barrel off to the scene root (keeping its world transform) and

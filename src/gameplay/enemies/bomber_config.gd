@@ -20,6 +20,19 @@ extends BaseConfig
 ## Within this distance the body pulses red as a charge warning.
 @export var warn_distance: float = 280.0
 
+# --- Wall-slide steering (AI follow-up) ------------------------------------
+# The bomber charges straight at the player; without any steering it parks
+# against a wall/cover on the far side of the player and never reaches them.
+# Instead of pathfinding (overkill for 6 rectangular cover pieces), it does a
+# reckless "hug the wall" slide: when it bumps a non-player body, it turns a
+# fixed angle and slides along, flipping sides if it stays stuck long enough.
+## Radians to deflect from the player-facing heading when sliding along a wall.
+@export var wall_slide_turn_angle: float = 0.7
+## How often (seconds) the slide heading is re-deflected while pressed to a wall.
+@export var wall_slide_turn_interval: float = 0.25
+## Seconds pressed against a wall before flipping to the other slide direction.
+@export var wall_stuck_flip_time: float = 1.2
+
 
 func validate() -> Array[String]:
 	var errors: Array[String] = []
@@ -35,4 +48,10 @@ func validate() -> Array[String]:
 		errors.append("body_radius must be > 0")
 	if warn_distance <= 0.0:
 		errors.append("warn_distance must be > 0")
+	if wall_slide_turn_angle <= 0.0:
+		errors.append("wall_slide_turn_angle must be > 0")
+	if wall_slide_turn_interval <= 0.0:
+		errors.append("wall_slide_turn_interval must be > 0")
+	if wall_stuck_flip_time <= 0.0:
+		errors.append("wall_stuck_flip_time must be > 0")
 	return errors
