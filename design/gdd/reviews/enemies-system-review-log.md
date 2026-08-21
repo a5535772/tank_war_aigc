@@ -22,7 +22,7 @@ drift states) were filed as MVP design decisions, not doc blockers.
 | 5 | AI limits undocumented (Bomber no pathfinding, enemy-tank wallhack during lost-sight, enemies block each other's LOS, turret fires through walls) | ai-programmer | §5 Edge Cases records all four as known limitations |
 | 6 | 18Hz contact pulse near photosensitivity range | systems-designer | §4 note + recommend cap ~13Hz MVP |
 | — | Spawn spec missing; no EnemyBase class; 0x4 magic collision mask | ai-programmer | Added to Follow-up |
-| — | RedTurret has no unit test (1/3 of enemy types) | qa-lead | Filed as BLOCKING test debt in Follow-up (code task, not doc fix) |
+| — | RedTurret has no unit test (1/3 of enemy types) | qa-lead | **RESOLVED** 2026-08-21 (commit e36007b): 9 cases added in `tests/unit/enemies/red_turret_test.gd` (contract + config validation + timer fire / no-target / dead guards); enemies dir 25/25 green, full suite 173/173 |
 | — | `floor_stop_on_slope` "doesn't exist in 4.6" claim | gdscript | **Rejected as false positive** — verified present via Godot 4.6.3 console; kept as-is |
 
 ### Deferred to MVP (design decisions, not doc defects)
