@@ -44,6 +44,16 @@ extends BaseConfig
 ## beyond them still blocks). 0 = enemies block sight like walls (legacy).
 @export var los_max_enemy_penetrations: int = 4
 
+# --- Patrol wall-slide (AI follow-up) --------------------------------------
+# A patrolling tank used to bounce off the collision normal + random jitter,
+# which oscillated in concave corners. It now slides along the wall tangent
+# (keeping its general heading); if it still barely moves for several frames it
+# forces a large turn to escape.
+## Consecutive near-stationary frames before forcing an escape turn.
+@export var wall_stuck_threshold_frames: int = 30
+## Displacement below this (px/frame) counts as "stuck" for the escape check.
+@export var wall_stuck_min_distance: float = 4.0
+
 ## Whether this tank's shots can be Duang-parried.
 @export var shots_parriable: bool = true
 
@@ -70,4 +80,8 @@ func validate() -> Array[String]:
 		errors.append("los_gain_confirmed_time must be > 0")
 	if los_max_enemy_penetrations < 0:
 		errors.append("los_max_enemy_penetrations must be >= 0")
+	if wall_stuck_threshold_frames < 1:
+		errors.append("wall_stuck_threshold_frames must be >= 1")
+	if wall_stuck_min_distance <= 0.0:
+		errors.append("wall_stuck_min_distance must be > 0")
 	return errors

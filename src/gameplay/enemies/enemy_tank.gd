@@ -43,6 +43,11 @@ var _lost_sight_timer: float = 0.0
 var _confirmed_los: bool = true
 var _los_drop_timer: float = 0.0
 var _los_gain_timer: float = 0.0
+# Patrol stuck-escape bookkeeping: when the tank presses into a corner it
+# slides along the wall tangent; if it still barely moves for several frames,
+# a forced large turn breaks it out.
+var _last_patrol_pos: Vector2 = Vector2.ZERO
+var _stuck_frame_count: int = 0
 
 var _dead: bool = false
 
@@ -148,18 +153,60 @@ func _update_patrol(delta: float) -> void:
 		_patrol_heading = randf_range(0.0, TAU)
 		_patrol_timer = _config.patrol_change_interval
 
+	# Resolve last frame's wall contact by sliding along the wall rather than
+	# bouncing off its normal — bouncing + random jitter oscillated in concave
+	# corners. The tangent is chosen to stay aligned with the current heading.
+	var hit_wall := _slide_patrol_along_wall()
+
+	# Stuck escape: if sliding still leaves us nearly stationary for several
+	# frames (deep concave / corner), force a large random turn to break out.
+	_update_patrol_stuck(hit_wall, delta)
+
 	var target_vel: Vector2 = Vector2.RIGHT.rotated(_patrol_heading) * _config.move_speed * 0.55
 	velocity = velocity.move_toward(target_vel, _config.acceleration * delta)
 	_turn_chassis_to(_patrol_heading, delta)
 
-	# Bounce off a wall: if move_and_slide reported a collision, flip heading.
+
+## Read last frame's slide collisions and, if a wall was hit, rotate the patrol
+## heading onto the wall tangent that best preserves the current travel direction
+## (dot product with current heading >= 0). Returns true if a wall contact was
+## found. Tangent sliding lets the tank follow a wall around a concave corner
+## instead of ricocheting between its two faces.
+func _slide_patrol_along_wall() -> bool:
 	for i in get_slide_collision_count():
 		var col: KinematicCollision2D = get_slide_collision(i)
 		var n: Vector2 = col.get_normal()
-		_patrol_heading = n.angle() + randf_range(-0.6, 0.6)
+		# The two directions along the wall; pick the one going the way we were.
+		var t1: Vector2 = n.rotated(PI * 0.5)
+		var t2: Vector2 = -t1
+		var fwd: Vector2 = Vector2.RIGHT.rotated(_patrol_heading)
+		var tangent: Vector2 = t1 if t1.dot(fwd) >= t2.dot(fwd) else t2
+		_patrol_heading = tangent.angle()
 		_patrol_timer = _config.patrol_change_interval
-		velocity = velocity.bounce(n) * 0.3
-		break
+		# Bleed off the into-the-wall component so we don't keep grinding.
+		velocity = velocity.slide(n) * 0.6
+		return true
+	return false
+
+
+## Track how far the patrolling tank actually moves. When it stays within
+## [wall_stuck_min_distance] for [wall_stuck_threshold_frames] consecutive
+## contact frames, pick a large random turn (away from the wall) and reset the
+## counter — the safety net for corners the tangent slide can't walk out of.
+func _update_patrol_stuck(hit_wall: bool, _delta: float) -> void:
+	if hit_wall:
+		var moved: float = global_position.distance_to(_last_patrol_pos)
+		if moved < _config.wall_stuck_min_distance:
+			_stuck_frame_count += 1
+		else:
+			_stuck_frame_count = 0
+		if _stuck_frame_count >= _config.wall_stuck_threshold_frames:
+			_patrol_heading = randf_range(0.0, TAU)
+			_patrol_timer = _config.patrol_change_interval
+			_stuck_frame_count = 0
+	else:
+		_stuck_frame_count = 0
+	_last_patrol_pos = global_position
 
 
 func _update_chase(delta: float) -> void:

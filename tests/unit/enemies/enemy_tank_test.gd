@@ -221,3 +221,68 @@ func test_los_gain_requires_confirmation() -> void:
 		"a brief clear sliver must not instantly restore confirmed LOS")
 	assert_gt(t._lost_sight_timer, 0.0,
 		"lost-sight timer must survive a sub-threshold LOS flicker")
+
+
+# --- Patrol wall-slide / stuck escape -------------------------------------
+# The tangent picked from a live slide collision needs real physics (playtest);
+# the stuck-escape counter is pure decision logic and is unit-tested here.
+
+func test_enemy_tank_config_rejects_invalid_stuck_values() -> void:
+	var cfg := EnemyTankConfig.new()
+	cfg.wall_stuck_threshold_frames = 0
+	cfg.wall_stuck_min_distance = 0.0
+	var errors := cfg.validate()
+	assert_eq(errors.size(), 2, "each invalid stuck field must produce an error")
+
+
+func test_patrol_stuck_counter_accumulates_then_escapes() -> void:
+	var t := _tank_in_tree()
+	var cfg := EnemyTankConfig.new()
+	cfg.wall_stuck_threshold_frames = 5
+	cfg.wall_stuck_min_distance = 4.0
+	cfg.patrol_change_interval = 3.0
+	t.test_set_config(cfg)
+	t.global_position = Vector2.ZERO
+	t._last_patrol_pos = Vector2.ZERO
+	t._patrol_heading = 0.5
+	t._stuck_frame_count = 0
+
+	# 4 near-stationary contact frames: counting up, no escape yet.
+	for i in range(4):
+		t._update_patrol_stuck(true, 0.016)
+	assert_eq(t._stuck_frame_count, 4,
+		"stationary wall contact must accumulate the stuck counter")
+
+	# 5th frame crosses threshold → forced escape turn resets the counter and
+	# resets the patrol timer to a full interval.
+	t._patrol_timer = 0.0
+	t._update_patrol_stuck(true, 0.016)
+	assert_eq(t._stuck_frame_count, 0,
+		"reaching the threshold must trigger an escape turn and reset the counter")
+	assert_almost_eq(t._patrol_timer, 3.0, 0.001,
+		"the escape turn must reset the patrol timer to a full interval")
+
+
+func test_patrol_stuck_counter_resets_when_moving() -> void:
+	var t := _tank_in_tree()
+	var cfg := EnemyTankConfig.new()
+	cfg.wall_stuck_min_distance = 4.0
+	t.test_set_config(cfg)
+	t.global_position = Vector2.ZERO
+	t._last_patrol_pos = Vector2.ZERO
+	t._stuck_frame_count = 3
+	# Moved farther than the threshold → not stuck, counter clears.
+	t.global_position = Vector2(50.0, 0.0)
+	t._update_patrol_stuck(true, 0.016)
+	assert_eq(t._stuck_frame_count, 0,
+		"actual forward movement must clear the stuck counter")
+
+
+func test_patrol_stuck_counter_resets_without_wall_contact() -> void:
+	var t := _tank_in_tree()
+	t._stuck_frame_count = 4
+	t.global_position = Vector2.ZERO
+	t._last_patrol_pos = Vector2.ZERO
+	t._update_patrol_stuck(false, 0.016)
+	assert_eq(t._stuck_frame_count, 0,
+		"no wall contact must clear the stuck counter")
