@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="LevelDefinition" load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://src/gameplay/levels/level_definition.gd" id="1"]
+[ext_resource type="Resource" path="res://config/levels/waves/l1_w1.tres" id="2"]
+[ext_resource type="Resource" path="res://config/levels/waves/l1_w2.tres" id="3"]
+
+[resource]
+script = ExtResource("1")
+level_id = "ch1_l1"
+display_name = "1-1  前哨接触"
+subtitle = "击毁所有敌方单位 · 主炮装填中可移动走位"
+waves = Array[Resource]([ExtResource("2"), ExtResource("3")])
+barrel_cluster_on_final_wave = false

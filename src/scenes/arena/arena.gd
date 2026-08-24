@@ -82,11 +82,17 @@ var _duang_state: int = 0
 var _laser_ready: bool = false
 var _wave_spawn_points: Array[Vector2] = []
 
+# The level this arena instance is playing, injected by GameDirector.
+var _level: LevelDefinition
+
 # Run outcome state.
 var _ending: bool = false
 var _end_timer: float = 0.0
 var _run_over: bool = false
 var _won: bool = false
+# When a non-final level is cleared, _end_timer counts down the "AREA CLEARED"
+# beat, then GameDirector.advance_to_next_level() reloads into the next level.
+var _advancing: bool = false
 
 # Impact feedback.
 var _camera: Camera2D
@@ -155,6 +161,13 @@ func _ready() -> void:
 	_camera.make_current()
 
 	_build_feedback()
+
+	# Which level this arena plays, injected by GameDirector (M1 campaign).
+	_level = GameDirector.get_current_level()
+	if _level == null:
+		push_error("[arena] GameDirector has no current level; falling back to menu")
+		GameDirector.return_to_menu()
+		return
 
 	# Fresh-run economy (Resources is an autoload and survives scene reloads).
 	Resources.register_player(_player_slot)
@@ -313,63 +326,42 @@ func _spawn_wave3_barrel_cluster() -> void:
 # ---------------------------------------------------------------------------
 # Wave system
 
-## Prototype wave set (3 escalating waves). WaveDefinition fields are data, but
-## the composition is still authored here until the set stabilises — then move
-## to .tres files under res://config/. pre_wave_delay is the banner beat between
-## waves; spawn_delay spaces enemies within a wave; preview_hint is the generic
-## warning copy shown in the wave-transition banner.
-##
-## Boss preview templates (generic — for when a boss slot lands post-slice):
-##   "🔴 警告 · 强敌接近中"
-##   "🔴 警报 · 大型敌人逼近"
-##   "💀 警告 · 巨大威胁接近中"
-func _build_waves() -> Array[WaveDefinition]:
-	var waves: Array[WaveDefinition] = []
-
-	var w1 := WaveDefinition.new()
-	w1.wave_number = 1
-	w1.turret_count = 3
-	w1.tank_count = 1
-	w1.spawn_delay = 0.8
-	w1.pre_wave_delay = 2.0
-	w1.preview_hint = "⚠️ 警告 · 新的敌人接近中"
-	waves.append(w1)
-
-	var w2 := WaveDefinition.new()
-	w2.wave_number = 2
-	w2.turret_count = 2
-	w2.tank_count = 3
-	w2.spawn_delay = 0.8
-	w2.pre_wave_delay = 2.5
-	w2.preview_hint = "⚠️ 警告 · 敌方增援接近中"
-	waves.append(w2)
-
-	var w3 := WaveDefinition.new()
-	w3.wave_number = 3
-	w3.turret_count = 8
-	w3.tank_count = 6
-	w3.bomber_count = 6
-	w3.spawn_delay = 0.8
-	w3.pre_wave_delay = 2.5
-	w3.preview_hint = "⚠️ 警告 · 敌军大举接近中"
-	waves.append(w3)
-
-	return waves
-
-
+## Wave composition comes from the injected [LevelDefinition] (.tres under
+## res://config/levels/), never hardcoded here. The level's final wave may also
+## enable the scattered barrel-cluster climax (see LevelDefinition).
 func _start_waves() -> void:
+	if _level == null:
+		push_error("[arena] no LevelDefinition injected; cannot start waves")
+		return
 	_wave_manager = WaveManager.new()
 	_wave_manager.name = "WaveManager"
 	add_child(_wave_manager)
 	_wave_manager.wave_started.connect(_on_wave_started)
 	_wave_manager.spawn_requested.connect(_on_spawn_requested)
-	_wave_manager.setup(_build_waves(), _wave_spawn_points)
+	_wave_manager.setup(_level.waves, _wave_spawn_points)
 	_wave_manager.start()
+
+
+## Show the level title + subtitle for the first wave's pre-wave beat.
+func _show_level_intro(first_wave: WaveDefinition) -> void:
+	var duration: float = first_wave.pre_wave_delay + 0.6 if first_wave != null else 2.5
+	var title: String = _level.display_name if _level.display_name != "" else "LEVEL"
+	_hud.show_wave_banner(
+		title,
+		_level.subtitle,
+		duration,
+		false,
+	)
 
 
 func _on_wave_started(idx: int, total: int) -> void:
 	_hud.set_wave(idx + 1, total)
 	var def: WaveDefinition = _wave_manager.get_wave_definition(idx)
+	# The first wave leads with the level-intro banner (name + subtitle) instead
+	# of a generic wave warning, so each level reads as a distinct campaign beat.
+	if idx == 0:
+		_show_level_intro(def)
+		return
 	# Banner outlives the pre-wave pause slightly so it fades as enemies walk in.
 	var duration: float = def.pre_wave_delay + 0.6 if def != null else 2.5
 	_hud.show_wave_banner(
@@ -378,8 +370,9 @@ func _on_wave_started(idx: int, total: int) -> void:
 		duration,
 		idx == total - 1,
 	)
-	# Wave 3 climax: a barrel cluster at center for bombers to be kited into.
-	if idx == total - 1:
+	# Final-wave climax: a barrel cluster for bombers to be kited into, if the
+	# level enables it.
+	if idx == total - 1 and _level != null and _level.barrel_cluster_on_final_wave:
 		_spawn_wave3_barrel_cluster()
 
 
@@ -508,6 +501,8 @@ func _sync_hud() -> void:
 	_hud.set_combo(0, 1.0)
 	_hud.set_duang_state(_state_label())
 	_hud.set_laser_ready(_laser_ready)
+	if _level != null:
+		_hud.set_level(_level.display_name)
 
 
 func _refresh_hud() -> void:
@@ -530,8 +525,12 @@ func _begin_end(won: bool) -> void:
 		return
 	_ending = true
 	_won = won
+	# A win on a non-final level advances to the next level after the clear beat
+	# instead of showing the result overlay. The final level ends the chapter.
+	_advancing = won and not GameDirector.is_current_level_final()
+	var banner := "AREA CLEARED" if won else "YOU DIED"
 	_end_timer = END_DELAY_SEC
-	_hud.show_banner("AREA CLEARED" if won else "YOU DIED", END_DELAY_SEC)
+	_hud.show_banner(banner, END_DELAY_SEC)
 	# Slow push-in on the kill/clear for weight.
 	if _camera != null:
 		var tw := create_tween()
@@ -550,7 +549,13 @@ func _update_run_state(delta: float) -> void:
 	_end_timer -= delta
 	if _end_timer <= 0.0 and not _run_over:
 		_run_over = true
-		_hud.show_result(_won)
+		if _advancing:
+			# Hand off to the next level; GameDirector reloads the arena with the
+			# next LevelDefinition injected.
+			GameDirector.advance_to_next_level()
+			return
+		_hud.show_result(_won,
+			"CHAPTER  COMPLETE" if GameDirector.is_current_level_final() else "AREA  CLEARED")
 		if not _won and _tank != null and is_instance_valid(_tank):
 			# Freeze the wreck in place (stops movement/weapons); VFX keep going.
 			_tank.process_mode = Node.PROCESS_MODE_DISABLED

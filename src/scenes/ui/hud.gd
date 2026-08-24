@@ -37,6 +37,7 @@ var _hp_label: Label
 var _energy_fill: ColorRect
 var _energy_label: Label
 var _ammo_label: Label
+var _level_label: Label
 var _wave_label: Label
 var _enemies_label: Label
 var _kills_label: Label
@@ -65,10 +66,26 @@ var _result_hint: Label
 
 func _ready() -> void:
 	layer = 10
+	_ensure_wave_font()
 	_build_left_panel()
 	_build_right_panel()
 	_build_banner()
 	_build_overlay()
+
+
+## CJK + emoji-capable system font, used by the wave/level banner and the
+## persistent level label. Built once before the panels so both can reuse it.
+func _ensure_wave_font() -> void:
+	if _wave_font != null:
+		return
+	_wave_font = SystemFont.new()
+	_wave_font.font_names = PackedStringArray([
+		"Microsoft YaHei", "SimHei", "DengXian",
+		"Noto Sans CJK SC", "Noto Sans SC", "Segoe UI Emoji",
+	])
+	_wave_font.antialiasing = TextServer.FONT_ANTIALIASING_LCD
+	_wave_font.hinting = TextServer.HINTING_LIGHT
+	_wave_font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
 
 
 func _process(delta: float) -> void:
@@ -102,6 +119,15 @@ func set_ammo(cur: int, max_ammo: int) -> void:
 
 func set_enemies_remaining(n: int) -> void:
 	_enemies_label.text = "HOSTILES  %d" % n
+
+
+## Show the persistent level name in the top-right (e.g. "1-1  前哨接触").
+## Uses the CJK wave font so the Chinese name renders. [progress] is the
+## "x/total" suffix appended dimly.
+func set_level(name: String, progress: String = "") -> void:
+	if _level_label == null:
+		return
+	_level_label.text = name if progress == "" else "%s   %s" % [name, progress]
 
 
 ## Show the current wave number (1-based) vs total.
@@ -196,10 +222,10 @@ func show_wave_banner(title: String, hint: String, duration_sec: float = 2.5,
 	_wave_tween.parallel().tween_property(_wave_rule, "modulate:a", 0.0, 0.30)
 
 
-func show_result(won: bool) -> void:
+func show_result(won: bool, win_title: String = "AREA  CLEARED") -> void:
 	_overlay.visible = true
 	if won:
-		_result_title.text = "AREA  CLEARED"
+		_result_title.text = win_title
 		_result_title.add_theme_color_override("font_color", C_CLEAR)
 	else:
 		_result_title.text = "YOU  DIED"
@@ -287,19 +313,26 @@ func _build_left_panel() -> void:
 
 
 func _build_right_panel() -> void:
-	var x := 1920.0 - MARGIN - 280.0
-	_wave_label = _make_label(x, MARGIN + 8.0, 26, C_GOLD,
+	var x := 1920.0 - MARGIN - 300.0
+	# Persistent level name (top-right) so the player always knows which level
+	# they are on — the big level-intro banner only flashes for a few seconds.
+	_level_label = _make_label(x, MARGIN + 6.0, 24, C_GOLD,
 		HORIZONTAL_ALIGNMENT_RIGHT)
-	_wave_label.size.x = 280.0
-	_enemies_label = _make_label(x, MARGIN + 44.0, 22, C_DEAD,
+	_level_label.size.x = 300.0
+	_level_label.add_theme_font_override("font", _wave_font)
+	_level_label.text = "LEVEL"
+	_wave_label = _make_label(x, MARGIN + 40.0, 24, C_TEXT,
 		HORIZONTAL_ALIGNMENT_RIGHT)
-	_enemies_label.size.x = 280.0
-	_kills_label = _make_label(x, MARGIN + 76.0, 20, C_TEXT,
+	_wave_label.size.x = 300.0
+	_enemies_label = _make_label(x, MARGIN + 72.0, 22, C_DEAD,
 		HORIZONTAL_ALIGNMENT_RIGHT)
-	_kills_label.size.x = 280.0
-	_combo_label = _make_label(x, MARGIN + 106.0, 22, C_GOLD,
+	_enemies_label.size.x = 300.0
+	_kills_label = _make_label(x, MARGIN + 102.0, 20, C_TEXT,
 		HORIZONTAL_ALIGNMENT_RIGHT)
-	_combo_label.size.x = 280.0
+	_kills_label.size.x = 300.0
+	_combo_label = _make_label(x, MARGIN + 130.0, 22, C_GOLD,
+		HORIZONTAL_ALIGNMENT_RIGHT)
+	_combo_label.size.x = 300.0
 	_combo_label.modulate.a = 0.0
 
 
@@ -317,15 +350,8 @@ func _build_banner() -> void:
 
 	# Wave-transition preview: dark band + huge title + hint + accent rule. Built
 	# once, hidden (alpha 0) until show_wave_banner(). CJK + emoji-capable font so
-	# the Chinese warning copy and ⚠️ render on target Windows PCs.
-	_wave_font = SystemFont.new()
-	_wave_font.font_names = PackedStringArray([
-		"Microsoft YaHei", "SimHei", "DengXian",
-		"Noto Sans CJK SC", "Noto Sans SC", "Segoe UI Emoji",
-	])
-	_wave_font.antialiasing = TextServer.FONT_ANTIALIASING_LCD
-	_wave_font.hinting = TextServer.HINTING_LIGHT
-	_wave_font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
+	# the Chinese warning copy and warning emoji render on target Windows PCs.
+	# (_wave_font is built once in _ensure_wave_font(), before the panels.)
 
 	const BAND_POS := Vector2(300, 360)
 	const BAND_SIZE := Vector2(1320, 230)

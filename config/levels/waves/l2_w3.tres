@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="WaveDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/gameplay/waves/wave_definition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+wave_number = 3
+turret_count = 5
+tank_count = 4
+bomber_count = 0
+spawn_delay = 0.6
+pre_wave_delay = 2.5
+preview_hint = "⚠️ 警告 · 大批敌军接近中"

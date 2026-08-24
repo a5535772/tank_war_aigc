@@ -36,7 +36,7 @@ MVP 涵盖 25 个系统，Alpha 推迟 2 个跨局系统（永久成长 + 存档
 | 5 | Explosions / Chain Reactions (爆炸/连锁爆炸) | Gameplay | MVP | **Approved (2026-08-07, 7th full /design-review — 18 blockers fixed same pass; architecture confirmed sound across 7 reviews, blocker trajectory 33→17→6→21→17→6→18. Approved for implementation; 8 cross-file blockers (#12 sig, #13 dedup/8×cap, ADR-0013, HitStopManager ADR, PhotosafetyBudget, #2/#11 masks, art sign-off, content BFS validation) move to vertical-slice task list, NOT further GDD review)** | [explosions.md](explosions.md) | Damage Resolution, Charged Weapon (LASER_BEAM override), Armor Counter, VFX, Audio, Destructible Environment |
 | 6 | Upgrades / Power-ups (强化系统) | Progression | MVP | Not Started | — | Primary Weapon, Charged Weapon, Armor Counter, Explosions, Resources |
 | 7 | Local Co-op (本地双人) | Gameplay | MVP | Not Started | — | Tank Movement, Resources, Camera, Input, Pickups |
-| 8 | Level Progression (关卡推进) | Gameplay | MVP | Not Started | — | Level Data, Enemy AI, Destructible Environment |
+| 8 | Level Progression (关卡推进) | Gameplay | MVP | Implemented (M1 2026-08-24; linear 3-level campaign via RunProgression + GameDirector; 选关地图 OUT to post-MVP; see [ADR-0015](../../docs/architecture/adr-0015-level-progression.md)) | — | Level Data, Enemy AI, Destructible Environment |
 | 9 | Boss Encounter (Boss 战) | Gameplay | MVP | Not Started | — | Enemy AI, Explosions, Armor Counter, VFX, Audio |
 | 10 | Hidden Content (隐藏要素) (inferred) | Gameplay | MVP | Not Started | — | Destructible Environment, Level Data, Level Progression |
 | 11 | Enemy AI (敌人 AI) (inferred) | Gameplay | MVP | Reverse-Documented (2026-08-21, 3 slice enemies: RedTurret/EnemyTank/Bomber; 共享契约正式化) | [enemies-system.md](enemies-system.md) | Damage Resolution, Resources, Tank Movement (player ref) |
@@ -45,7 +45,7 @@ MVP 涵盖 25 个系统，Alpha 推迟 2 个跨局系统（永久成长 + 存档
 | 14 | Loot / Pickups (掉落/拾取) (inferred) | Economy | MVP | Not Started | — | Resources, Damage Resolution |
 | 15 | Camera (含双人) (inferred) | Core | MVP | Not Started | — | Tank Movement, Local Co-op |
 | 16 | Destructible Environment (可破坏环境) (inferred) | Gameplay | MVP | Not Started | — | Explosions, Level Data |
-| 17 | Level Data / TileMapLayer (关卡数据) (inferred) | Core | MVP | Not Started | — | Config |
+| 17 | Level Data / TileMapLayer (关卡数据) (inferred) | Core | MVP | Implemented (M1 2026-08-24; LevelDefinition/CampaignDefinition data-driven .tres in config/levels/; shared arena geometry — distinct TileMap terrain deferred; see [ADR-0015](../../docs/architecture/adr-0015-level-progression.md)) | — | Config |
 | 18 | HUD (inferred) | UI | MVP | Not Started | — | Damage Resolution, Resources, Upgrades, Local Co-op |
 | 19 | Upgrade Selection UI (强化选择 UI) (inferred) | UI | MVP | Not Started | — | Upgrades |
 | 20 | Pause / Menu / Level Flow (inferred) | UI | Vertical Slice | Not Started | — | Level Progression, Meta-Progression, Save |

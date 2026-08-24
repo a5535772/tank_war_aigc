@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="LevelDefinition" load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://src/gameplay/levels/level_definition.gd" id="1"]
+[ext_resource type="Resource" path="res://config/levels/waves/l2_w1.tres" id="2"]
+[ext_resource type="Resource" path="res://config/levels/waves/l2_w2.tres" id="3"]
+[ext_resource type="Resource" path="res://config/levels/waves/l2_w3.tres" id="4"]
+
+[resource]
+script = ExtResource("1")
+level_id = "ch1_l2"
+display_name = "1-2  交叉火力"
+subtitle = "敌坦克会主动逼近 · 弹反反弹可借敌制敌"
+waves = Array[Resource]([ExtResource("2"), ExtResource("3"), ExtResource("4")])
+barrel_cluster_on_final_wave = false

@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="CampaignDefinition" load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://src/gameplay/levels/campaign_definition.gd" id="1"]
+[ext_resource type="Resource" path="res://config/levels/level_01.tres" id="2"]
+[ext_resource type="Resource" path="res://config/levels/level_02.tres" id="3"]
+[ext_resource type="Resource" path="res://config/levels/level_03.tres" id="4"]
+
+[resource]
+script = ExtResource("1")
+campaign_id = "mvp_ch1"
+display_name = "第一章 · 突击核心"
+levels = Array[Resource]([ExtResource("2"), ExtResource("3"), ExtResource("4")])
