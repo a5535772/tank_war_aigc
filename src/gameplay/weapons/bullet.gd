@@ -174,9 +174,15 @@ func _apply_damage(comp: DamageableComponent2D, entity_root: Node2D) -> void:
 		return
 	_hit = true
 	var hit_normal: Vector2 = (entity_root.global_position - global_position).normalized()
+	# A round keeps flying after its firer is gone (enemy bullets live 2-3s, so
+	# the firing enemy can be freed mid-flight). take_damage() tolerates a null
+	# instigator, but passing a freed Object into its Node-typed arg raises a
+	# type error, so normalize a defunct instigator to null. The round still
+	# deals full damage — a dying enemy's last shot is still a threat.
+	var safe_instigator: Node = instigator if is_instance_valid(instigator) else null
 	comp.take_damage(
 		damage,
-		instigator,
+		safe_instigator,
 		self,
 		DamageEvent.DamageType.DIRECT,
 		global_position,
