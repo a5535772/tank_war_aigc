@@ -2,7 +2,7 @@
 
 > **Status**: Draft
 > **Created**: 2026-06-15
-> **Last Updated**: 2026-08-07 (Explosions #5 seventh /design-review = **APPROVED** after 18 in-GDD blockers fixed same pass — architecture confirmed sound across 7 reviews; 8 cross-file blockers deferred to vertical-slice implementation (NOT further review). 4/27 systems Approved: #26 Config, #3 Charged Weapon, #4 Armor Counter, #5 Explosions; foundation 3/3 complete ✅. Next: build the playable 30-second vertical slice — movement + main gun + Duang + explosions + resources — rather than further GDD review.)
+> **Last Updated**: 2026-08-31 (Power-ups/Pickups #6+#14 second /design-review = **APPROVED** — 10 blockers revised (frozen-bullet signal guard, F-2 direct-hit exclusion + 0.5r barrel trigger, airstrike energy tier, enemy_killed profile, independent star-cap shield source, delta clock + test seams), economy single-point re-verify set final weights STAR38/SHIELD25/AIR15/FREEZE22 + wave overrides (1,1)=STAR/(3,2)=AIRSTRIKE. 6/27 systems Approved: #26 Config, #3 Charged Weapon, #4 Armor Counter, #5 Explosions, #6 Power-ups (+#14 Pickups). Next: build the playable vertical slice — implementation ADRs queued: #12 shield refresh contract, #10 enemy common interface, freeze signal-guard approach, PowerupDirector autoload.)
 > **Source Concept**: design/gdd/game-concept.md
 
 ---
@@ -34,7 +34,7 @@ MVP 涵盖 25 个系统，Alpha 推迟 2 个跨局系统（永久成长 + 存档
 | 3 | Charged Weapon (充能武器) | Gameplay | MVP | Approved (2026-08-05, fourth /design-review — 0 blockers) | [charged-weapon.md](charged-weapon.md) | Primary Weapon, Resources, VFX, Audio |
 | 4 | Armor Counter / Duang (装甲反冲) | Gameplay | MVP | Approved (2026-08-05, first review + re-review — 12 blockers fixed) | [armor-counter-duang.md](armor-counter-duang.md) | Tank Movement, Damage Resolution, Resources, VFX, Audio, Primary Weapon |
 | 5 | Explosions / Chain Reactions (爆炸/连锁爆炸) | Gameplay | MVP | **Approved (2026-08-07, 7th full /design-review — 18 blockers fixed same pass; architecture confirmed sound across 7 reviews, blocker trajectory 33→17→6→21→17→6→18. Approved for implementation; 8 cross-file blockers (#12 sig, #13 dedup/8×cap, ADR-0013, HitStopManager ADR, PhotosafetyBudget, #2/#11 masks, art sign-off, content BFS validation) move to vertical-slice task list, NOT further GDD review)** | [explosions.md](explosions.md) | Damage Resolution, Charged Weapon (LASER_BEAM override), Armor Counter, VFX, Audio, Destructible Environment |
-| 6 | Upgrades / Power-ups (强化系统) | Progression | MVP | Not Started | — | Primary Weapon, Charged Weapon, Armor Counter, Explosions, Resources |
+| 6 | Upgrades / Power-ups (强化系统) | Progression | MVP | **Approved (2026-08-31; 第2轮 full 复审 10 阻塞修订 + economy 单点复核曲线终调权重 38/25/15/22 + 双波次保底)** | [powerups.md](powerups.md) | Primary Weapon, Charged Weapon, Armor Counter, Explosions, Resources |
 | 7 | Local Co-op (本地双人) | Gameplay | MVP | Not Started | — | Tank Movement, Resources, Camera, Input, Pickups |
 | 8 | Level Progression (关卡推进) | Gameplay | MVP | Implemented (M1 2026-08-24; linear 3-level campaign via RunProgression + GameDirector; 选关地图 OUT to post-MVP; see [ADR-0015](../../docs/architecture/adr-0015-level-progression.md)) | — | Level Data, Enemy AI, Destructible Environment |
 | 9 | Boss Encounter (Boss 战) | Gameplay | MVP | Not Started | — | Enemy AI, Explosions, Armor Counter, VFX, Audio |
@@ -42,7 +42,7 @@ MVP 涵盖 25 个系统，Alpha 推迟 2 个跨局系统（永久成长 + 存档
 | 11 | Enemy AI (敌人 AI) (inferred) | Gameplay | MVP | Reverse-Documented (2026-08-21, 3 slice enemies: RedTurret/EnemyTank/Bomber; 共享契约正式化) | [enemies-system.md](enemies-system.md) | Damage Resolution, Resources, Tank Movement (player ref) |
 | 12 | Damage Resolution (生命与伤害结算) (inferred) | Core | MVP | Needs Revision | [damage-resolution.md](damage-resolution.md) | Config |
 | 13 | Resources (资源系统) (inferred) | Core | MVP | Needs Revision | [resources.md](resources.md) | Config, Damage Resolution, ADR-0004 (CombatEventBus, Accepted) |
-| 14 | Loot / Pickups (掉落/拾取) (inferred) | Economy | MVP | Not Started | — | Resources, Damage Resolution |
+| 14 | Loot / Pickups (掉落/拾取) | Economy | MVP | **Approved (2026-08-31; 与 #6 同一份 powerups.md 闭环，随第2轮复审 Approved)** | [powerups.md](powerups.md) | Resources, Damage Resolution |
 | 15 | Camera (含双人) (inferred) | Core | MVP | Not Started | — | Tank Movement, Local Co-op |
 | 16 | Destructible Environment (可破坏环境) (inferred) | Gameplay | MVP | Not Started | — | Explosions, Level Data |
 | 17 | Level Data / TileMapLayer (关卡数据) (inferred) | Core | MVP | Implemented (M1 2026-08-24; LevelDefinition/CampaignDefinition data-driven .tres in config/levels/; shared arena geometry — distinct TileMap terrain deferred; see [ADR-0015](../../docs/architecture/adr-0015-level-progression.md)) | — | Config |
