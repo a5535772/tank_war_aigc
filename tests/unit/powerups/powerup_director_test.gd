@@ -1,0 +1,279 @@
+extends "res://tests/mocks/isolated_gut_test.gd"
+
+## Unit tests for PowerupDirector skeleton (#6/#14 power-ups, M2 story 1).
+##
+## Pure logic, no scene/physics dependencies: star-level state machine (AC-1,
+## AC-4), F-1 multiplier lookup with clamping (AC-3), weight-table rolling
+## (AC-19), Bernoulli drop rolls (AC-17 logic half), and the delta-accumulator
+## freeze clock driven through the deterministic time test seams (AC-13 clock
+## half). The director is instantiated from script (not the autoload) with
+## process_mode DISABLED so its _physics_process never ticks the clock — all
+## time advances explicitly through test_advance_time().
+
+const DirectorScript := preload("res://src/gameplay/powerups/powerup_director.gd")
+const PickupConfigScript := preload("res://src/gameplay/powerups/pickup_config.gd")
+
+var _d = null
+
+
+func before_each() -> void:
+	super()
+	_d = DirectorScript.new()
+	add_child(_d)
+	# Manual clock control only — real physics frames must not advance time.
+	_d.process_mode = Node.PROCESS_MODE_DISABLED
+	watch_signals(_d)
+
+
+func after_each() -> void:
+	if is_instance_valid(_d):
+		_d._test_reset()
+		_d.free()
+	super()
+
+
+## RNG stub returning scripted [0,1) values in order for deterministic rolls.
+## RefCounted (not RandomNumberGenerator) so no native-method override warnings;
+## PowerupDirector duck-types on randf().
+class _ScriptedRng extends RefCounted:
+	var values: Array[float] = []
+
+	func randf() -> float:
+		return values.pop_front()
+
+
+func _rng(values: Array) -> _ScriptedRng:
+	var r := _ScriptedRng.new()
+	r.values.assign(values)
+	return r
+
+
+# --- AC-1: star level state machine + level-cap conversion -------------------
+
+func test_apply_star_three_times_levels_up_to_max() -> void:
+	# Arrange (default config: max_star_level = 3)
+	# Act / Assert
+	_d.apply_pickup(PickupConfigScript.PickupKind.STAR)
+	assert_eq(_d.get_star_level(), 1)
+	_d.apply_pickup(PickupConfigScript.PickupKind.STAR)
+	assert_eq(_d.get_star_level(), 2)
+	_d.apply_pickup(PickupConfigScript.PickupKind.STAR)
+	assert_eq(_d.get_star_level(), 3)
+
+
+func test_apply_star_at_cap_keeps_level_and_requests_cap_shield() -> void:
+	# Arrange
+	_d.test_set_star_level(3)
+	# Act
+	_d.apply_pickup(PickupConfigScript.PickupKind.STAR)
+	# Assert: level stays at max …
+	assert_eq(_d.get_star_level(), 3)
+	# … and the ⭐→🛡 conversion fires with the independent source and the
+	# configured STAR_CAP_SHIELD_SEC duration (story 5 wires it to the player).
+	assert_signal_emitted_with_parameters(_d, "star_cap_shield_granted",
+		[&"powerup_star_cap", 3000.0])
+
+
+func test_star_level_changed_signal_emits_on_level_up() -> void:
+	# Act
+	_d.apply_pickup(PickupConfigScript.PickupKind.STAR)
+	# Assert
+	assert_signal_emitted_with_parameters(_d, "star_level_changed", [1])
+
+
+# --- AC-3: multiplier lookup --------------------------------------------------
+
+func test_get_star_multiplier_matches_f1_table_for_every_axis_and_level() -> void:
+	# Arrange: (axis, F-1 Vector4 x=Lv0 … w=Lv3)
+	var cases := [
+		[PickupConfigScript.Axis.BULLET_DAMAGE, Vector4(1.00, 1.12, 1.25, 1.40)],
+		[PickupConfigScript.Axis.FIRE_COOLDOWN, Vector4(1.00, 0.92, 0.85, 0.78)],
+		[PickupConfigScript.Axis.AMMO_REGEN_PER_SEC, Vector4(1.00, 1.12, 1.25, 1.40)],
+		[PickupConfigScript.Axis.BULLET_SPEED, Vector4(1.00, 1.05, 1.10, 1.15)],
+		[PickupConfigScript.Axis.LASER_BEAM_DAMAGE, Vector4(1.00, 1.15, 1.30, 1.45)],
+		[PickupConfigScript.Axis.ENERGY_GAIN, Vector4(1.00, 1.10, 1.20, 1.30)],
+	]
+	# Act / Assert
+	for case in cases:
+		for level in range(4):
+			assert_almost_eq(
+				_d.get_star_multiplier(case[0], level), case[1][level], 0.0001,
+				"axis %d level %d" % [case[0], level])
+
+
+func test_get_star_multiplier_level_zero_is_identity_on_every_axis() -> void:
+	# AC-2 core half: Lv0 multipliers are all 1.0 (M1 zero-regression).
+	for axis in range(6):
+		assert_eq(_d.get_star_multiplier(axis, 0), 1.0, "axis %d" % axis)
+
+
+func test_get_star_multiplier_clamps_out_of_range_levels() -> void:
+	# Arrange / Act / Assert: level 4 clamps to Lv3, -1 clamps to Lv0.
+	assert_almost_eq(
+		_d.get_star_multiplier(PickupConfigScript.Axis.BULLET_DAMAGE, 4), 1.40, 0.0001)
+	assert_almost_eq(
+		_d.get_star_multiplier(PickupConfigScript.Axis.BULLET_DAMAGE, -1), 1.00, 0.0001)
+
+
+func test_get_star_multiplier_without_level_uses_current_star_level() -> void:
+	# Arrange
+	_d.test_set_star_level(2)
+	# Act / Assert
+	assert_almost_eq(
+		_d.get_star_multiplier(PickupConfigScript.Axis.BULLET_DAMAGE), 1.25, 0.0001)
+
+
+# --- AC-4: death penalty -----------------------------------------------------
+
+func test_player_death_drops_star_level_by_one() -> void:
+	# Arrange
+	_d.test_set_star_level(3)
+	# Act
+	_d.notify_player_died()
+	# Assert
+	assert_eq(_d.get_star_level(), 2)
+
+
+func test_player_death_at_level_zero_stays_zero() -> void:
+	# Arrange
+	_d.test_set_star_level(0)
+	# Act
+	_d.notify_player_died()
+	# Assert
+	assert_eq(_d.get_star_level(), 0)
+
+
+func test_two_death_events_same_life_only_penalize_once() -> void:
+	# Arrange
+	_d.test_set_star_level(3)
+	# Act: two lethal damage sources resolve in the same frame (idempotent).
+	_d.notify_player_died()
+	_d.notify_player_died()
+	# Assert
+	assert_eq(_d.get_star_level(), 2, "same-life death events must be idempotent")
+	# A respawn re-arms the penalty for the next life.
+	_d.notify_player_respawned()
+	_d.notify_player_died()
+	assert_eq(_d.get_star_level(), 1)
+
+
+# --- AC-19: weight-table boundaries ------------------------------------------
+
+func test_pick_kind_lands_in_correct_weight_bucket() -> void:
+	# Arrange: default weights STAR38 / SHIELD25 / AIR15 / FREEZE22, sum 100.
+	# randf() values map to t = randf()*100; bucket boundaries per F-3.
+	var cases := [
+		[0.0, PickupConfigScript.PickupKind.STAR],
+		[0.379, PickupConfigScript.PickupKind.STAR],
+		[0.38, PickupConfigScript.PickupKind.SHIELD],
+		[0.629, PickupConfigScript.PickupKind.SHIELD],
+		[0.63, PickupConfigScript.PickupKind.AIRSTRIKE],
+		[0.779, PickupConfigScript.PickupKind.AIRSTRIKE],
+		[0.78, PickupConfigScript.PickupKind.FREEZE],
+		[0.999, PickupConfigScript.PickupKind.FREEZE],
+	]
+	for case in cases:
+		var d := DirectorScript.new()
+		add_child(d)
+		d.process_mode = Node.PROCESS_MODE_DISABLED
+		d.test_set_rng(_rng([case[0]]))
+		# Act
+		var kind := d._pick_kind()
+		# Assert
+		assert_eq(kind, case[1], "randf()=%.3f should roll kind %d" % [case[0], case[1]])
+		d.free()
+
+
+# --- AC-17 (logic half): Bernoulli drop rolls --------------------------------
+
+func test_should_drop_rolls_below_chance_drop() -> void:
+	# Arrange
+	_d.test_set_rng(_rng([0.05]))
+	# Act / Assert: 0.05 < 0.10 barrel chance → drop.
+	assert_true(_d._should_drop(0.10))
+
+
+func test_should_drop_rolls_above_chance_no_drop() -> void:
+	# Arrange
+	_d.test_set_rng(_rng([0.15]))
+	# Act / Assert: 0.15 >= 0.10 → no drop.
+	assert_false(_d._should_drop(0.10))
+
+
+func test_should_drop_chance_one_always_drops() -> void:
+	# Wave-completion drops use chance 1.0; even randf()→0.999 must drop.
+	# Arrange
+	_d.test_set_rng(_rng([0.999]))
+	# Act / Assert
+	assert_true(_d._should_drop(1.0))
+
+
+# --- AC-13 (clock half): delta freeze clock via test seams --------------------
+
+func test_freeze_pickup_starts_frozen_clock() -> void:
+	# Act
+	_d.apply_pickup(PickupConfigScript.PickupKind.FREEZE)
+	# Assert
+	assert_true(_d.is_world_frozen())
+	assert_signal_emitted_with_parameters(_d, "freeze_started", [5000.0])
+
+
+func test_freeze_clock_thaws_after_full_duration() -> void:
+	# Arrange
+	_d.apply_pickup(PickupConfigScript.PickupKind.FREEZE)
+	# Act: 1ms short of the full 5000ms still frozen …
+	_d.test_advance_time(4999.0)
+	# Assert
+	assert_true(_d.is_world_frozen())
+	# … the final millisecond thaws it and emits freeze_ended exactly once.
+	_d.test_advance_time(1.0)
+	assert_false(_d.is_world_frozen())
+	assert_signal_emitted(_d, "freeze_ended")
+
+
+func test_freeze_repickup_resets_clock_to_full_duration() -> void:
+	# Arrange
+	_d.apply_pickup(PickupConfigScript.PickupKind.FREEZE)
+	_d.test_advance_time(4000.0)  # 1000ms left
+	# Act: pick up FREEZE again → reset to full 5000ms.
+	_d.apply_pickup(PickupConfigScript.PickupKind.FREEZE)
+	# Assert
+	_d.test_advance_time(4999.0)
+	assert_true(_d.is_world_frozen(), "repicked freeze should restore full duration")
+	_d.test_advance_time(1.0)
+	assert_false(_d.is_world_frozen())
+
+
+func test_test_set_time_msec_directly_controls_freeze_clock() -> void:
+	# Act / Assert
+	_d.test_set_time_msec(2500.0)
+	assert_true(_d.is_world_frozen())
+	_d.test_set_time_msec(0.0)
+	assert_false(_d.is_world_frozen())
+
+
+# --- reset / config injection -------------------------------------------------
+
+func test_reset_all_clears_star_level_and_freeze() -> void:
+	# Arrange
+	_d.test_set_star_level(2)
+	_d.test_set_time_msec(3000.0)
+	# Act
+	_d.reset_all()
+	# Assert
+	assert_eq(_d.get_star_level(), 0)
+	assert_false(_d.is_world_frozen())
+
+
+func test_injected_config_drives_freeze_duration() -> void:
+	# Arrange: AC-26 style — a different config must change behavior.
+	var cfg := PickupConfigScript.new()
+	cfg.freeze_duration_sec = 2.0
+	_d.set_config(cfg)
+	# Act
+	_d.apply_pickup(PickupConfigScript.PickupKind.FREEZE)
+	# Assert
+	_d.test_advance_time(1999.0)
+	assert_true(_d.is_world_frozen())
+	_d.test_advance_time(1.0)
+	assert_false(_d.is_world_frozen())

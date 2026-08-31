@@ -20,15 +20,26 @@
 | [x] | — | 第一关 baseline | 第一关用常规敌人(侦测600/敌速180/无反风筝还手),教学向布局 |
 | [x] | — | 关卡骨架测试 | 推进/过关/失败条件的 GUT 单测,延续 190 绿基线 |
 
-## M2 — 强化系统
+## M2 — 街机道具(#6 强化 + #14 掉落拾取,合并闭环)
 
-| 状态 | # | 条目 | 说明 |
-|---|---|---|---|
-| [ ] | 6 | 强化系统 | 强化定义、效果叠加、改变主武器/充能/机动行为 |
-| [ ] | 14 | 掉落/拾取 | 敌人/油桶掉落、玩家拾取 |
-| [ ] | 19 | 强化选择 UI | 三选一升级界面(Vampire Survivors 式) |
-| [ ] | — | 首批强化内容 | 至少 5-8 个改变构筑的强化 |
-| [ ] | — | 强化 GDD + 测试 | 补/过强化 GDD;公式与叠加规则单测 |
+> GDD: design/gdd/powerups.md(**Approved 2026-08-31**,两轮 full 评审 + economy 单点复核)。
+> 模型=经典坦克大战街机固定效果道具(非 roguelite 三选一);#19 三选一 UI 移出 MVP。
+> 终定数值:权重 STAR38/SHIELD25/AIR15/FREEZE22;波次保底 (1,1)=STAR、(3,2)=AIRSTRIKE。
+> 建议按故事 1→8 顺序(TDD,故事1 纯逻辑无场景依赖)。横切 ADR 在对应故事开头落。
+
+| 状态 | # | 故事 | 说明 | 关键 AC / ADR |
+|---|---|---|---|---|
+| [x] | 6 | **故事1:PickupConfig + PowerupDirector 骨架** | PickupConfig(BaseConfig)+ validate、autoload(无 class_name、序在 Resources 后)、star_level 状态机、get_star_multiplier 查表、测试缝 test_set_rng/star_level/time_msec、delta 冻结时钟 | AC-1~4/19/27(41 单测全绿,2026-08-31) |
+| [ ] | 6 | 故事2:星级倍率接线 | main_weapon 4 轴(damage/cooldown/regen/speed,cooldown+regen 每帧查)、laser 1 轴、resources energy_gain 1 轴;运行时查询不污染共享 config | AC-2/3/6/28 |
+| [ ] | 14 | 故事3:Pickup 实体 + 拾取/寿命 | Area2D("pickups"组、mask 只测玩家层)、body_entered 拾取、delta 寿命+8Hz 闪烁、不被战斗摧毁、MAX_PICKUPS_ALIVE active-list;Arena 生成持有 | AC-21/22/23/24/25 |
+| [ ] | 14 | 故事4:掉落来源 | Arena 信号定版 `enemy_killed(pos,is_elite,feedback_profile)`;敌 5%/桶 10%(同连锁上限2)/波次保底;wave_drop_overrides 强制 kind;波次道具中央定位+可达性(在 Arena 物理查询);空袭 profile 过滤 | AC-17/18/30;ADR: Arena 信号契约 |
+| [ ] | 6 | 故事5:SHIELD + 满级兜底 | #12 add_invulnerability refresh 契约(语义=remove+add,Timer 限制);独立 source `powerup_star_cap`;新增 has_invulnerability_source() | AC-8/9;**ADR: #12 refresh 契约 + TR-dam 测试** |
+| [ ] | 6 | 故事6:AIRSTRIKE | 组"enemy"遍历 take_damage(MAX_DAMAGE_PER_HIT, profile=AIRSTRIKE=5) 走完整死亡路径;不碰 explosives;#13 第三档能量(基础10/无连击加成/星级倍率照常);一次 hit-stop 不叠加 | AC-10/11/12/29;**ADR: #13 _grant_kill 第三档** |
+| [ ] | 6 | 故事7:FREEZE | delta 冻结时钟(暂停不流逝);三敌人 _physics_process early-return;**敌弹伤害信号入口守卫**(_try_hit 冻结 return,或 monitoring=false);油桶不冻可引爆;重复拾取重置 | AC-13/14/15/16;**ADR: 冻结守卫方案 + #10 敌人公共接口** |
+| [ ] | 8 | 故事8:Lv2 弹头小爆炸 | 虚拟爆炸实体走 #5 管线(instigator/action_id 继承);直击目标排除出爆炸集;敌人 70px F-7 衰减;油桶仅 0.5r=35px 内引爆 | AC-7 |
+| [ ] | 18 | (HUD 依赖,非本里程碑) | 军功章 0-3 分级、护盾/冻结剩余、拾取飘字、⭐→🛡 转换反馈 | 随 #18 HUD 故事 |
+| [cut] | 19 | 强化选择 UI | 三选一是 roguelite 模型,GDD 已明确 OUT MVP(反幸存者 Anti-Pillar) | — |
+| [x] | — | 道具 GDD | powerups.md Approved(2026-08-31) | — |
 
 ## M3 — 敌人扩充(可与 M2 并行)
 

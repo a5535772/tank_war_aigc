@@ -24,6 +24,7 @@ InputReader="*res://src/core/input/input_reader.gd"
 HitStopManager="*res://src/core/hit_stop_manager.gd"
 ExplosionSystem="*res://src/gameplay/explosions/explosion_system.gd"
 Resources="*res://src/core/resources.gd"
+PowerupDirector="*res://src/gameplay/powerups/powerup_director.gd"
 GameDirector="*res://src/game/game_director.gd"
 
 [display]

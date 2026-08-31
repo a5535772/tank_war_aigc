@@ -18,6 +18,7 @@ func before_each() -> void:
 	_reset_if_present("InputReader")
 	_reset_if_present("HitStopManager")
 	_reset_if_present("Resources")
+	_reset_if_present("PowerupDirector")
 
 
 func after_each() -> void:
