@@ -28,6 +28,9 @@ const SOURCE_STAR_CAP := &"powerup_star_cap"
 var _config: PickupConfig = null
 ## Untyped so tests can inject a scripted RNG stub (duck-typed randf()).
 var _rng = null
+## Alive field pickups in spawn order (oldest first) for MAX_PICKUPS_ALIVE
+## eviction (rule 20). Nodes are owned by Arena; the director only tracks/freees.
+var _active_pickups: Array = []
 var _star_level: int = 0
 ## Freeze clock in ms, delta-accumulator (F-4). 0 = not frozen.
 var _frozen_remaining_ms: float = 0.0
@@ -51,6 +54,16 @@ func _physics_process(delta: float) -> void:
 ## Inject a PickupConfig (production: ConfigCatalog; tests: custom config).
 func set_config(cfg: PickupConfig) -> void:
 	_config = cfg
+
+
+## Test seam alias for set_config (consistent with the other test_ seams).
+func test_set_config(cfg: PickupConfig) -> void:
+	set_config(cfg)
+
+
+## The active PickupConfig (Pickup entities read lifetime/blink from here).
+func get_pickup_config() -> PickupConfig:
+	return _config
 
 
 ## Test seam: inject a deterministic RNG (seeded or a scripted randf() stub).
@@ -205,19 +218,58 @@ func _pick_kind() -> int:
 	return kinds.back()
 
 
+# --- Pickup active list (rule 20) --------------------------------------------
+
+## Called by every Pickup on _ready(). Past max_pickups_alive the OLDEST
+## pickup is evicted (queue_free) — an O(1) FIFO cap (rule 20 / AC-22).
+func register_pickup(pickup: Node) -> void:
+	if not is_instance_valid(pickup):
+		return
+	var cb := _on_pickup_tree_exited.bind(pickup)
+	if not pickup.tree_exited.is_connected(cb):
+		pickup.tree_exited.connect(cb)
+	_active_pickups.append(pickup)
+	while _active_pickups.size() > _config.max_pickups_alive:
+		var oldest: Node = _active_pickups[0]
+		_active_pickups.erase(oldest)
+		if is_instance_valid(oldest):
+			oldest.queue_free()
+
+
+## Number of tracked alive pickups (tests/HUD).
+func get_active_pickup_count() -> int:
+	return _active_pickups.size()
+
+
+## tree_exited carries no args; the node is bound at connect time.
+func _on_pickup_tree_exited(pickup: Node) -> void:
+	_active_pickups.erase(pickup)
+
+
 # --- Lifecycle ----------------------------------------------------------------
 
 ## Full reset: return-to-menu / campaign restart (rule A.7, edge case 13).
-## Story 3/4 also free pickup nodes and player shield sources here.
+## Frees every field pickup (Arena teardown covers level transitions; this is
+## the return-to-menu path where no scene change happens). Story 5 also clears
+## player shield sources here.
 func reset_all() -> void:
 	_star_level = 0
 	_frozen_remaining_ms = 0.0
 	_death_penalty_latched = false
+	if is_inside_tree():
+		for p in get_tree().get_nodes_in_group("pickups"):
+			if is_instance_valid(p):
+				p.queue_free()
+	_active_pickups.clear()
 
 
 ## Test seam: full state reset with fresh defaults (isolated_gut_test hooks
-## this for order-independent runs).
+## this for order-independent runs). Does NOT free scene nodes — test teardown
+## owns the tree; it just drops the tracking list.
 func _test_reset() -> void:
-	reset_all()
+	_star_level = 0
+	_frozen_remaining_ms = 0.0
+	_death_penalty_latched = false
+	_active_pickups.clear()
 	_config = PickupConfig.new()
 	_rng = RandomNumberGenerator.new()

@@ -31,7 +31,7 @@
 |---|---|---|---|---|
 | [x] | 6 | **故事1:PickupConfig + PowerupDirector 骨架** | PickupConfig(BaseConfig)+ validate、autoload(无 class_name、序在 Resources 后)、star_level 状态机、get_star_multiplier 查表、测试缝 test_set_rng/star_level/time_msec、delta 冻结时钟 | AC-1~4/19/27(41 单测全绿,2026-08-31) |
 | [x] | 6 | 故事2:星级倍率接线 | main_weapon 4 轴(damage/cooldown/regen/speed,cooldown+regen 每帧查)、laser 1 轴、resources energy_gain 1 轴;运行时查询不污染共享 config | AC-2/3/6/28(9 单测全绿,2026-08-31) |
-| [ ] | 14 | 故事3:Pickup 实体 + 拾取/寿命 | Area2D("pickups"组、mask 只测玩家层)、body_entered 拾取、delta 寿命+8Hz 闪烁、不被战斗摧毁、MAX_PICKUPS_ALIVE active-list;Arena 生成持有 | AC-21/22/23/24/25 |
+| [x] | 14 | 故事3:Pickup 实体 + 拾取/寿命 | Area2D("pickups"组、mask 只测玩家层)、body_entered 拾取、delta 寿命+闪烁标志、不被战斗摧毁、MAX_PICKUPS_ALIVE active-list(Arena 生成持有在故事4) | AC-21~25/AC-5 清场(11 集成测试全绿,2026-08-31) |
 | [ ] | 14 | 故事4:掉落来源 | Arena 信号定版 `enemy_killed(pos,is_elite,feedback_profile)`;敌 5%/桶 10%(同连锁上限2)/波次保底;wave_drop_overrides 强制 kind;波次道具中央定位+可达性(在 Arena 物理查询);空袭 profile 过滤 | AC-17/18/30;ADR: Arena 信号契约 |
 | [ ] | 6 | 故事5:SHIELD + 满级兜底 | #12 add_invulnerability refresh 契约(语义=remove+add,Timer 限制);独立 source `powerup_star_cap`;新增 has_invulnerability_source() | AC-8/9;**ADR: #12 refresh 契约 + TR-dam 测试** |
 | [ ] | 6 | 故事6:AIRSTRIKE | 组"enemy"遍历 take_damage(MAX_DAMAGE_PER_HIT, profile=AIRSTRIKE=5) 走完整死亡路径;不碰 explosives;#13 第三档能量(基础10/无连击加成/星级倍率照常);一次 hit-stop 不叠加 | AC-10/11/12/29;**ADR: #13 _grant_kill 第三档** |
