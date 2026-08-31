@@ -370,3 +370,21 @@ func test_reset_player_restores_starting_energy_and_clears_combo():
 
 	# Unknown player is a no-op returning false (membership unchanged).
 	assert_false(Resources.reset_player(99), "unknown player reset returns false")
+
+
+# ---------------------------------------------------------------------------
+# Star energy-gain multiplier (#6 power-ups F-1, M2 story 2)
+
+func test_energy_gain_at_star_zero_grants_base_amount():
+	# AC-2: Lv0 energy_gain mult is 1.0 — zero regression.
+	var gained: int = Resources._gain_energy(P1, 10, Resources.EnergySource.NORMAL_KILL, -1)
+	assert_eq(gained, 10)
+	assert_eq(Resources.get_current_energy(P1), 30, "starting 20 + base 10")
+
+
+func test_energy_gain_scaled_by_star_multiplier():
+	# F-1: Lv3 energy_gain mult is 1.30 → round(10*1.30) = 13.
+	PowerupDirector.test_set_star_level(3)
+	var gained: int = Resources._gain_energy(P1, 10, Resources.EnergySource.NORMAL_KILL, -1)
+	assert_eq(gained, 13)
+	assert_eq(Resources.get_current_energy(P1), 33, "starting 20 + scaled 13")

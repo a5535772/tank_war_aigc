@@ -558,3 +558,34 @@ func test_projectile_without_destroy_method_queue_freed():
 	comp.test_press(Vector2.RIGHT)
 	# No crash = pass.
 	assert_true(true, "queue_free fallback doesn't crash")
+
+
+# ---------------------------------------------------------------------------
+# Star multiplier wiring (#6 power-ups F-1, M2 story 2)
+
+func test_beam_damage_at_star_zero_equals_config_base():
+	# AC-2: Lv0 laser mult is 1.0 — beam damage equals config base (65).
+	var comp := await _make_comp()
+	PowerupDirector.test_set_star_level(0)
+	_give_energy_and_assert_ready(100)
+	var e := _enemy(Vector2(200, 0))
+	_stub_physics({}, [{"collider": e}])
+	comp.test_press(Vector2.RIGHT)
+	assert_eq(e.damage_calls.size(), 1)
+	assert_eq(e.damage_calls[0]["damage"], 65, "Lv0 beam damage == config base")
+
+
+func test_beam_damage_scales_with_star_level_and_keeps_config_untouched():
+	# F-1: Lv3 beam-damage mult is 1.45 → round(65*1.45) = 94.
+	var comp := await _make_comp()
+	var cfg := ChargedWeaponConfig.new()
+	comp.test_set_config(cfg)
+	_give_energy_and_assert_ready(100)
+	var e := _enemy(Vector2(200, 0))
+	_stub_physics({}, [{"collider": e}])
+	PowerupDirector.test_set_star_level(3)
+	comp.test_press(Vector2.RIGHT)
+	assert_eq(e.damage_calls.size(), 1)
+	assert_eq(e.damage_calls[0]["damage"], 94, "Lv3 beam damage = round(65*1.45)")
+	# AC-6: the shared config resource is never mutated by star level.
+	assert_eq(cfg.laser_beam_damage, 65)

@@ -384,7 +384,10 @@ func _final_beam_damage(enemy: Node) -> int:
 	# Apply F-8 simplifications: invulnerable/friendly → 0, otherwise full BEAM_DMG.
 	if _is_invulnerable(enemy) or _is_friendly(enemy):
 		return 0
-	return _config.laser_beam_damage
+	# Star multiplier (#6 F-1 LASER_BEAM_DAMAGE axis), read live; the shared
+	# ChargedWeaponConfig resource is never mutated.
+	return int(round(float(_config.laser_beam_damage)
+		* PowerupDirector.get_star_multiplier(PickupConfig.Axis.LASER_BEAM_DAMAGE)))
 
 
 func _submit_damage(target: Node, dmg: int, dtype: int, weakpoint: bool,

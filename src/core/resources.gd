@@ -424,9 +424,14 @@ func _grant_damage(entry: Dictionary) -> void:
 func _gain_energy(player_id: int, amount: int, source: int, action_id: int) -> int:
 	if amount <= 0 or not _player_state.has(player_id):
 		return 0
+	# Star energy-gain multiplier (#6 F-1 ENERGY_GAIN axis): single entry point
+	# for ALL energy sources, so laser charge, Duang charge and airstrike base
+	# energy all scale. Read live; ResourcesConfig is never mutated.
+	var scaled_amount: int = int(round(float(amount)
+		* PowerupDirector.get_star_multiplier(PickupConfig.Axis.ENERGY_GAIN)))
 	var state: Dictionary = _player_state[player_id]
 	var before: int = int(state.energy)
-	state.energy = mini(before + amount, _config.max_energy_overflow)
+	state.energy = mini(before + scaled_amount, _config.max_energy_overflow)
 	var gained: int = int(state.energy) - before
 	if gained > 0:
 		energy_gained.emit(player_id, gained, int(state.energy), source, action_id)

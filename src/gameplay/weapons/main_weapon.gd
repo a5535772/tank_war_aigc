@@ -43,10 +43,12 @@ func _physics_process(delta: float) -> void:
 		return
 	_cooldown = max(0.0, _cooldown - delta)
 
-	# Regen one round per 1/ammo_regen_per_sec seconds.
+	# Regen one round per 1/effective_regen_per_sec seconds. The star
+	# multiplier is re-queried every frame (edge case 16: a mid-regen level-up
+	# speeds up the next round immediately without resetting banked progress).
 	if _ammo < _config.ammo_max:
 		_regen_accum += delta
-		var interval: float = 1.0 / _config.ammo_regen_per_sec
+		var interval: float = 1.0 / get_effective_ammo_regen_per_sec()
 		if _regen_accum >= interval:
 			_regen_accum = 0.0
 			_ammo = mini(_ammo + 1, _config.ammo_max)
@@ -74,10 +76,39 @@ func test_set_config(config: MainGunConfig) -> void:
 	_ammo = config.ammo_max
 
 
+# --- Star-multiplier effective values (#6 F-1) ------------------------------
+# Read live from PowerupDirector at use time; the shared MainGunConfig
+# resource is never mutated (GDD rule 12 / AC-6).
+
+## Effective per-bullet damage = base × star bullet_damage multiplier.
+func get_effective_bullet_damage() -> float:
+	return _config.bullet_damage * _star_mult(PickupConfig.Axis.BULLET_DAMAGE)
+
+
+## Effective bullet speed in px/s = base × star bullet_speed multiplier.
+func get_effective_bullet_speed() -> float:
+	return _config.bullet_speed * _star_mult(PickupConfig.Axis.BULLET_SPEED)
+
+
+## Effective fire interval in seconds = base × star fire_cooldown multiplier
+## (<1 = faster; stamped as the per-shot cooldown).
+func get_effective_fire_cooldown() -> float:
+	return _config.fire_cooldown * _star_mult(PickupConfig.Axis.FIRE_COOLDOWN)
+
+
+## Effective ammo regen rate in rounds/sec = base × star ammo_regen multiplier.
+func get_effective_ammo_regen_per_sec() -> float:
+	return _config.ammo_regen_per_sec * _star_mult(PickupConfig.Axis.AMMO_REGEN_PER_SEC)
+
+
+func _star_mult(axis: int) -> float:
+	return PowerupDirector.get_star_multiplier(axis)
+
+
 func _try_fire(aim_dir: Vector2) -> void:
 	if _cooldown > 0.0 or _ammo <= 0 or _tank == null:
 		return
-	_cooldown = _config.fire_cooldown
+	_cooldown = get_effective_fire_cooldown()
 	_ammo -= 1
 	_regen_accum = 0.0
 
@@ -96,8 +127,8 @@ func _try_fire(aim_dir: Vector2) -> void:
 		firer_player_id = int(_tank.get_player_index())
 	bullet.configure(
 		dir,
-		_config.bullet_speed,
-		_config.bullet_damage,
+		get_effective_bullet_speed(),
+		get_effective_bullet_damage(),
 		_tank,
 		firer_player_id,
 		CombatEventBus.allocate_action_id(),
