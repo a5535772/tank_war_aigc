@@ -13,17 +13,33 @@ extends Node
 
 ## Emitted when star_level changes (level-up or death penalty).
 signal star_level_changed(new_level: int)
-## Emitted when STAR is picked up at max level: the ⭐→🛡 conversion (rule 11).
-## Story 5 wires this to DamageableComponent2D with the independent source.
-signal star_cap_shield_granted(source: StringName, duration_ms: float)
+## Emitted when an invulnerability window is REQUESTED (Director decides; the
+## Arena applies it to the player DamageableComponent2D via add_invulnerability
+## with refresh=true — ADR-0017). Two independent sources: &"powerup_shield"
+## (SHIELD pickup, rule 14) and &"powerup_star_cap" (STAR at max level, rule 11
+## ⭐→🛡 conversion). They time independently and coexist; any one active = safe.
+signal shield_granted(source: StringName, duration_ms: float)
+## Emitted by reset_all(): the Arena must tear down both player shield sources
+## (return-to-menu / campaign restart, AC-5 / edge case 13).
+signal shields_cleared()
 ## Emitted when the world freeze starts (duration in ms).
 signal freeze_started(duration_ms: float)
 ## Emitted once when the freeze clock reaches zero.
 signal freeze_ended()
+## Emitted when a drop is DECIDED (kind + position). Arena instantiates and
+## owns the Pickup node; is_wave_clear marks the center-of-field safe-position
+## drop (rule 17 — Arena runs the rejection-sample placement for those).
+signal pickup_spawn_requested(kind: int, position: Vector2, is_wave_clear: bool)
 
 ## Invulnerability source names (rule 14 / edge case 2).
 const SOURCE_POWERUP_SHIELD := &"powerup_shield"
 const SOURCE_STAR_CAP := &"powerup_star_cap"
+
+## Feedback profile for airstrike kills (GDD rule 15; story 6 canonicalizes it
+## on DamageEvent alongside LASER=4). Used here to filter airstrike drops.
+const FEEDBACK_PROFILE_AIRSTRIKE := 5
+## player_lifecycle_changed state for respawn (CombatEventBus contract).
+const LIFECYCLE_RESPAWNED := 3
 
 var _config: PickupConfig = null
 ## Untyped so tests can inject a scripted RNG stub (duck-typed randf()).
@@ -36,6 +52,8 @@ var _star_level: int = 0
 var _frozen_remaining_ms: float = 0.0
 ## Death-event idempotency latch (rule 10): one penalty per life.
 var _death_penalty_latched: bool = false
+## Per-explosion-chain drop counts: action_id → drops produced (F-3 cap).
+var _chain_drops: Dictionary = {}
 
 
 func _ready() -> void:
@@ -43,6 +61,16 @@ func _ready() -> void:
 		_config = PickupConfig.new()
 	if _rng == null:
 		_rng = RandomNumberGenerator.new()
+	# Drop-source subscriptions (ADR-0016: the bus DamageEvent already carries
+	# feedback_profile / is_player_target / position — no Arena kill signal).
+	_connect_once(CombatEventBus.combat_entity_died, _on_combat_entity_died)
+	_connect_once(CombatEventBus.explosion_detonated, _on_explosion_detonated)
+	_connect_once(CombatEventBus.player_lifecycle_changed, _on_player_lifecycle_changed)
+
+
+func _connect_once(sig: Signal, cb: Callable) -> void:
+	if not sig.is_connected(cb):
+		sig.connect(cb)
 
 
 func _physics_process(delta: float) -> void:
@@ -115,7 +143,7 @@ func apply_pickup(kind: int, _player_id: int = 0) -> void:
 		PickupConfig.PickupKind.FREEZE:
 			_apply_freeze()
 		PickupConfig.PickupKind.SHIELD:
-			pass # Story 5: invulnerability refresh contract (ADR with #12).
+			shield_granted.emit(SOURCE_POWERUP_SHIELD, _config.shield_duration_sec * 1000.0)
 		PickupConfig.PickupKind.AIRSTRIKE:
 			pass # Story 6: execute normal enemies, #13 third energy tier.
 		_:
@@ -128,7 +156,7 @@ func _apply_star() -> void:
 		star_level_changed.emit(_star_level)
 	else:
 		# Rule 11: no reroll at cap — convert to a short independent shield.
-		star_cap_shield_granted.emit(SOURCE_STAR_CAP, _config.star_cap_shield_sec * 1000.0)
+		shield_granted.emit(SOURCE_STAR_CAP, _config.star_cap_shield_sec * 1000.0)
 
 
 ## Player death hook (rule 10). Idempotent per life: multiple lethal damage
@@ -246,6 +274,67 @@ func _on_pickup_tree_exited(pickup: Node) -> void:
 	_active_pickups.erase(pickup)
 
 
+# --- Drop sources (rule 17-18, F-3; ADR-0016) --------------------------------
+
+## Called by Arena on wave clear. Indices are 0-based (GDD override keys are
+## 1-based, matching a human-facing campaign numbering). Always produces one
+## drop: a forced kind from wave_drop_overrides, otherwise a weight roll.
+func on_wave_cleared(level_index_0based: int, wave_index_0based: int) -> void:
+	var key := Vector2i(level_index_0based + 1, wave_index_0based + 1)
+	var kind: int = _config.wave_drop_overrides.get(key, _pick_kind())
+	# Position is Arena's job (autoload has no arena geometry) — zero sentinel.
+	pickup_spawn_requested.emit(kind, Vector2.ZERO, true)
+
+
+func _on_combat_entity_died(event: DamageEvent) -> void:
+	if event.is_player_target:
+		# Player death routes to the star penalty (rule 10); never a pickup.
+		notify_player_died()
+		return
+	if not event.is_killing_blow:
+		return
+	# Rule 15: airstrike-executed enemies do not roll drops (kills the
+	# airstrike → loot → airstrike positive loop).
+	if event.feedback_profile == FEEDBACK_PROFILE_AIRSTRIKE:
+		return
+	# M3 seam: elites force a drop (drop_chance_elite=1.0). The elite flag is
+	# not on DamageEvent yet (enemy interface ADR, M3); until then always use
+	# the normal-enemy chance.
+	var is_elite := false
+	var chance: float = _config.drop_chance_elite if is_elite else _config.drop_chance_normal_enemy
+	if _should_drop(chance):
+		pickup_spawn_requested.emit(_pick_kind(), _death_position(event), false)
+
+
+func _on_explosion_detonated(event) -> void:
+	# Each detonating barrel rolls independently, but one chain (same
+	# action_id) never produces more than max_drops_per_chain (rule 17).
+	var produced: int = int(_chain_drops.get(event.action_id, 0))
+	if produced >= _config.max_drops_per_chain:
+		return
+	if not _should_drop(_config.drop_chance_barrel):
+		return
+	_chain_drops[event.action_id] = produced + 1
+	pickup_spawn_requested.emit(_pick_kind(), event.position, false)
+
+
+func _on_player_lifecycle_changed(_player_id: int, state: int) -> void:
+	if state == LIFECYCLE_RESPAWNED:
+		notify_player_respawned()
+
+
+## Resolve a drop position from a death event: hit position first, then the
+## dead node's transform if the hit point wasn't populated.
+func _death_position(event: DamageEvent) -> Vector2:
+	if event.hit_position.length_squared() > 0.0001:
+		return event.hit_position
+	if event.target_id >= 0:
+		var node = instance_from_id(event.target_id)
+		if node is Node2D and is_instance_valid(node):
+			return (node as Node2D).global_position
+	return Vector2.ZERO
+
+
 # --- Lifecycle ----------------------------------------------------------------
 
 ## Full reset: return-to-menu / campaign restart (rule A.7, edge case 13).
@@ -256,6 +345,11 @@ func reset_all() -> void:
 	_star_level = 0
 	_frozen_remaining_ms = 0.0
 	_death_penalty_latched = false
+	_chain_drops.clear()
+	# Ask the Arena to strip the player's powerup shield sources (AC-5). Scene
+	# transitions already free the component; this covers the no-scene-change
+	# restart path.
+	shields_cleared.emit()
 	if is_inside_tree():
 		for p in get_tree().get_nodes_in_group("pickups"):
 			if is_instance_valid(p):
@@ -271,5 +365,6 @@ func _test_reset() -> void:
 	_frozen_remaining_ms = 0.0
 	_death_penalty_latched = false
 	_active_pickups.clear()
+	_chain_drops.clear()
 	_config = PickupConfig.new()
 	_rng = RandomNumberGenerator.new()

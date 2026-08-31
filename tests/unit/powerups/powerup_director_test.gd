@@ -68,10 +68,30 @@ func test_apply_star_at_cap_keeps_level_and_requests_cap_shield() -> void:
 	_d.apply_pickup(PickupConfigScript.PickupKind.STAR)
 	# Assert: level stays at max …
 	assert_eq(_d.get_star_level(), 3)
-	# … and the ⭐→🛡 conversion fires with the independent source and the
-	# configured STAR_CAP_SHIELD_SEC duration (story 5 wires it to the player).
-	assert_signal_emitted_with_parameters(_d, "star_cap_shield_granted",
+	# … and the ⭐→🛡 conversion fires shield_granted with the INDEPENDENT source
+	# and the configured star_cap_shield_sec duration (Arena wires it to the
+	# player DamageableComponent2D, ADR-0017).
+	assert_signal_emitted_with_parameters(_d, "shield_granted",
 		[&"powerup_star_cap", 3000.0])
+
+
+func test_apply_shield_requests_shield_window_with_shield_source() -> void:
+	# Rule 14: SHIELD pickup → powerup_shield window of shield_duration_sec (6s).
+	# Act
+	_d.apply_pickup(PickupConfigScript.PickupKind.SHIELD)
+	# Assert
+	assert_signal_emitted_with_parameters(_d, "shield_granted",
+		[&"powerup_shield", 6000.0])
+
+
+func test_reset_all_emits_shields_cleared() -> void:
+	# AC-5/edge 13: return-to-menu / campaign restart must also strip the
+	# player's two shield sources (Arena tears them down on the signal).
+	# Act
+	watch_signals(_d)
+	_d.reset_all()
+	# Assert
+	assert_signal_emitted(_d, "shields_cleared")
 
 
 func test_star_level_changed_signal_emits_on_level_up() -> void:

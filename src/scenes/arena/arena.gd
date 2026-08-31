@@ -24,6 +24,7 @@ const TURRET_SCENE := preload("res://src/gameplay/enemies/red_turret.tscn")
 const ENEMY_TANK_SCENE := preload("res://src/gameplay/enemies/enemy_tank.tscn")
 const BOMBER_SCENE := preload("res://src/gameplay/enemies/bomber.tscn")
 const HUD_SCENE := preload("res://src/scenes/ui/hud.tscn")
+const PICKUP_SCENE := preload("res://src/gameplay/powerups/pickup.tscn")
 const ExplosiveComponent = preload("res://src/gameplay/explosions/explosive_component.gd")
 const ExplosionEvent = preload("res://src/gameplay/explosions/explosion_event.gd")
 # Purchased licensed SFX (aigei.com) — proprietary, private-repo only. Reused
@@ -81,6 +82,11 @@ var _enemies_remaining: int = 0
 var _duang_state: int = 0
 var _laser_ready: bool = false
 var _wave_spawn_points: Array[Vector2] = []
+
+# Pickup placement (#14): the Director decides kind/timing via signals; the
+# Arena owns the nodes and the physics-space placement (rule 18-19, ADR-0016).
+var _pickup_planner := PickupSpawnPlanner.new()
+var _pickup_rng := RandomNumberGenerator.new()
 
 # The level this arena instance is playing, injected by GameDirector.
 var _level: LevelDefinition
@@ -337,6 +343,7 @@ func _start_waves() -> void:
 	_wave_manager.name = "WaveManager"
 	add_child(_wave_manager)
 	_wave_manager.wave_started.connect(_on_wave_started)
+	_wave_manager.wave_completed.connect(_on_wave_completed)
 	_wave_manager.spawn_requested.connect(_on_spawn_requested)
 	_wave_manager.setup(_level.waves, _wave_spawn_points)
 	_wave_manager.start()
@@ -485,6 +492,9 @@ func _wire_signals() -> void:
 		_laser.laser_ready_changed.connect(_on_laser_ready_changed)
 	Resources.energy_gained.connect(_on_energy_gained)
 	Resources.combo_updated.connect(_on_combo_updated)
+	PowerupDirector.pickup_spawn_requested.connect(_on_pickup_spawn_requested)
+	PowerupDirector.shield_granted.connect(_on_shield_granted)
+	PowerupDirector.shields_cleared.connect(_on_shields_cleared)
 
 
 func _sync_hud() -> void:
@@ -1060,6 +1070,56 @@ func _spawn_explosion_vfx(pos: Vector2, radius: float, _core: Color, _mid: Color
 func _on_explosion_detonated(event: ExplosionEvent) -> void:
 	_spawn_explosion_vfx(event.position, event.explosion_radius,
 		C_EXPL_CORE, C_EXPL_MID, C_EXPL_EDGE)
+
+
+# --- Power-up drops (#14; ADR-0016) ------------------------------------------
+# The PowerupDirector (autoload, no arena geometry) DECIDES that/what drops and
+# emits pickup_spawn_requested; the Arena owns instantiation and placement.
+
+## WaveManager hook: every cleared wave guarantees exactly one drop (rule 17).
+## GDD override keys are 1-based; the Director converts from these 0-based
+## campaign indices.
+func _on_wave_completed(wave_index: int) -> void:
+	PowerupDirector.on_wave_cleared(
+		GameDirector.get_current_level_index(), wave_index)
+
+
+## Director hook: instantiate the Pickup. Kill/barrel drops land at the event
+## position (already walkable); wave-clear drops are rejection-sampled into the
+## center disk — away from the player and clear of wall geometry (rule 18).
+func _on_pickup_spawn_requested(kind: int, pos: Vector2, is_wave_clear: bool) -> void:
+	var cfg: PickupConfig = PowerupDirector.get_pickup_config()
+	var spawn_pos := pos
+	if is_wave_clear:
+		var player_pos := _tank.global_position if is_instance_valid(_tank) else Vector2.ZERO
+		spawn_pos = _pickup_planner.sample_wave_position(
+			Vector2.ZERO, cfg.wave_spawn_center_radius_px, cfg.pickup_spawn_clear_px,
+			player_pos, get_world_2d().direct_space_state, _pickup_rng)
+	# Rule 19: overlapping pickups nudge apart instead of merging. Checked
+	# BEFORE adding the new node so it never collides with itself.
+	spawn_pos = _pickup_planner.nudge_off_pickups(
+		spawn_pos, get_tree().get_nodes_in_group("pickups"), _pickup_rng)
+	var pickup: Area2D = PICKUP_SCENE.instantiate()
+	add_child(pickup)
+	pickup.global_position = spawn_pos
+	pickup.configure(kind)
+
+
+## Director hook: apply a requested invulnerability window to the player
+## (SHIELD pickup + max-level ⭐→🛡 conversion). refresh=true so a re-pickup
+## mid-window resets to the full duration (ADR-0017). Damage is immune while
+## knockback still shoves (DamageableComponent2D tier-C path).
+func _on_shield_granted(source: StringName, duration_ms: float) -> void:
+	if _damageable != null:
+		_damageable.add_invulnerability(int(round(duration_ms)), source, true)
+
+
+## Director hook: return-to-menu / campaign restart strips both powerup shield
+## sources from the player (AC-5; scene teardown frees the timers otherwise).
+func _on_shields_cleared() -> void:
+	if _damageable != null:
+		_damageable.remove_invulnerability(PowerupDirector.SOURCE_POWERUP_SHIELD)
+		_damageable.remove_invulnerability(PowerupDirector.SOURCE_STAR_CAP)
 
 
 func _on_projectile_impacted(pos: Vector2, normal: Vector2, from_player: bool) -> void:

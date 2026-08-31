@@ -114,6 +114,61 @@ func test_same_source_invulnerability_does_not_refresh():
 		"same-source re-add must not extend the original 100ms window")
 
 
+func test_refresh_true_resets_same_source_window_to_full_duration():
+	# ADR-0017 / GDD rule 14: refresh=true means remove+add — the window resets
+	# to the FULL new duration even mid-window (Timer.wait_time edits do not
+	# restart a running cycle, hence remove+add rather than extend).
+	var comp := await _make_damageable(100)
+	comp.add_invulnerability(1000, &"powerup_shield")
+	await get_tree().create_timer(0.25).timeout  # ~750ms left of the 1000ms
+	comp.add_invulnerability(5000, &"powerup_shield", true)
+	var remaining: int = comp.get_invulnerability_remaining_ms(&"powerup_shield")
+	assert_almost_eq(float(remaining), 5000.0, 200.0,
+		"refresh must reset the window to the full new duration, not extend")
+	# Past the ORIGINAL window the entity must still be invulnerable.
+	await get_tree().create_timer(0.9).timeout
+	assert_true(comp.is_invulnerable(), "refreshed window must outlast the original 1000ms")
+
+
+func test_refresh_true_does_not_touch_other_sources():
+	# powerup_shield and powerup_star_cap are independent windows (GDD rule 11):
+	# refreshing one must not reset or shorten the other.
+	var comp := await _make_damageable(100)
+	comp.add_invulnerability(6000, &"powerup_shield")
+	comp.add_invulnerability(3000, &"powerup_star_cap")
+	await get_tree().create_timer(0.2).timeout
+	comp.add_invulnerability(6000, &"powerup_shield", true)
+	var cap_remaining: int = comp.get_invulnerability_remaining_ms(&"powerup_star_cap")
+	assert_almost_eq(float(cap_remaining), 2800.0, 300.0,
+		"refreshing powerup_shield must not reset the independent powerup_star_cap timer")
+
+
+func test_refresh_true_emits_started_but_not_ended():
+	# No invincibility gap (VFX restarts on started; an ended flash would read
+	# as the shield dropping for one frame).
+	var comp := await _make_damageable(100)
+	watch_signals(comp)
+	comp.add_invulnerability(2000, &"powerup_shield")
+	comp.add_invulnerability(2000, &"powerup_shield", true)
+	# started: twice (initial + refresh); ended: never (the window never lapsed).
+	assert_signal_emit_count(comp, "invincibility_started", 2)
+	assert_signal_emit_count(comp, "invincibility_ended", 0)
+
+
+func test_has_invulnerability_source_reports_per_source():
+	# New #12 seam (GDD AC-8): per-source query, not just the global is_invulnerable.
+	var comp := await _make_damageable(100)
+	assert_false(comp.has_invulnerability_source(&"powerup_shield"),
+		"no source before any add")
+	comp.add_invulnerability(300, &"powerup_shield")
+	assert_true(comp.has_invulnerability_source(&"powerup_shield"))
+	assert_false(comp.has_invulnerability_source(&"powerup_star_cap"),
+		"other sources must not report active")
+	await get_tree().create_timer(0.45).timeout
+	assert_false(comp.has_invulnerability_source(&"powerup_shield"),
+		"source clears when its window expires")
+
+
 func test_friendly_fire_blocked_same_player():
 	var comp := await _make_damageable(100, true)
 	var firer := _Dummy.new()

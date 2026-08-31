@@ -177,3 +177,19 @@ func test_validate_rejects_unknown_kind_in_wave_overrides() -> void:
 	var c := _valid()
 	c.wave_drop_overrides = {Vector2i(2, 1): 99}
 	_assert_invalid(c, "wave_drop_overrides")
+
+
+func test_validate_rejects_non_positive_wave_spawn_center_radius() -> void:
+	var c := _valid()
+	c.wave_spawn_center_radius_px = 0.0
+	_assert_invalid(c, "wave_spawn_center_radius_px")
+
+
+func test_validate_rejects_center_radius_smaller_than_clear_distance() -> void:
+	# A center disk smaller than the player-clear distance can never accept a
+	# candidate — sampling would always fall back to center (which itself can be
+	# inside the clear zone). Reject it at config load.
+	var c := _valid()
+	c.pickup_spawn_clear_px = 300.0
+	c.wave_spawn_center_radius_px = 200.0
+	_assert_invalid(c, "wave_spawn_center_radius_px")

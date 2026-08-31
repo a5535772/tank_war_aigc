@@ -243,15 +243,28 @@ func take_damage(
 
 
 ## Add an invulnerability window for [source]. Same-source repeat calls do NOT
-## refresh/extend an active window (TR-dam-004).
-func add_invulnerability(duration_ms: int, source: StringName) -> void:
+## refresh/extend an active window (TR-dam-004) — UNLESS [refresh] is true
+## (ADR-0017, power-up shields): then the active window is silently torn down
+## (no invincibility_ended — the shield never lapsed, VFX must not flash off)
+## and re-added for the full [duration_ms]. Editing a running Timer's wait_time
+## does NOT restart its cycle, so refresh is a stop/free/re-create, not an
+## extension. Independent sources never interact (shield + star-cap + duang
+## coexist; any one active means invulnerable).
+func add_invulnerability(duration_ms: int, source: StringName, refresh: bool = false) -> void:
 	# Presence in the map means active: the timeout callback (and
 	# remove_invulnerability) erase the source, so no is_active()/time_left probe
 	# is needed (Timer has no is_active() in Godot 4).
 	if _invulnerable_timers.has(source):
 		var existing: Timer = _invulnerable_timers[source]
 		if is_instance_valid(existing):
-			return
+			if not refresh:
+				return
+			# Silent teardown: stop/free the old window WITHOUT emitting
+			# invincibility_ended (the fresh add below emits started, so VFX
+			# sees a clean restart with no one-frame "shield down" flash).
+			existing.stop()
+			existing.queue_free()
+			_invulnerable_timers.erase(source)
 	var timer := Timer.new()
 	timer.autostart = false
 	timer.wait_time = duration_ms / 1000.0
@@ -277,6 +290,15 @@ func remove_invulnerability(source: StringName) -> void:
 ## True if any invulnerability source is active.
 func is_invulnerable() -> bool:
 	return _get_active_invulnerability_source() != &""
+
+
+## True if [source]'s invulnerability window is currently active (ADR-0017;
+## per-source query used by power-up shield feedback/HUD).
+func has_invulnerability_source(source: StringName) -> bool:
+	if not _invulnerable_timers.has(source):
+		return false
+	var timer: Timer = _invulnerable_timers[source]
+	return is_instance_valid(timer)
 
 
 ## Remaining invulnerability time for [source] in ms, or 0 if not active.

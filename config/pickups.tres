@@ -34,4 +34,5 @@ Vector2i(1, 1): 0,
 Vector2i(3, 2): 2
 }
 pickup_spawn_clear_px = 200.0
+wave_spawn_center_radius_px = 300.0
 max_pickups_alive = 8

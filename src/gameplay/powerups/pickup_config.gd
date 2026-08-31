@@ -90,6 +90,11 @@ enum Axis {
 }
 ## Min px between a wave-clear pickup and the player (anti face-drop).
 @export var pickup_spawn_clear_px: float = 200.0
+## Radius of the center disk (around the arena center) that wave-clear pickups
+## are rejection-sampled inside (rule 18: "center of the field, jittered").
+## Must be >= pickup_spawn_clear_px (otherwise no candidate can ever pass and
+## every wave drop falls back to the exact center).
+@export var wave_spawn_center_radius_px: float = 300.0
 ## Soft cap on simultaneously alive pickups; oldest is evicted past it.
 @export var max_pickups_alive: int = 8
 
@@ -163,6 +168,10 @@ func validate() -> Array[String]:
 	# --- Spawn / alive limits ---
 	if pickup_spawn_clear_px <= 0.0:
 		errors.append("pickup_spawn_clear_px must be > 0")
+	if wave_spawn_center_radius_px <= 0.0:
+		errors.append("wave_spawn_center_radius_px must be > 0")
+	elif wave_spawn_center_radius_px < pickup_spawn_clear_px:
+		errors.append("wave_spawn_center_radius_px must be >= pickup_spawn_clear_px (no candidate could ever pass)")
 	if max_pickups_alive < 1:
 		errors.append("max_pickups_alive must be >= 1")
 
