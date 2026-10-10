@@ -32,6 +32,10 @@ signal combo_updated(player_id: int, combo_count: int, combo_mult: float)
 signal energy_state_changed(player_id: int, in_combat: bool, is_overflowing: bool)
 
 const LASER_BEAM_FEEDBACK_PROFILE := 4
+## Airstrike (#6 rule 15) energy tier: flat normal-kill base per executed enemy,
+## no combo growth, no chain/close/weakpoint/ram bonuses, no assist. The star
+## ENERGY_GAIN multiplier still applies inside _gain_energy (ADR-0018).
+const AIRSTRIKE_FEEDBACK_PROFILE := 5
 const _KIND_DAMAGE := "damage"
 const _KIND_DEATH := "death"
 const _KIND_DUANG := "duang_parry"
@@ -332,6 +336,16 @@ func _grant_kill(entry: Dictionary, duang_actions: Dictionary = {}) -> void:
 	var player_id: int = event.instigator_player_id
 	if player_id == -1 or not _player_state.has(player_id):
 		return
+	if event.feedback_profile == AIRSTRIKE_FEEDBACK_PROFILE:
+		# #6 rule 15 airstrike tier: a FLAT normal-kill base per executed enemy.
+		# No combo growth, no chain/close/weakpoint/ram bonuses, no assist
+		# shares. The star ENERGY_GAIN multiplier still applies inside
+		# _gain_energy (ADR-0018).
+		var airstrike_state: Dictionary = _player_state[player_id]
+		airstrike_state.last_gain_ms = _now_ms
+		_gain_energy(player_id, _config.energy_normal_kill_reward,
+			EnergySource.NORMAL_KILL, int(entry.action_id))
+		return
 	var state: Dictionary = _player_state[player_id]
 
 	# CR-1: a Duang parry that results in this kill owns the reward for the
@@ -392,6 +406,10 @@ func _grant_kill(entry: Dictionary, duang_actions: Dictionary = {}) -> void:
 func _grant_damage(entry: Dictionary) -> void:
 	var event: DamageEvent = entry.event
 	if event.feedback_profile == LASER_BEAM_FEEDBACK_PROFILE:
+		return
+	if event.feedback_profile == AIRSTRIKE_FEEDBACK_PROFILE:
+		# Airstrikes pay the flat per-KILL base only; elites that survive the
+		# heavy hit (rule 15, M3 seam) grant no non-kill damage energy.
 		return
 	# Damage events that are killing blows are handled as kills; skip the
 	# non-kill damage reward for those (CR-1 highest-priority applies).

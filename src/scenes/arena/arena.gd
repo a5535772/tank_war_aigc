@@ -495,6 +495,7 @@ func _wire_signals() -> void:
 	PowerupDirector.pickup_spawn_requested.connect(_on_pickup_spawn_requested)
 	PowerupDirector.shield_granted.connect(_on_shield_granted)
 	PowerupDirector.shields_cleared.connect(_on_shields_cleared)
+	PowerupDirector.airstrike_requested.connect(_on_airstrike_requested)
 
 
 func _sync_hud() -> void:
@@ -1120,6 +1121,25 @@ func _on_shields_cleared() -> void:
 	if _damageable != null:
 		_damageable.remove_invulnerability(PowerupDirector.SOURCE_POWERUP_SHIELD)
 		_damageable.remove_invulnerability(PowerupDirector.SOURCE_STAR_CAP)
+
+
+## Director hook (rule 15 / ADR-0018): execute the AIRSTRIKE. The Director only
+## decides; the Arena owns the player node (instigator) and the scene tree, so
+## it allocates one shared action_id and runs the stateless executor. Normal
+## enemies take DamageConfig.max_damage_per_hit (lethal, clamped by the
+## component anyway); elites take the flat pickup-config heavy hit (M3 seam:
+## no elite predicate in the MVP, so every enemy is executed). Wave counting,
+## energy (flat #13 third tier), the profile-5 drop filter and the merged
+## EXPLOSION hit-stop all engage through the normal damage pipeline.
+func _on_airstrike_requested() -> void:
+	if not is_instance_valid(_tank):
+		return
+	var pickup_cfg: PickupConfig = PowerupDirector.get_pickup_config()
+	var damage_cfg = ConfigCatalog.get_typed(&"damage", DamageConfig) as DamageConfig
+	var lethal_amount: float = damage_cfg.max_damage_per_hit if damage_cfg != null else 999.0
+	var action_id := CombatEventBus.allocate_action_id()
+	AirstrikeExecutor.execute(self, _tank, action_id,
+		lethal_amount, pickup_cfg.airstrike_heavy_damage)
 
 
 func _on_projectile_impacted(pos: Vector2, normal: Vector2, from_player: bool) -> void:

@@ -203,6 +203,70 @@ func test_duang_parry_still_allows_chain_bonus_on_same_action():
 
 
 # ---------------------------------------------------------------------------
+# Airstrike energy tier (#6 power-ups rule 15 / ADR-0018): flat 10 per kill,
+# NO combo growth, NO chain/close/weakpoint/ram bonuses, NO assist; the star
+# ENERGY_GAIN multiplier still applies via the single _gain_energy entry.
+
+const AIRSTRIKE_PROFILE := 5
+
+
+func test_airstrike_kills_grant_flat_ten_each_without_combo():
+	watch_signals(Resources)
+	for i in 3:
+		CombatEventBus.combat_entity_died.emit(_kill_event(999.0, P1, false,
+			Vector2.ZERO, Vector2(i * 100, 0), -1, false, AIRSTRIKE_PROFILE))
+	_settle()
+	assert_eq(Resources.get_current_energy(P1), 50,
+		"20 start + 3 airstrike kills at a FLAT 10 each = 50 (no combo scaling)")
+	assert_eq(Resources.get_combo_count(P1), 0, "airstrike kills must not advance combo")
+	assert_signal_emit_count(Resources, "combo_updated", 0,
+		"airstrike kills must not emit combo_updated")
+
+
+func test_airstrike_ignores_ram_close_range_and_weakpoint_flags():
+	# Even when the event is RAM-typed, point-blank and weakpoint-flagged, the
+	# airstrike tier pays the flat normal-kill base (10), never the bonus tiers.
+	CombatEventBus.combat_entity_died.emit(_kill_event(999.0, P1, true,
+		Vector2(10, 0), Vector2.ZERO, -1, true, AIRSTRIKE_PROFILE))
+	_settle()
+	assert_eq(Resources.get_current_energy(P1), 30, "airstrike pays flat 10 regardless of kill context")
+	assert_eq(Resources.get_combo_count(P1), 0)
+
+
+func test_airstrike_batch_kills_get_no_chain_bonus():
+	var batch := CombatEventBus.allocate_batch_id()
+	for tid in [1, 2, 3, 4]:
+		var e := _kill_event(999.0, P1, false, Vector2.ZERO,
+			Vector2(tid * 10, 0), batch, false, AIRSTRIKE_PROFILE)
+		e.target_id = tid
+		CombatEventBus.combat_entity_died.emit(e)
+	_settle()
+	# 20 + 4*10 flat; no +5 chain bonus per kill, no combo multiplier.
+	assert_eq(Resources.get_current_energy(P1), 60,
+		"airstrike batch kills pay flat 10 each — chain bonus and combo do not apply")
+
+
+func test_airstrike_energy_scales_with_star_multiplier():
+	PowerupDirector.test_set_star_level(3)  # ENERGY_GAIN x1.3
+	for i in 2:
+		CombatEventBus.combat_entity_died.emit(_kill_event(999.0, P1, false,
+			Vector2.ZERO, Vector2(i * 100, 0), -1, false, AIRSTRIKE_PROFILE))
+	_settle()
+	# 20 + 2 * round(10 * 1.3)=13 = 46.
+	assert_eq(Resources.get_current_energy(P1), 46,
+		"star ENERGY_GAIN multiplier applies to airstrike base energy")
+	assert_eq(Resources.get_combo_count(P1), 0)
+
+
+func test_airstrike_non_kill_damage_grants_no_energy():
+	# Elites survive the airstrike (heavy 50 damage); such non-killing events
+	# must pay zero NORMAL_DAMAGE energy.
+	CombatEventBus.combat_damage_resolved.emit(_damage_event(50.0, false, false, -1, AIRSTRIKE_PROFILE))
+	_settle()
+	assert_eq(Resources.get_current_energy(P1), 20, "survived airstrike hits grant no energy")
+
+
+# ---------------------------------------------------------------------------
 # Non-kill rewards / cooldown
 
 func test_normal_damage_grants_one_energy():

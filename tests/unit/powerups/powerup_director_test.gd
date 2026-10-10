@@ -84,6 +84,15 @@ func test_apply_shield_requests_shield_window_with_shield_source() -> void:
 		[&"powerup_shield", 6000.0])
 
 
+func test_apply_airstrike_emits_airstrike_requested() -> void:
+	# Rule 15: AIRSTRIKE pickup → the Arena (which owns the player node and the
+	# scene tree) executes the strike; the Director only decides (ADR-0018).
+	# Act
+	_d.apply_pickup(PickupConfigScript.PickupKind.AIRSTRIKE)
+	# Assert
+	assert_signal_emitted(_d, "airstrike_requested")
+
+
 func test_reset_all_emits_shields_cleared() -> void:
 	# AC-5/edge 13: return-to-menu / campaign restart must also strip the
 	# player's two shield sources (Arena tears them down on the signal).

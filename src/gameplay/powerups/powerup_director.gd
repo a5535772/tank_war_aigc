@@ -30,6 +30,10 @@ signal freeze_ended()
 ## owns the Pickup node; is_wave_clear marks the center-of-field safe-position
 ## drop (rule 17 — Arena runs the rejection-sample placement for those).
 signal pickup_spawn_requested(kind: int, position: Vector2, is_wave_clear: bool)
+## Emitted when an AIRSTRIKE pickup is collected (rule 15). The Director decides
+## but does not execute: the Arena owns the player node and scene tree, so it
+## allocates the action_id and runs AirstrikeExecutor (ADR-0018).
+signal airstrike_requested()
 
 ## Invulnerability source names (rule 14 / edge case 2).
 const SOURCE_POWERUP_SHIELD := &"powerup_shield"
@@ -145,7 +149,9 @@ func apply_pickup(kind: int, _player_id: int = 0) -> void:
 		PickupConfig.PickupKind.SHIELD:
 			shield_granted.emit(SOURCE_POWERUP_SHIELD, _config.shield_duration_sec * 1000.0)
 		PickupConfig.PickupKind.AIRSTRIKE:
-			pass # Story 6: execute normal enemies, #13 third energy tier.
+			# Rule 15: execution lives in the Arena (scene-tree ownership);
+			# one signal = one strike with a shared action_id (ADR-0018).
+			airstrike_requested.emit()
 		_:
 			push_warning("PowerupDirector: unknown pickup kind %d" % kind)
 
