@@ -25,6 +25,7 @@ HitStopManager="*res://src/core/hit_stop_manager.gd"
 ExplosionSystem="*res://src/gameplay/explosions/explosion_system.gd"
 Resources="*res://src/core/resources.gd"
 GameDirector="*res://src/game/game_director.gd"
+MusicManager="*res://src/core/audio/music_manager.gd"
 
 [display]
 
