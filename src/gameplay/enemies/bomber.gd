@@ -63,6 +63,9 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if _dead or _config == null:
 		return
+	# World freeze (powerups rule 16): the bomber halts and cannot ram.
+	if PowerupDirector.is_world_frozen():
+		return
 	_acquire_target()
 	if _target == null or not is_instance_valid(_target):
 		move_and_slide()

@@ -16,6 +16,9 @@ var _aux: Array[Node2D] = []
 
 func after_each() -> void:
 	super()
+	# Freeze lives on the shared PowerupDirector autoload — thaw it so a frozen
+	# state can never leak into another test file.
+	PowerupDirector.test_set_time_msec(0.0)
 	for t in _tanks:
 		if is_instance_valid(t):
 			t.free()
@@ -286,3 +289,19 @@ func test_patrol_stuck_counter_resets_without_wall_contact() -> void:
 	t._update_patrol_stuck(false, 0.016)
 	assert_eq(t._stuck_frame_count, 0,
 		"no wall contact must clear the stuck counter")
+
+
+func test_enemy_tank_frozen_skips_behavior() -> void:
+	# Rule 16 (story 7): a frozen tank must not chase, aim, or fire. The fire
+	# timer has to hold still (no _update_chase) and the turret must not turn.
+	var t := _los_tank(Vector2(0.0, 300.0))
+	t._fire_timer = 1.0
+	t._aim = 0.0
+
+	PowerupDirector.test_set_time_msec(5000.0)
+	t._physics_process(0.016)
+
+	assert_almost_eq(t._fire_timer, 1.0, 0.0001,
+		"a frozen tank must not decrement its fire timer")
+	assert_almost_eq(t._aim, 0.0, 0.001,
+		"a frozen tank must not turn its turret toward the player")

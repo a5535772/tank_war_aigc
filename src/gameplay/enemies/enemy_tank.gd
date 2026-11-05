@@ -84,6 +84,9 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if _dead or _config == null:
 		return
+	# World freeze (powerups rule 16): enemies halt — no patrol/chase/aim/fire.
+	if PowerupDirector.is_world_frozen():
+		return
 	_acquire_target()
 	match _state:
 		State.PATROL:

@@ -19,6 +19,9 @@ func after_each() -> void:
 		if is_instance_valid(n):
 			n.free()
 	_aux.clear()
+	# Freeze lives on the shared PowerupDirector autoload — thaw it so a frozen
+	# state can never leak into another test file.
+	PowerupDirector.test_set_time_msec(0.0)
 	super()
 
 
@@ -47,6 +50,18 @@ func _flying_bullet(instigator: Node) -> Bullet:
 	(b as Bullet).configure(
 		Vector2.RIGHT, 950.0, 18.0, instigator,
 		-1, -1, 0, 0, false, 1.6)
+	return b as Bullet
+
+
+func _player_bullet(instigator: Node) -> Bullet:
+	var b: Node2D = BULLET_SCENE.instantiate() as Node2D
+	add_child(b)
+	_aux.append(b)
+	# Player-owned round (instigator_player_id = 0) — survives the freeze,
+	# unlike enemy fire.
+	(b as Bullet).configure(
+		Vector2.RIGHT, 950.0, 18.0, instigator,
+		0, -1, 0, 0, false, 1.6)
 	return b as Bullet
 
 
@@ -82,3 +97,50 @@ func test_bullet_deals_damage_after_instigator_freed() -> void:
 
 	assert_eq(_comp_of(target).current_health, 82,
 		"a round whose firer was freed must still resolve its damage")
+
+
+func test_enemy_bullet_frozen_does_not_move() -> void:
+	var firer := Node2D.new()
+	add_child(firer)
+	_aux.append(firer)
+	var b := _flying_bullet(firer)   # enemy bullet (instigator_player_id = -1)
+	b.global_position = Vector2.ZERO
+	var start := b.global_position
+
+	PowerupDirector.test_set_time_msec(5000.0)
+	b._physics_process(0.016)
+
+	assert_almost_eq(b.global_position.x, start.x, 0.001,
+		"a frozen enemy bullet must hover in place")
+	assert_almost_eq(b.lifetime, 1.6, 0.001,
+		"a frozen enemy bullet must not tick its lifetime down")
+
+
+func test_enemy_bullet_frozen_does_not_damage() -> void:
+	var firer := Node2D.new()
+	add_child(firer)
+	_aux.append(firer)
+	var target := _damageable_target()
+	var b := _flying_bullet(firer)   # enemy bullet
+
+	PowerupDirector.test_set_time_msec(5000.0)
+	b._try_hit(target)
+
+	assert_eq(_comp_of(target).current_health, 100,
+		"a frozen enemy bullet must not damage the player")
+	assert_false(b._hit, "a frozen enemy bullet must not consume itself")
+
+
+func test_player_bullet_still_moves_during_freeze() -> void:
+	var firer := Node2D.new()
+	add_child(firer)
+	_aux.append(firer)
+	var b := _player_bullet(firer)   # player-owned (instigator_player_id = 0)
+	b.global_position = Vector2.ZERO
+	var start := b.global_position
+
+	PowerupDirector.test_set_time_msec(5000.0)
+	b._physics_process(0.016)
+
+	assert_gt(b.global_position.x, start.x,
+		"a player bullet must keep flying while the world is frozen")

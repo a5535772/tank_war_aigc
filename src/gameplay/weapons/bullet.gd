@@ -63,6 +63,11 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	# Enemy rounds freeze in the world (rule 16); player/reflected rounds keep
+	# flying. Early-returning skips the lifetime decrement too, so a frozen enemy
+	# round neither moves nor despawns.
+	if PowerupDirector.is_world_frozen() and instigator_player_id < 0:
+		return
 	position += _velocity * delta
 	lifetime -= delta
 	if lifetime <= 0.0:
@@ -142,6 +147,11 @@ func _on_area_entered(area: Node) -> void:
 
 func _try_hit(node: Node) -> void:
 	if _hit:
+		return
+	# Frozen enemy rounds hover harmlessly. The _physics_process guard already
+	# halts their motion, but body_entered still fires when the player steps onto
+	# a stopped round, so the damage entry itself must also skip (rule 16).
+	if PowerupDirector.is_world_frozen() and instigator_player_id < 0:
 		return
 	# Ignore the firer's own faction (no self / same-player damage, CR-1).
 	# Equal non-player indices (-1) also skip so enemy rounds don't hit other

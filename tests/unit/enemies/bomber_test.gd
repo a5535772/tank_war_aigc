@@ -11,14 +11,23 @@ extends "res://tests/mocks/isolated_gut_test.gd"
 const BOMBER_SCENE := preload("res://src/gameplay/enemies/bomber.tscn")
 
 var _bombers: Array[Bomber] = []
+## Auxiliary nodes (fake player) created by freeze tests.
+var _aux: Array[Node] = []
 
 
 func after_each() -> void:
 	super()
+	# Freeze lives on the shared PowerupDirector autoload — thaw it so a frozen
+	# state can never leak into another test file.
+	PowerupDirector.test_set_time_msec(0.0)
 	for b in _bombers:
 		if is_instance_valid(b):
 			b.free()
 	_bombers.clear()
+	for n in _aux:
+		if is_instance_valid(n):
+			n.free()
+	_aux.clear()
 
 
 func _bomber_in_tree() -> Bomber:
@@ -26,6 +35,15 @@ func _bomber_in_tree() -> Bomber:
 	add_child(b)
 	_bombers.append(b)
 	return b
+
+
+func _fake_player(at: Vector2) -> Node2D:
+	var p := Node2D.new()
+	p.global_position = at
+	p.add_to_group("player")
+	add_child(p)
+	_aux.append(p)
+	return p
 
 
 func test_bomber_get_player_index_is_minus_one() -> void:
@@ -166,3 +184,18 @@ func test_wall_slide_resets_when_path_clears() -> void:
 		"clearing the wall must drop the slide and resume a straight charge")
 	assert_almost_eq(b._wall_stuck_timer, 0.0, 0.001,
 		"stuck timer must reset when the path clears")
+
+
+func test_bomber_frozen_does_not_charge() -> void:
+	# Rule 16 (story 7): a frozen bomber must not integrate a charge velocity
+	# toward the player (no _physics_process body beyond the freeze guard).
+	var b := _bomber_in_tree()
+	b.global_position = Vector2.ZERO
+	_fake_player(Vector2(300.0, 0.0))
+	b.velocity = Vector2.ZERO
+
+	PowerupDirector.test_set_time_msec(5000.0)
+	b._physics_process(0.016)
+
+	assert_almost_eq(b.velocity.x, 0.0, 0.001,
+		"a frozen bomber must not charge the player")

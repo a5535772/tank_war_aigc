@@ -26,6 +26,9 @@ func before_each() -> void:
 
 
 func after_each() -> void:
+	# Freeze lives on the shared PowerupDirector autoload — thaw it so a frozen
+	# state can never leak into another test file.
+	PowerupDirector.test_set_time_msec(0.0)
 	for t in _turrets:
 		if is_instance_valid(t):
 			t.free()
@@ -169,3 +172,23 @@ func test_red_turret_does_not_fire_after_death() -> void:
 		"the _dead guard must suppress fire after death")
 	assert_eq(_spawned_bullets().size(), 0,
 		"a dead turret must not spawn bullets")
+
+
+func test_red_turret_frozen_suppresses_fire() -> void:
+	# Rule 16 (story 7): while the freeze clock runs, enemies stop acting — a
+	# turret with an expired fire timer must not fire.
+	var t := _turret_in_tree()
+	_fake_player(Vector2(100.0, 0.0))
+	var cfg := TurretConfig.new()
+	cfg.fire_interval = 0.1
+	t.test_set_config(cfg)
+	watch_signals(t)
+
+	t._fire_timer = 0.0
+	PowerupDirector.test_set_time_msec(5000.0)
+	t._physics_process(0.016)
+
+	assert_eq(_signal_watcher.get_emit_count(t, "fired"), 0,
+		"a frozen turret must not fire even with an expired fire timer")
+	assert_eq(_spawned_bullets().size(), 0,
+		"a frozen turret must not spawn bullets")
