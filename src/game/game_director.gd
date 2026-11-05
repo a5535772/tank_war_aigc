@@ -56,7 +56,7 @@ func start_game() -> void:
 ## Reload the arena scene for a fresh attempt at the CURRENT level (R on the
 ## win/lose screen). Does not advance the level index.
 func restart_arena() -> void:
-	Engine.time_scale = 1.0
+	Feel.reset_time()
 	get_tree().reload_current_scene()
 
 
@@ -71,7 +71,7 @@ func advance_to_next_level() -> void:
 	_progression.advance()
 	var level := _progression.get_current_level()
 	level_changed.emit(_progression.get_current_index(), level)
-	Engine.time_scale = 1.0
+	Feel.reset_time()
 	get_tree().reload_current_scene()
 
 
@@ -79,7 +79,7 @@ func advance_to_next_level() -> void:
 func return_to_menu() -> void:
 	state = GameState.MENU
 	state_changed.emit(state)
-	Engine.time_scale = 1.0
+	Feel.reset_time()
 	# Release the arena's captured mouse so the menu cursor is usable.
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().change_scene_to_file(MENU_SCENE)

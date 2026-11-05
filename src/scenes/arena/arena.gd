@@ -38,9 +38,8 @@ const FIRE_SFX := preload("res://assets/audio/fire.mp3")
 # changes); scenes must not create their own music players.
 
 # --- Feedback tuning (carried verbatim from the validated vertical slice) ---
-const SHAKE_PARRY := 16.0
-const SHAKE_HIT := 8.0
-const SHAKE_EXPL := 22.0
+# Camera shake / hit-stop / transient particles are owned by Feel -> Juicee
+# (ADR-0021). Only the arena's own screen tint and parry ring stay native.
 # Tank-blue parry flash (matches tankBody_blue / bulletBlue1), so the clang
 # reads as the player's own color reflecting fire instead of gold-on-sand.
 const C_PARRY := Color("#5BB8FF")
@@ -57,6 +56,7 @@ const END_DELAY_SEC := 1.3
 
 var _tank: Node2D
 var _damageable: DamageableComponent2D
+var _damage_config: DamageConfig
 var _weapon: MainWeapon
 var _duang: DuangParryComponent
 var _laser: LaserWeaponComponent
@@ -97,9 +97,9 @@ var _won: bool = false
 # beat, then GameDirector.advance_to_next_level() reloads into the next level.
 var _advancing: bool = false
 
-# Impact feedback.
+# Impact feedback. Camera offset (shake) is owned by Juicee; the arena only
+# follows the tank and owns the screen tint / parry ring.
 var _camera: Camera2D
-var _shake_trauma: float = 0.0
 var _flash_rect: ColorRect
 var _flash_color: Color = Color(1, 1, 1, 0)
 # Crosshair (world-space reticle). Pulse decays in _process.
@@ -164,6 +164,9 @@ func _ready() -> void:
 	_camera.make_current()
 
 	_build_feedback()
+	_damage_config = ConfigCatalog.get_typed(&"damage", DamageConfig) as DamageConfig
+	if _damage_config == null:
+		push_warning("[arena] 'damage' config missing; laser hit feedback not exempted")
 
 	# Which level this arena plays, injected by GameDirector (M1 campaign).
 	_level = GameDirector.get_current_level()
@@ -559,17 +562,21 @@ func _on_enemy_damage_taken(_entity: int, event: DamageEvent, target: Node2D) ->
 	if event.final_damage <= 0:
 		return
 	_play_hit_sfx()
-	if is_instance_valid(target):
-		_hit_flash(target)
+	if not is_instance_valid(target):
+		return
+	var normal: Vector2 = event.hit_normal
+	if normal.length_squared() <= 0.001:
+		normal = target.global_position - event.instigator_position
+	var is_laser: bool = _damage_config != null \
+		and event.feedback_profile == _damage_config.feedback_profile_laser_beam
+	Feel.hit(target, normal, event.is_weakpoint, is_laser)
 
 
 func _on_damage_taken(_entity: int, event: DamageEvent) -> void:
-	_add_trauma(SHAKE_HIT)
 	_flash(Color(1.0, 0.3, 0.25), 0.28)
+	Feel.player_hurt(_tank)
 	if event.final_damage > 0:
 		_play_hit_sfx()
-		if _tank != null and is_instance_valid(_tank):
-			_hit_flash(_tank)
 	if _tank != null and event.block_type != DamageEvent.BlockType.DUANG_COUNTER \
 			and event.block_type != DamageEvent.BlockType.DASH_INVULN:
 		var dir: Vector2 = event.hit_normal
@@ -621,8 +628,7 @@ func _register_enemy_killed(pos: Vector2, vfx_radius: float) -> void:
 	_hud.set_enemies_remaining(_enemies_remaining)
 	if _wave_manager != null:
 		_wave_manager.notify_enemy_killed()
-	if _vfx != null:
-		_vfx.spawn_explosion(pos, vfx_radius)
+	Feel.kill(pos, vfx_radius)
 	_play_sfx(_boom_stream, 1.0)
 	if _enemies_remaining == 0 and _wave_manager != null \
 			and _wave_manager.is_all_waves_spawned():
@@ -633,9 +639,7 @@ func _on_tank_died(_entity: int, _killer: int, _dtype: int, pos: Vector2) -> voi
 	# Big death explosion on the tank. Same VFX as a turret kill but larger,
 	# plus heavy shake + boom.
 	var at: Vector2 = pos if pos.length_squared() > 0.001 else _tank.global_position
-	if _vfx != null:
-		_vfx.spawn_explosion(at, 200.0)
-	_add_trauma(SHAKE_EXPL * 1.3)
+	Feel.kill(at, 200.0)
 	_flash(C_FAIL, 0.45)
 	_play_sfx(_boom_stream, 0.85)
 	_begin_end(false)
@@ -644,9 +648,9 @@ func _on_tank_died(_entity: int, _killer: int, _dtype: int, pos: Vector2) -> voi
 func _on_parry_succeeded(ids: Array, pos: Vector2, _action: int) -> void:
 	if _sfx != null:
 		_sfx.play()
-	_add_trauma(SHAKE_PARRY)
 	_flash(C_PARRY, 0.2)
 	var at: Vector2 = _tank.global_position if _tank != null else pos
+	Feel.parry(at)
 	# Duang keeps the original gold ring flash (the particle explosion is
 	# reserved for real explosions, so the parry reads as a distinct "clang").
 	_spawn_explosion(at, 110.0, C_PARRY, C_PARRY, C_PARRY, true)
@@ -790,11 +794,9 @@ func _draw() -> void:
 
 func _update_vfx(delta: float) -> void:
 	_crosshair_pulse = max(0.0, _crosshair_pulse - delta * 4.0)
-	_shake_trauma = max(0.0, _shake_trauma - delta * 1.5)
-	var amt: float = _shake_trauma * _shake_trauma * 26.0
+	# Camera shake (offset) is Juicee's; the arena only follows the tank.
 	if _camera != null and _tank != null:
 		_camera.global_position = _camera.global_position.lerp(_tank.global_position, 0.12)
-		_camera.offset = Vector2(randf_range(-amt, amt), randf_range(-amt, amt))
 	_flash_color.a = move_toward(_flash_color.a, 0.0, delta * 4.0)
 	if _flash_rect != null:
 		_flash_rect.color = _flash_color
@@ -803,10 +805,6 @@ func _update_vfx(delta: float) -> void:
 	_update_barrel_bullet_collision()
 	_update_parry_rings(delta)
 	queue_redraw()
-
-
-func _add_trauma(amount: float) -> void:
-	_shake_trauma = min(1.0, _shake_trauma + amount / 24.0)
 
 
 func _flash(color: Color, alpha: float) -> void:
@@ -916,22 +914,6 @@ func _play_hit_sfx() -> void:
 		_hit_sfx.play()
 
 
-## White-flash every Sprite2D under [node] for a beat (hit feedback), then
-## tween back to normal. Used for both enemies and the player tank.
-func _hit_flash(node: Node2D) -> void:
-	var sprites: Array[Sprite2D] = []
-	_collect_sprites(node, sprites)
-	for s in sprites:
-		s.modulate = Color(2.4, 2.4, 2.4)
-		var tw := create_tween()
-		tw.tween_property(s, "modulate", Color.WHITE, 0.14)
-
-
-func _collect_sprites(node: Node, out: Array[Sprite2D]) -> void:
-	if node is Sprite2D:
-		out.append(node as Sprite2D)
-	for child in node.get_children():
-		_collect_sprites(child, out)
 
 
 func _make_hit() -> AudioStreamWAV:
@@ -1030,14 +1012,12 @@ func _spawn_explosion(pos: Vector2, radius: float, core: Color, mid: Color,
 		edge: Color, ring: bool = false) -> void:
 	_explosions.append({"pos": pos, "t": 0.0, "dur": 0.4, "r_max": radius,
 		"core": core, "mid": mid, "edge": edge, "ring": ring})
-	_add_trauma(SHAKE_EXPL)
 	queue_redraw()
 
 
 func _spawn_explosion_vfx(pos: Vector2, radius: float, _core: Color, _mid: Color,
 		_edge: Color) -> void:
-	if _vfx != null:
-		_vfx.spawn_explosion(pos, radius)
+	Feel.kill(pos, radius)
 	_play_sfx(_boom_stream, 1.0)
 
 
@@ -1115,9 +1095,9 @@ func _on_airstrike_requested() -> void:
 		lethal_amount, pickup_cfg.airstrike_heavy_damage)
 
 
-func _on_projectile_impacted(pos: Vector2, normal: Vector2, from_player: bool) -> void:
+func _on_projectile_impacted(pos: Vector2, normal: Vector2, _from_player: bool) -> void:
+	Feel.impact(pos, normal)
 	if _vfx != null:
-		_vfx.spawn_spark(pos, normal, false)
 		_vfx.spawn_bullet_hole(pos)
 
 

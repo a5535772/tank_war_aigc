@@ -1,0 +1,53 @@
+[gd_resource type="Resource" script_class="FeelConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/core/feel_config.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+version = 1
+fire_recoil_distance = 12.0
+fire_recoil_return_sec = 0.18
+fire_muzzle_particles = 10
+fire_muzzle_color = Color(1, 0.82, 0.35, 1)
+fire_shake_intensity = 4.0
+fire_shake_duration = 0.08
+fire_shake_frequency = 24.0
+hit_spark_amount = 10
+hit_spark_speed = 420.0
+hit_spark_cone = 24.0
+hit_flash_duration = 0.12
+hit_shake_intensity = 4.0
+hit_shake_duration = 0.1
+hit_shake_frequency = 20.0
+hit_weakpoint_shake_mult = 1.5
+hit_stop_ms = 40
+kill_burst_amount = 30
+kill_burst_color = Color(1, 0.62, 0.18, 1)
+kill_reference_radius = 170.0
+kill_shake_intensity = 16.0
+kill_shake_duration = 0.35
+kill_shake_frequency = 20.0
+kill_stop_ms = 60
+parry_burst_amount = 18
+parry_color = Color(0.36, 0.72, 1, 1)
+parry_shake_intensity = 16.0
+parry_shake_duration = 0.25
+parry_shake_frequency = 18.0
+hurt_shake_intensity = 8.0
+hurt_shake_duration = 0.18
+hurt_shake_frequency = 22.0
+hurt_flash_color = Color(1, 0.35, 0.3, 1)
+hurt_flash_duration = 0.14
+impact_spark_amount = 6
+impact_spark_speed = 320.0
+impact_spark_cone = 28.0
+global_slow_scale = 0.8
+fire_rumble_weak = 0.25
+fire_rumble_strong = 0.15
+fire_rumble_duration = 0.08
+hit_rumble_weak = 0.35
+hit_rumble_strong = 0.25
+hit_rumble_duration = 0.1
+kill_rumble_weak = 0.6
+kill_rumble_strong = 0.45
+kill_rumble_duration = 0.18

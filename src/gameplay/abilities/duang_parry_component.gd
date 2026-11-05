@@ -319,9 +319,10 @@ func _settle_success(bullets: Array) -> void:
 	if _damageable != null and _damageable.has_method("add_invulnerability"):
 		_damageable.add_invulnerability(_config.invincibility_ms,
 			DamageableComponent2D.INVUL_SOURCE_DUANG)
-	# Strongest hit-stop tier (ADR-0014): sole writer is HitStopManager.
+	# Strongest hit-stop tier (ADR-0014): routed through Feel, which arbitrates
+	# tiers; Juicee is the sole writer of Engine.time_scale (ADR-0021).
 	last_hitstop_duration_ms = _config.hitstop_ms
-	HitStopManager.request_hitstop(HitStopManager.Tier.FULL_FREEZE, _config.hitstop_ms)
+	Feel.freeze(_config.hitstop_ms)
 	_apply_knockback_ring()
 
 	CombatEventBus.armor_counter_succeeded.emit(action_id, player_slot, reflected_ids)

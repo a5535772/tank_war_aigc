@@ -1,0 +1,159 @@
+class_name FeelConfig
+extends BaseConfig
+
+## Data-driven tuning for the Feel layer (ADR-0021).
+##
+## Every number the Feel adapter feeds Juicee lives here; call sites pass
+## gameplay intent only. Defaults preserve the vertical-slice feel values that
+## were validated before Juicee landed, so the migration does not silently
+## change how the game plays. Live tuning (FEEL-04) reads these fields through
+## the Remote Inspector or the F1 panel.
+##
+## Scope: presentation only. Damage, fire rate, ammo, enemy values and drop
+## rates belong to their own configs and must not be added here.
+
+# --- Fire (FEEL-01) ---
+## Backward kick distance in px applied to the turret pivot.
+@export var fire_recoil_distance: float = 12.0
+## Seconds the turret takes to spring back to rest.
+@export var fire_recoil_return_sec: float = 0.18
+## Muzzle burst particle count.
+@export var fire_muzzle_particles: int = 10
+## Muzzle burst colour.
+@export var fire_muzzle_color: Color = Color(1.0, 0.82, 0.35, 1.0)
+## Camera shake intensity in px on fire.
+@export var fire_shake_intensity: float = 4.0
+## Camera shake duration in seconds on fire.
+@export var fire_shake_duration: float = 0.08
+## Camera shake frequency in Hz on fire.
+@export var fire_shake_frequency: float = 24.0
+
+# --- Hit (FEEL-02) ---
+## Directional spark count on a solid hit.
+@export var hit_spark_amount: int = 10
+## Directional spark speed in px/s.
+@export var hit_spark_speed: float = 420.0
+## Half-width of the spark cone in degrees.
+@export var hit_spark_cone: float = 24.0
+## White flash duration in seconds on the target's sprites.
+@export var hit_flash_duration: float = 0.12
+## Camera shake intensity in px on a solid hit.
+@export var hit_shake_intensity: float = 4.0
+## Camera shake duration in seconds on a solid hit.
+@export var hit_shake_duration: float = 0.1
+## Camera shake frequency in Hz on a solid hit.
+@export var hit_shake_frequency: float = 20.0
+## Weakpoint hit multiplies the hit shake intensity by this.
+@export var hit_weakpoint_shake_mult: float = 1.5
+## Short global slow requested on a solid direct hit (0 disables; FEEL-02).
+@export var hit_stop_ms: int = 40
+
+# --- Kill / explosion (FEEL-03) ---
+## Burst particle count at the default kill radius (scaled by radius).
+@export var kill_burst_amount: int = 30
+## Burst colour for kills / barrel explosions.
+@export var kill_burst_color: Color = Color(1.0, 0.62, 0.18, 1.0)
+## Reference radius the kill burst count is tuned for (px).
+@export var kill_reference_radius: float = 170.0
+## Camera shake intensity in px on a kill / explosion.
+@export var kill_shake_intensity: float = 16.0
+## Camera shake duration in seconds on a kill / explosion.
+@export var kill_shake_duration: float = 0.35
+## Camera shake frequency in Hz on a kill / explosion.
+@export var kill_shake_frequency: float = 20.0
+## Global slow requested on a kill / explosion (0 disables).
+@export var kill_stop_ms: int = 60
+
+# --- Parry (FEEL-06 migrates the ring; FEEL-00 adds the pulse) ---
+## Burst particle count on a successful Duang.
+@export var parry_burst_amount: int = 18
+## Parry burst colour (matches the tank-blue parry flash).
+@export var parry_color: Color = Color(0.36, 0.72, 1.0, 1.0)
+## Camera shake intensity in px on a successful Duang.
+@export var parry_shake_intensity: float = 16.0
+## Camera shake duration in seconds on a successful Duang.
+@export var parry_shake_duration: float = 0.25
+## Camera shake frequency in Hz on a successful Duang.
+@export var parry_shake_frequency: float = 18.0
+
+# --- Player hurt (FEEL-06 screen tint lives in Arena for now) ---
+## Camera shake intensity in px when the player takes damage.
+@export var hurt_shake_intensity: float = 8.0
+## Camera shake duration in seconds when the player takes damage.
+@export var hurt_shake_duration: float = 0.18
+## Camera shake frequency in Hz when the player takes damage.
+@export var hurt_shake_frequency: float = 22.0
+## Flash colour applied to the player's sprites when hit.
+@export var hurt_flash_color: Color = Color(1.0, 0.35, 0.3, 1.0)
+## Player flash duration in seconds.
+@export var hurt_flash_duration: float = 0.14
+
+# --- Wall / prop impacts ---
+## Spark count on a wall / prop impact.
+@export var impact_spark_amount: int = 6
+## Spark speed in px/s on a wall / prop impact.
+@export var impact_spark_speed: float = 320.0
+## Half-width of the impact spark cone in degrees.
+@export var impact_spark_cone: float = 28.0
+
+# --- Time-scale arbitration (ADR-0014 semantics retained by Feel) ---
+## Engine.time_scale during GLOBAL_SLOW (0-1). Juiced explosions use 0.8.
+@export var global_slow_scale: float = 0.8
+
+# --- Gamepad rumble (FEEL-05) ---
+## Fire rumble weak-motor magnitude (0-1).
+@export var fire_rumble_weak: float = 0.25
+## Fire rumble strong-motor magnitude (0-1).
+@export var fire_rumble_strong: float = 0.15
+## Fire rumble duration in seconds.
+@export var fire_rumble_duration: float = 0.08
+## Hit rumble weak-motor magnitude (0-1).
+@export var hit_rumble_weak: float = 0.35
+## Hit rumble strong-motor magnitude (0-1).
+@export var hit_rumble_strong: float = 0.25
+## Hit rumble duration in seconds.
+@export var hit_rumble_duration: float = 0.1
+## Kill rumble weak-motor magnitude (0-1).
+@export var kill_rumble_weak: float = 0.6
+## Kill rumble strong-motor magnitude (0-1).
+@export var kill_rumble_strong: float = 0.45
+## Kill rumble duration in seconds.
+@export var kill_rumble_duration: float = 0.18
+
+
+func validate() -> Array[String]:
+	var errors: Array[String] = []
+	if global_slow_scale < 0.0 or global_slow_scale > 1.0:
+		errors.append("global_slow_scale must be within 0..1")
+	if fire_recoil_distance < 0.0:
+		errors.append("fire_recoil_distance must be >= 0")
+	if fire_recoil_return_sec <= 0.0:
+		errors.append("fire_recoil_return_sec must be > 0")
+	if fire_muzzle_particles < 0:
+		errors.append("fire_muzzle_particles must be >= 0")
+	if fire_shake_duration < 0.0 or fire_shake_intensity < 0.0:
+		errors.append("fire shake values must be >= 0")
+	if hit_spark_amount < 0 or hit_spark_speed < 0.0 or hit_spark_cone < 0.0:
+		errors.append("hit spark values must be >= 0")
+	if hit_flash_duration < 0.0:
+		errors.append("hit_flash_duration must be >= 0")
+	if hit_shake_duration < 0.0 or hit_shake_intensity < 0.0:
+		errors.append("hit shake values must be >= 0")
+	if hit_stop_ms < 0 or kill_stop_ms < 0:
+		errors.append("hit_stop_ms / kill_stop_ms must be >= 0")
+	if kill_burst_amount < 0 or kill_reference_radius <= 0.0:
+		errors.append("kill burst values invalid")
+	if kill_shake_duration < 0.0 or kill_shake_intensity < 0.0:
+		errors.append("kill shake values must be >= 0")
+	if parry_burst_amount < 0 or parry_shake_duration < 0.0:
+		errors.append("parry values must be >= 0")
+	if hurt_shake_duration < 0.0 or hurt_flash_duration < 0.0:
+		errors.append("hurt values must be >= 0")
+	if impact_spark_amount < 0 or impact_spark_speed < 0.0:
+		errors.append("impact spark values must be >= 0")
+	for v: float in [fire_rumble_weak, fire_rumble_strong, hit_rumble_weak,
+			hit_rumble_strong, kill_rumble_weak, kill_rumble_strong]:
+		if v < 0.0 or v > 1.0:
+			errors.append("rumble magnitudes must be within 0..1")
+			break
+	return errors

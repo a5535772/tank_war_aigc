@@ -5,9 +5,9 @@ extends "res://tests/mocks/isolated_gut_test.gd"
 ## The component is mounted on a throwaway Node2D in the tree. Physics queries
 ## are injected via test_set_query so detection is deterministic; timing is
 ## driven through test_advance() (fixed physics steps) and test_press() (the
-## exact payment path _physics_process uses). Resources + HitStopManager are
-## the real autoloads (reset by IsolatedGutTest) so economy and hit-stop are
-## exercised end to end.
+## exact payment path _physics_process uses). Resources + Feel are the real
+## autoloads (reset by IsolatedGutTest) so economy and the hit-stop intent are
+## exercised end to end; Feel's sink captures the tier without running Juicee.
 
 const P1 := 0
 
@@ -156,6 +156,8 @@ func test_single_reflect_grants_seventy_and_iframes_and_hitstop():
 	comp.test_set_damageable(dmg)
 	var ok: Array = [null]
 	comp.parry_succeeded.connect(func(ids, _pos, _aid): ok[0] = ids)
+	var feel_calls: Array = []
+	Feel._set_sink(func(intent, args): feel_calls.append([intent, args]))
 
 	comp.test_press()  # ACTIVE
 	comp.test_advance(1.0 / 60.0)  # first active frame detects + settles
@@ -173,10 +175,12 @@ func test_single_reflect_grants_seventy_and_iframes_and_hitstop():
 	assert_eq(dmg.invuln_calls[0][0], 300, "300ms i-frames")
 	assert_eq(dmg.invuln_calls[0][1], &"duang")
 
-	# HitStopManager only applies in its own +900 _physics_process.
+	# Feel arbitrates the tier; Juicee owns the actual time_scale write.
 	assert_eq(comp.last_hitstop_duration_ms, 85, "AC-Duang-27: 85ms")
-	HitStopManager._physics_process(0.0)
-	assert_eq(Engine.time_scale, 0.0, "FULL_FREEZE sets time_scale to 0")
+	assert_eq(feel_calls.size(), 1, "exactly one hit-stop intent")
+	assert_eq(feel_calls[0][0], &"slow")
+	assert_eq(feel_calls[0][1][0], 85, "FULL_FREEZE duration 85ms")
+	assert_eq(feel_calls[0][1][1], Feel.Tier.FULL_FREEZE, "strongest tier")
 	assert_eq(comp.get_state(), DuangParryComponent.DuangState.COOLDOWN)
 
 
@@ -319,7 +323,9 @@ func test_miss_does_not_trigger_hitstop():
 	var comp := await _make_comp()
 	comp.set_free_stock(1)
 	comp.test_set_query(func(_o, _r): return [])
+	var feel_calls: Array = []
+	Feel._set_sink(func(intent, args): feel_calls.append([intent, args]))
 	comp.test_press()
 	comp.test_advance(0.23)
 	assert_eq(comp.last_hitstop_duration_ms, 0, "MISS has zero hitstop")
-	assert_eq(Engine.time_scale, 1.0)
+	assert_eq(feel_calls.size(), 0, "MISS requests no time-scale change")

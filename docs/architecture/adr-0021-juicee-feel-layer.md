@@ -73,7 +73,9 @@ arbitration, and config lookup.
 
 ```gdscript
 # feel.gd — Autoload after Juicee.
-class_name Feel extends Node
+# No `class_name`: an autoload that declares one hides its own singleton.
+# Game code and tests reach it through the global `Feel` identifier.
+extends Node
 
 enum Tier { GLOBAL_SLOW = 2, FULL_FREEZE = 3 }
 
@@ -82,9 +84,11 @@ func hit(target: Node2D, normal: Vector2, is_weakpoint: bool,
         is_laser: bool) -> void
 func kill(pos: Vector2, radius: float) -> void
 func parry(pos: Vector2) -> void
-func player_hurt() -> void
+func player_hurt(tank: Node2D = null) -> void
+func impact(pos: Vector2, normal: Vector2) -> void
 func slow(duration_ms: int, tier: int = Tier.GLOBAL_SLOW) -> void
 func freeze(duration_ms: int) -> void
+func reset_time() -> void
 
 # Test seam (same pattern as HitStopManager):
 func _set_sink(callable: Callable) -> void

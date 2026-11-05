@@ -17,7 +17,7 @@ extends Node
 ## DIRECT / RAM damage leaves these at their 0.0 defaults and skips F-7.
 ##
 ## Deviation from ADR-0008 (validated-feel, flagged for ADR amendment):
-## global hit-stop (Engine.time_scale via HitStopManager) is reserved for
+## global hit-stop (Engine.time_scale via Feel -> Juicee) is reserved for
 ## weakpoint hits and explosions — NOT every killing blow. The vertical slice
 ## felt snappy precisely because routine main-gun kills never stutter time.
 ## Killing blows still emit hitstop_started as LOCAL so VFX can react.
@@ -447,10 +447,11 @@ func _apply_hitstop(event: DamageEvent, is_weakpoint: bool, damage_type: int) ->
 		_current_max_hitstop = base_duration
 		hitstop_started.emit(_entity_id, base_duration, is_global)
 		if is_global and Engine.is_editor_hint() == false:
-			# HitStopManager is the sole writer of Engine.time_scale (ADR-0014).
-			# Routine explosions use GLOBAL_SLOW (0.8x); Duang FULL_FREEZE is
-			# requested by the Duang component directly in phase 3.
-			HitStopManager.request_hitstop(HitStopManager.Tier.GLOBAL_SLOW, base_duration, event.batch_id)
+			# Feel is the only game-code time-scale entry point (ADR-0021);
+			# Juicee owns the actual Engine.time_scale write. Routine
+			# explosions use GLOBAL_SLOW (0.8x); Duang FULL_FREEZE is
+			# requested by the Duang component directly.
+			Feel.slow(base_duration, Feel.Tier.GLOBAL_SLOW)
 			# Frame-scoped hitstop_triggering for VFX frame-1 join (ADR-0013 §Key Interfaces).
 			CombatEventBus.add_hitstop_triggering(event.batch_id)
 	else:

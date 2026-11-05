@@ -21,12 +21,13 @@ config/features=PackedStringArray("4.6")
 ConfigCatalog="*res://src/core/config/config_catalog.gd"
 CombatEventBus="*res://src/core/combat_event_bus.gd"
 InputReader="*res://src/core/input/input_reader.gd"
-HitStopManager="*res://src/core/hit_stop_manager.gd"
 ExplosionSystem="*res://src/gameplay/explosions/explosion_system.gd"
 Resources="*res://src/core/resources.gd"
 PowerupDirector="*res://src/gameplay/powerups/powerup_director.gd"
 GameDirector="*res://src/game/game_director.gd"
 MusicManager="*res://src/core/audio/music_manager.gd"
+Juicee="*res://addons/juicee/core/juicee.gd"
+Feel="*res://src/core/feel.gd"
 
 [display]
 
@@ -37,4 +38,4 @@ window/stretch/aspect="expand"
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/gut/plugin.cfg")
+enabled=PackedStringArray("res://addons/gut/plugin.cfg", "res://addons/juicee/plugin.cfg")
