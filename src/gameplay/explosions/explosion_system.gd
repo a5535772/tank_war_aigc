@@ -369,6 +369,94 @@ func _apply_collected_hits(collected: Dictionary, batch_id: int, feedback_profil
 
 
 # ---------------------------------------------------------------------------
+# F.2 star-shell mini-blast (virtual explosion) — M2 story 8
+# ---------------------------------------------------------------------------
+
+## Apply an instant Lv2+ star-shell blast at [position] (GDD powerups.md F-2).
+##
+## The shell is a VIRTUAL explosion — unlike a barrel it has no fuse, no chain
+## graph, no ExplosionConfig, and it deliberately does NOT publish
+## `explosion_detonated` (a spurious event would roll a barrel-drop roll).
+## It reuses two systems already owned by others instead of reimplementing them:
+##   * #12 F-7 falloff — by delegating each hit to take_damage(EXPLOSION,
+##     dist, radius), DamageableComponent2D computes the distance factor and
+##     boundary epsilon itself.
+##   * #5 barrel chain — any "explosives"-group node that has trigger_explosion()
+##     within [barrel_trigger_radius] is ignited through its normal fuse-walk.
+##
+## F-2 hostility is purely radial (no occlusion): the shell is a ~70px burst and
+## the spec explicitly lets it catch targets just behind a wall the bullet
+## struck ("打墙也在墙点炸开,可伤墙后贴近目标").
+##
+## [exclude_target]: the entity the bullet directly hit — excluded from the
+## blast set so a single shot never deals DIRECT + EXPLOSION to one target (the
+## single-shot double-dip this rule exists to kill). A wall hit passes null.
+func apply_shell_explosion(
+		position: Vector2,
+		base_damage: float,
+		radius: float,
+		instigator: Node,
+		source: Node,
+		action_id: int = -1,
+		exclude_target: Node2D = null,
+		barrel_trigger_radius: float = 0.0,
+	) -> void:
+
+	# The firing entity can be freed before the shell settles (mirrors
+	# _detonate_now / bullet._apply_damage): collapse a defunct Object to null so
+	# take_damage's typed args and get_instance_id() don't choke on a freed node.
+	if not is_instance_valid(instigator):
+		instigator = null
+	if not is_instance_valid(source):
+		source = null
+
+	# --- F-7 blast on every damageable except the directly-hit target. ---
+	for comp in get_tree().get_nodes_in_group("damageable"):
+		if not is_instance_valid(comp) or not comp is DamageableComponent2D:
+			continue
+		var entity: Node = comp.get_parent()
+		if not is_instance_valid(entity) or not entity is Node2D:
+			continue
+		var target: Node2D = entity as Node2D
+		if exclude_target != null and target == exclude_target:
+			continue
+		var dist: float = position.distance_to(target.global_position)
+		if dist > radius:
+			continue
+		comp.take_damage(
+			base_damage,
+			instigator,
+			source,
+			DamageEvent.DamageType.EXPLOSION,
+			position,
+			false,          # is_weakpoint
+			-1.0,           # knockback_override
+			(target.global_position - position).normalized(),
+			0,              # weapon_type
+			-1,             # dash_id
+			action_id,
+			-1,             # batch_id (a virtual blast has no batch)
+			PROFILE_EXPLOSION,
+			dist,
+			radius,
+		)
+
+	# --- Ignite barrels in the tighter trigger radius (F-2: 0.5r). ---
+	if barrel_trigger_radius > 0.0:
+		for exp in get_tree().get_nodes_in_group("explosives"):
+			if not is_instance_valid(exp) or not exp.has_method("trigger_explosion"):
+				continue
+			var exp_pos: Vector2 = (exp as Node2D).global_position
+			if exp_pos.distance_to(position) > barrel_trigger_radius:
+				continue
+			# Fresh action_id (the trigger_explosion default -1) per barrel: the
+			# shell carries the BULLET's action_id, but each ignited barrel rolls
+			# its own #5 chain and drop budget — no _chain_order collision when
+			# several barrels sit inside 0.5r.
+			exp.trigger_explosion(instigator, exp_pos)
+
+
+# ---------------------------------------------------------------------------
 # F.3 occlusion check — ADR-0013 §Key Interfaces
 # ---------------------------------------------------------------------------
 

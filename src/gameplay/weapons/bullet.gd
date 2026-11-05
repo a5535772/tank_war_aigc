@@ -170,6 +170,9 @@ func _try_hit(node: Node) -> void:
 					n = -to_wall.normalized()
 			CombatEventBus.projectile_impacted.emit(global_position, n, instigator_player_id >= 0)
 			_hit = true
+			# F-2: a wall hit still shells around the impact point (no entity
+			# was hit, so no exclusion).
+			_maybe_trigger_shell_explosion(null)
 			queue_free()
 		return
 	# DamageableComponent2D is a plain Node (no transform); the entity root
@@ -207,7 +210,40 @@ func _apply_damage(comp: DamageableComponent2D, entity_root: Node2D) -> void:
 		0.0,            # explosion_distance (DIRECT damage = 0)
 		0.0,            # explosion_radius   (DIRECT damage = 0)
 	)
+	# F-2: a player Lv2+ star-shell round detonates a mini-blast around the hit,
+	# excluding the directly-hit entity (no single-shot double-dip).
+	_maybe_trigger_shell_explosion(entity_root)
 	queue_free()
+
+
+## F-2 (M2 story 8): if this round is a player Lv2+ star-shell shot, detonate a
+## virtual mini-blast at the impact point. [exclude] is the entity directly hit
+## (excluded from the blast set); a wall hit passes null so the shell still
+## bursts around the wall point.
+##
+## Gates (all must pass, else no blast):
+##   * player-owned round (instigator_player_id >= 0)
+##   * not reflected (a Duang parry is not the firer's own star-shell shot)
+##   * star level >= 2 (F-2)
+## Enemy rounds and Lv1 rounds fall through with no blast.
+func _maybe_trigger_shell_explosion(exclude: Node2D) -> void:
+	if instigator_player_id < 0:
+		return
+	if _is_reflected:
+		return
+	if PowerupDirector.get_star_level() < 2:
+		return
+	var cfg: PickupConfig = PowerupDirector.get_pickup_config()
+	ExplosionSystem.apply_shell_explosion(
+		global_position,
+		damage,
+		cfg.star_shell_blast_radius,
+		instigator if is_instance_valid(instigator) else null,
+		self,
+		action_id,
+		exclude,
+		cfg.star_shell_barrel_trigger_radius,
+	)
 
 
 func _find_damageable(node: Node) -> DamageableComponent2D:
