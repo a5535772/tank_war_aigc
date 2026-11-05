@@ -331,13 +331,19 @@ func _on_player_lifecycle_changed(_player_id: int, state: int) -> void:
 
 ## Resolve a drop position from a death event: hit position first, then the
 ## dead node's transform if the hit point wasn't populated.
+##
+## The target is often already freed by the time the death event reaches us
+## (kill → queue_free → deferred signal), and [method instance_from_id] on a
+## dead id makes the engine print `Condition "slot >= slot_max" is true`, which
+## GUT reports as an Unexpected Error. Guard the id first; a freed target simply
+## falls back to the zero sentinel.
 func _death_position(event: DamageEvent) -> Vector2:
 	if event.hit_position.length_squared() > 0.0001:
 		return event.hit_position
-	if event.target_id >= 0:
-		var node = instance_from_id(event.target_id)
-		if node is Node2D and is_instance_valid(node):
-			return (node as Node2D).global_position
+	if event.target_id >= 0 and is_instance_id_valid(event.target_id):
+		var node := instance_from_id(event.target_id) as Node2D
+		if node != null:
+			return node.global_position
 	return Vector2.ZERO
 
 

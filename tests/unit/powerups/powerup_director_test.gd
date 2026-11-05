@@ -237,6 +237,67 @@ func test_should_drop_chance_one_always_drops() -> void:
 	assert_true(_d._should_drop(1.0))
 
 
+# --- Drop position resolution (regression) --------------------------------
+
+## Regression: a killing blow whose target node is already freed used to call
+## instance_from_id() on a dead id, printing `Condition "slot >= slot_max" is
+## true` from the engine. GUT records that as an Unexpected Error, which made
+## laser_weapon_component_test._test_laser_kills_grant_zero_energy fail
+## intermittently depending on run order. A dead target must fall back to the
+## zero sentinel without touching the id.
+func test_death_position_with_freed_target_returns_zero_sentinel() -> void:
+	# Arrange: the victim is gone before the death event is handled. It never
+	# enters the tree, so it leaves no unfreed child behind.
+	var corpse := Node2D.new()
+	corpse.global_position = Vector2(700, 400)
+	var dead_id: int = corpse.get_instance_id()
+	corpse.free()
+	_d.test_set_rng(_rng([0.0, 0.0]))
+	var event := DamageEvent.new()
+	event.is_killing_blow = true
+	event.hit_position = Vector2.ZERO
+	event.target_id = dead_id
+	# Act
+	_d._on_combat_entity_died(event)
+	# Assert: one drop at the sentinel, and no engine error was raised.
+	assert_signal_emit_count(_d, "pickup_spawn_requested", 1)
+	var params: Array = get_signal_parameters(_d, "pickup_spawn_requested", 0)
+	assert_eq(params[1], Vector2.ZERO, "freed target falls back to the zero sentinel")
+
+
+func test_death_position_with_live_target_uses_node_position() -> void:
+	# Arrange: hit_position not populated, victim still alive.
+	var victim: Node2D = autofree(Node2D.new())
+	victim.global_position = Vector2(120, -45)
+	_d.test_set_rng(_rng([0.0, 0.0]))
+	var event := DamageEvent.new()
+	event.is_killing_blow = true
+	event.hit_position = Vector2.ZERO
+	event.target_id = victim.get_instance_id()
+	# Act
+	_d._on_combat_entity_died(event)
+	# Assert
+	assert_signal_emit_count(_d, "pickup_spawn_requested", 1)
+	var params: Array = get_signal_parameters(_d, "pickup_spawn_requested", 0)
+	assert_eq(params[1], Vector2(120, -45), "falls back to the dead node's transform")
+
+
+func test_death_position_prefers_hit_position_over_node() -> void:
+	# Arrange
+	var victim: Node2D = autofree(Node2D.new())
+	victim.global_position = Vector2(120, -45)
+	_d.test_set_rng(_rng([0.0, 0.0]))
+	var event := DamageEvent.new()
+	event.is_killing_blow = true
+	event.hit_position = Vector2(300, 200)
+	event.target_id = victim.get_instance_id()
+	# Act
+	_d._on_combat_entity_died(event)
+	# Assert
+	var params: Array = get_signal_parameters(_d, "pickup_spawn_requested", 0)
+	assert_eq(params[1], Vector2(300, 200), "hit position wins over the node transform")
+
+
 # --- AC-13 (clock half): delta freeze clock via test seams --------------------
 
 func test_freeze_pickup_starts_frozen_clock() -> void:
