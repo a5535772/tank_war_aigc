@@ -703,10 +703,13 @@ func _on_laser_ready_changed(_pid: int, is_ready: bool) -> void:
 		_hud.show_banner("LASER READY — RMB to fire!")
 
 
-func _on_gun_fired(_aim: Vector2, _muzzle: Vector2) -> void:
+func _on_gun_fired(aim: Vector2, muzzle: Vector2) -> void:
 	if _gun_sfx != null:
 		_gun_sfx.play()
 	_crosshair_pulse = 1.0
+	# FEEL-01 (ADR-0022 fire channel): turret recoil + muzzle burst + small
+	# shake + light rumble. Values live in config/feel.tres — tune with F1.
+	Feel.fire(_tank, aim, muzzle)
 
 
 func _on_turret_fired(_muzzle: Vector2) -> void:

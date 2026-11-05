@@ -80,7 +80,7 @@ func fire(tank: Node2D, aim_dir: Vector2, muzzle: Vector2) -> void:
 
 	var anchor := _anchor_at(muzzle)
 	if anchor != null and _config.fire_muzzle_particles > 0:
-		Juicee.burst(anchor, _config.fire_muzzle_particles, _config.fire_muzzle_color, 55.0)
+		_muzzle_flame(anchor, aim_dir)
 	Juicee.shake_camera(self, _config.fire_shake_intensity,
 		_config.fire_shake_duration, _config.fire_shake_frequency)
 	_rumble(_config.fire_rumble_weak, _config.fire_rumble_strong,
@@ -237,6 +237,23 @@ func get_active_tier() -> int:
 
 # ---------------------------------------------------------------------------
 # Internals
+
+## Directional muzzle flame.
+##
+## Built from Juicee's hit-spark effect rather than `Juicee.burst()` for two
+## reasons: `burst()` has no direction parameter, so a cone would always spray
+## +X whichever way the barrel points; and `Juicee.hit_spark()` does not expose
+## colour or gravity. Zero gravity keeps the flame shooting out of the barrel
+## instead of arcing down like an impact spark.
+func _muzzle_flame(anchor: Node2D, aim_dir: Vector2) -> void:
+	var flame := JuiceeHitSparkEffect.new()
+	flame.amount = _config.fire_muzzle_particles
+	flame.speed = _config.fire_muzzle_speed
+	flame.cone = _config.fire_muzzle_cone
+	flame.color = _config.fire_muzzle_color
+	flame.gravity = Vector2.ZERO
+	flame.apply(anchor, {"hit_direction": aim_dir})
+
 
 ## Emit an intent to the test sink. Returns true when a sink is installed, in
 ## which case the caller must skip the real Juicee call.

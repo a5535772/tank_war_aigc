@@ -27,6 +27,10 @@ extends BaseConfig
 @export_range(4, 24, 1) var fire_muzzle_particles: int = 10
 ## Muzzle burst colour.
 @export var fire_muzzle_color: Color = Color(1.0, 0.82, 0.35, 1.0)
+## Muzzle flame speed in px/s (flame sprays along the barrel, unlike a kill burst).
+@export_range(80.0, 900.0, 10.0) var fire_muzzle_speed: float = 340.0
+## Half-width of the muzzle flame cone in degrees.
+@export_range(5.0, 60.0, 1.0) var fire_muzzle_cone: float = 22.0
 ## Camera shake intensity in px on fire.
 @export_range(0.0, 12.0, 0.5) var fire_shake_intensity: float = 4.0
 ## Camera shake duration in seconds on fire.
