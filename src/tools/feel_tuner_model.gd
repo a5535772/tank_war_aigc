@@ -85,7 +85,10 @@ func grouped(fields: Array[Dictionary]) -> Array[Dictionary]:
 	for key in buckets.keys():
 		if not placed.has(key):
 			rest.append(key)
-	rest.sort()
+	# Sort by String, not by StringName: Array.sort() leaves StringName order
+	# unchanged, which made the "unknown prefixes are alphabetical" test pass or
+	# fail depending on dictionary iteration order.
+	rest.sort_custom(func(a: StringName, b: StringName) -> bool: return String(a) < String(b))
 	for key in rest:
 		out.append(_group_entry(key, buckets[key]))
 	return out

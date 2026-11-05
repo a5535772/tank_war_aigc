@@ -37,6 +37,15 @@ extends BaseConfig
 @export_range(0.02, 0.3, 0.01) var fire_shake_duration: float = 0.08
 ## Camera shake frequency in Hz on fire.
 @export_range(5.0, 60.0, 1.0) var fire_shake_frequency: float = 24.0
+## Bullet trail ghost tint. Multiplies the bullet's own sprite texture, so a warm
+## tint on a blue bullet reads grey — leave it white and tune alpha only.
+@export var fire_trail_color: Color = Color(1.0, 1.0, 1.0, 0.35)
+## Simultaneous ghosts in the bullet trail. More = longer, denser tail.
+@export_range(2, 16, 1) var fire_trail_ghosts: int = 8
+## Seconds between trail ghosts. Lower = denser; below ~0.02 they merge into a smear.
+@export_range(0.01, 0.1, 0.005) var fire_trail_interval_sec: float = 0.03
+## Seconds the trail keeps laying ghosts. The tail then drains from the oldest.
+@export_range(0.1, 1.5, 0.05) var fire_trail_duration_sec: float = 0.5
 
 # --- Hit T1 (FEEL-02) ---
 ## Directional spark count on a solid hit.

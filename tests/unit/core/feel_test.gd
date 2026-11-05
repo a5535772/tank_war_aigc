@@ -119,6 +119,15 @@ func test_fire_posts_intent():
 	assert_eq(fires[0][1][1], Vector2.RIGHT)
 
 
+func test_bullet_trail_posts_intent():
+	var bullet: Node2D = autofree(Node2D.new())
+	add_child(bullet)
+	Feel.bullet_trail(bullet)
+	var trails := _calls.filter(func(c): return c[0] == &"bullet_trail")
+	assert_eq(trails.size(), 1)
+	assert_eq(trails[0][1][0], bullet)
+
+
 func test_hit_laser_intent_is_flagged():
 	var target: Node2D = autofree(Node2D.new())
 	add_child(target)

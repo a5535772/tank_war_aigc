@@ -87,6 +87,23 @@ func fire(tank: Node2D, aim_dir: Vector2, muzzle: Vector2) -> void:
 		_config.fire_rumble_duration)
 
 
+## Player bullet spawned (FEEL-07). Leaves a capped string of fading ghosts
+## behind [bullet] so speed reads at a glance. Ghosts live in world space and
+## drain on their own; a bullet freed by a hit stops laying ghosts on the next
+## interval (Juicee checks the target's validity).
+func bullet_trail(bullet: Node2D) -> void:
+	if not is_instance_valid(bullet):
+		return
+	if _emit(&"bullet_trail", [bullet]):
+		return
+	var trail := JuiceeTrailEffect.new()
+	trail.interval = _config.fire_trail_interval_sec
+	trail.max_ghosts = _config.fire_trail_ghosts
+	trail.duration = _config.fire_trail_duration_sec
+	trail.ghost_modulate = _config.fire_trail_color
+	trail.apply(bullet)
+
+
 ## A solid hit landed on [target]. Spawns a directional spark spray at the
 ## target and flashes its sprites. Laser hits are exempt from the shake/flash
 ## (the beam already has its own visual). Hit-stop for routine hits is added
