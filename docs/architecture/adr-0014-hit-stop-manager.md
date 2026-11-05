@@ -2,7 +2,9 @@
 
 ## Status
 
-**Proposed** (2026-08-07 — establishes HitStopManager as the single writer of `Engine.time_scale` for Duang (#4), Explosions (#5), and Damage Resolution (#12). This captures the strength stack decided across the #5 reviews: **Duang full-freeze > explosion global 0.8× > LASER_BEAM exempt**, after the per-entity local tier was removed as engine-infeasible. Resolves cross-file blocker #4 from the #5 review log and amends ADR-0012.)
+**Superseded by [ADR-0021](adr-0021-juicee-feel-layer.md)** (2026-11-05 — Juicee is now the sole game-feel layer; `HitStopManager` is removed as an autoload. This ADR was never formally moved from Proposed to Accepted, but its tier semantics — strongest wins, same-tier max duration, no auto-restore — are retained by the `Feel` adapter. Kept for history.)
+
+**Former status: Proposed** (2026-08-07 — establishes HitStopManager as the single writer of `Engine.time_scale` for Duang (#4), Explosions (#5), and Damage Resolution (#12). This captures the strength stack decided across the #5 reviews: **Duang full-freeze > explosion global 0.8× > LASER_BEAM exempt**, after the per-entity local tier was removed as engine-infeasible. Resolves cross-file blocker #4 from the #5 review log and amends ADR-0012.)
 
 ## Date
 

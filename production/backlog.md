@@ -9,6 +9,9 @@
 
 状态:`[ ]` 待办 / `[~]` 进行中 / `[x]` 完成 / `[cut]` 砍掉
 
+> **当前 sprint**:Sprint-01 主炮手感(`production/sprints/sprint-01.md`,
+> 2026-11-05～11-18)。认领 FEEL-00/04/01/02/03/05;M3 在这之后开工。
+
 ---
 
 ## M1 — 关卡骨架(第一个开工)
@@ -60,7 +63,7 @@
 | [ ] | — | Boss 反馈 | Boss 血条(HUD #18)、命中/破防/击败 VFX/Audio |
 | [ ] | — | Boss GDD + 测试 | Boss 阶段/破防公式单测 |
 
-## M5 — 菜单与打磨
+## M5 — 菜单与验收
 
 | 状态 | # | 条目 | 说明 |
 |---|---|---|---|
@@ -69,8 +72,24 @@
 | [ ] | — | 单局进程保持 | 单关内状态保持(不做跨局存档 #22) |
 | [ ] | 10 | 隐藏要素 | 隐藏房间(时间盒,可砍) |
 | [ ] | 16 | 可破坏环境 | 可破坏墙体(时间盒,可砍) |
-| [ ] | 23/24 | 音频/VFX 收尾 | 跟关卡/Boss 内容同步补齐 |
+| [ ] | 23 | 音频收尾 | 跟关卡/Boss 内容同步补齐;VFX 归 FEEL 贯穿项 |
 | [ ] | — | QA 收尾 | 3 局实机无阻断 bug;通关录像/截图归档 |
+
+## FEEL — 手感打磨(贯穿 M1–M5)
+
+> 手感不攒到 M5;每个 sprint 末过一句话判停。Juicee 是唯一手感层(ADR-0021),
+> 所有效果走 `Feel` → `Juicee`,不得并行手写震屏/顿帧/粒子。
+> 施工视图见 `production/sprints/sprint-01.md`。
+
+| 状态 | # | 条目 | 说明 |
+|---|---|---|---|
+| [ ] | FEEL-00 | Juicee 落地 + 旧手感系统拆除 | 入库 `addons/juicee/` 并启用;新增 `Feel` 接线层;删除 HitStopManager 的 time_scale 写入、arena trauma 与 `_camera.offset` 写入;`battle_vfx` 只留弹孔/履带印;换 hitstop 测试。ADR-0021。**阻塞 FEEL-01～03** |
+| [ ] | FEEL-01 | 开炮:后坐 + 炮口焰 + 小震屏 | `arena.gd:687` → `Juicee.recoil` + 炮口 `burst` + `shake_camera`;数值进 `FeelConfig` |
+| [ ] | FEEL-02 | 命中:火花 + 闪白 + 顿帧 + 小震屏 | `arena.gd:558` → `hit_spark` + `flash` + `hit_stop` 35–60ms;激光豁免 |
+| [ ] | FEEL-03 | 击毁:爆炸 + 震屏 + 顿帧 | `arena.gd:617/1029/1044` → `preset_explosion`/`burst` + 震屏 + 顿帧;统一接管敌亡/油桶/坦克亡 |
+| [ ] | FEEL-04 | 调参 | `FeelConfig` + F1 面板(或 Remote Inspector 导出值);旋钮范围见 sprint-01 |
+| [ ] | FEEL-05 | 手柄震动 | 开炮/命中/击毁接 `Juicee.rumble`;手柄是本项目主输入 |
+| [ ] | FEEL-06 | 受击/Duang/可访问性 | 玩家受击屏幕红闪+震屏、Duang 金环/冻结迁移;`reduced_motion`/`no_flash`/`no_screenshake` 接 M5 设置 |
 
 ## 基建债(跟着里程碑还)
 
@@ -82,6 +101,8 @@
 | [ ] | 敌人共享基类/契约正式化 | enemies-system review |
 | [ ] | 刷怪规范 | enemies-system review |
 | [ ] | damage-resolution #12 / resources #13 GDD 修订 | systems-index 标记 Needs Revision |
+| [ ] | `battle_vfx` 拆分:瞬态效果归 Juicee,弹孔/履带印独立 | FEEL-00 |
+| [ ] | ADR-0014 归档(被 ADR-0021 取代) | FEEL-00 |
 
 ## MVP 之后(OUT —— 本期不开工)
 
