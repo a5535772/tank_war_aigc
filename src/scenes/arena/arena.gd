@@ -34,10 +34,8 @@ const DUANG_SFX := preload("res://assets/audio/duang_parry.mp3")
 const LASER_SFX := preload("res://assets/audio/laser_biu.mp3")
 # Purchased licensed SFX (aigei.com) - proprietary, private-repo only.
 const FIRE_SFX := preload("res://assets/audio/fire.mp3")
-# Battle theme — purchased AI BGM (ai_bgm, source in leo_files/美术资源/ai_bgm/
-# 坦克大战_remax.mp3). Proprietary; private-repo only.
-const BATTLE_THEME := preload("res://assets/audio/bgm/battle_theme.mp3")
-const BATTLE_THEME_VOLUME_DB := -10.0
+# BGM is owned by the MusicManager autoload (cross-fade on GameDirector state
+# changes); scenes must not create their own music players.
 
 # --- Feedback tuning (carried verbatim from the validated vertical slice) ---
 const SHAKE_PARRY := 16.0
@@ -71,7 +69,6 @@ var _laser_sfx: AudioStreamPlayer
 var _gun_sfx: AudioStreamPlayer
 var _enemy_gun_sfx: AudioStreamPlayer
 var _engine_sfx: AudioStreamPlayer
-var _bgm_sfx: AudioStreamPlayer
 var _boom_stream: AudioStreamWAV
 var _hit_sfx: AudioStreamPlayer
 var _hit_stream: AudioStreamWAV
@@ -185,13 +182,6 @@ func _ready() -> void:
 
 	InputReader.register_aim_source(_tank)
 	print("[arena] ready — WASD move, mouse aim, LMB fire, RMB laser, SPACE duang, R restart, Esc menu")
-
-
-func _exit_tree() -> void:
-	# Stop the looping battle theme cleanly so the resource isn't held past the
-	# scene (GameDirector switches scenes without freeing the tree's resources).
-	if _bgm_sfx != null:
-		_bgm_sfx.stop()
 
 
 func _process(delta: float) -> void:
@@ -453,23 +443,6 @@ func _build_feedback() -> void:
 	_engine_sfx.volume_db = linear_to_db(0.0)  # silence until moving
 	add_child(_engine_sfx)
 	_engine_sfx.play()
-
-	# Battle theme — loops the purchased remix under the combat ambience.
-	_bgm_sfx = AudioStreamPlayer.new()
-	# AudioStreamMP3 defaults to loop=false — the remix played once and stopped.
-	# Loop seamlessly on the stream where the format supports it; the
-	# finished->play fallback restarts any stream without a loop flag (a looping
-	# stream never emits finished, so the two never double-play). Copied into a
-	# local var first: GDScript forbids mutating properties on a const reference.
-	var theme: AudioStream = BATTLE_THEME
-	if "loop" in theme:
-		theme.loop = true
-	_bgm_sfx.stream = theme
-	_bgm_sfx.finished.connect(_bgm_sfx.play)
-	_bgm_sfx.bus = "Master"
-	_bgm_sfx.volume_db = BATTLE_THEME_VOLUME_DB
-	_bgm_sfx.autoplay = true
-	add_child(_bgm_sfx)
 
 
 func _wire_signals() -> void:
