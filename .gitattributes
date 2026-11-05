@@ -1,0 +1,33 @@
+# 统一文本文件为 LF（Godot 工程惯例，跨平台稳定）。
+# Godot 编辑器在 Windows 上写 .import/.tscn/.tres 时使用 LF；
+# 强制 LF 可避免 autocrlf 造成的"幻影修改"污染 git status。
+* text=auto eol=lf
+
+# --- Godot 资源元数据：强制 LF（Godot 生成，保持原样） ---
+*.import text eol=lf
+*.tscn text eol=lf
+*.tres text eol=lf
+*.godot text eol=lf
+*.gd text eol=lf
+*.gdshader text eol=lf
+*.cfg text eol=lf
+
+# --- 二进制资产：禁止任何行尾转换 ---
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ttf binary
+*.fnt binary
+*.otf binary
+*.wav binary
+*.mp3 binary
+*.ogg binary
+*.icns binary
+*.ico binary
+*.webp binary
+*.tga binary
+
+# --- Windows 脚本例外：保持 CRLF ---
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf

@@ -26,6 +26,7 @@ ExplosionSystem="*res://src/gameplay/explosions/explosion_system.gd"
 Resources="*res://src/core/resources.gd"
 PowerupDirector="*res://src/gameplay/powerups/powerup_director.gd"
 GameDirector="*res://src/game/game_director.gd"
+MusicManager="*res://src/core/audio/music_manager.gd"
 
 [display]
 
