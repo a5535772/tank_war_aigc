@@ -2,10 +2,10 @@
 
 ## Status
 
-**Proposed** (2026-11-05 — Sprint-01. Supersedes ADR-0014's role as the sole
-writer of `Engine.time_scale`, and the native arena trauma / `battle_vfx`
-transient effects. ADR-0014's tier semantics are retained by the new `Feel`
-adapter.)
+**Accepted** (2026-11-05 — implemented as FEEL-00, commit `92fe2d9`. Supersedes
+ADR-0014's role as the sole writer of `Engine.time_scale`, and the native arena
+trauma / `battle_vfx` transient effects. ADR-0014's tier semantics are retained
+by the new `Feel` adapter.)
 
 ## Date
 

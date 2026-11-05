@@ -10,7 +10,8 @@
 状态:`[ ]` 待办 / `[~]` 进行中 / `[x]` 完成 / `[cut]` 砍掉
 
 > **当前 sprint**:Sprint-01 主炮手感(`production/sprints/sprint-01.md`,
-> 2026-11-05～11-18)。认领 FEEL-00/04/01/02/03/05;M3 在这之后开工。
+> 2026-11-05～11-18)。认领 FEEL-00✅/04/01/07/02/03/05;打击感按 ADR-0022
+> 九通道 × 四档建。M3 在这之后开工。
 
 ---
 
@@ -79,17 +80,31 @@
 
 > 手感不攒到 M5;每个 sprint 末过一句话判停。Juicee 是唯一手感层(ADR-0021),
 > 所有效果走 `Feel` → `Juicee`,不得并行手写震屏/顿帧/粒子。
+> 打击感按 **ADR-0022 的九通道 × 四档**建,不逐个加特效;禁用 Juicee preset。
 > 施工视图见 `production/sprints/sprint-01.md`。
 
 | 状态 | # | 条目 | 说明 |
 |---|---|---|---|
-| [ ] | FEEL-00 | Juicee 落地 + 旧手感系统拆除 | 入库 `addons/juicee/` 并启用;新增 `Feel` 接线层;删除 HitStopManager 的 time_scale 写入、arena trauma 与 `_camera.offset` 写入;`battle_vfx` 只留弹孔/履带印;换 hitstop 测试。ADR-0021。**阻塞 FEEL-01～03** |
+| [x] | FEEL-00 | Juicee 落地 + 旧手感系统拆除 | 入库 `addons/juicee/` 并启用;新增 `Feel` 接线层;删除 HitStopManager 的 time_scale 写入、arena trauma 与 `_camera.offset` 写入;`battle_vfx` 只留弹孔/履带印;换 hitstop 测试。ADR-0021。**阻塞 FEEL-01～03** |
 | [ ] | FEEL-01 | 开炮:后坐 + 炮口焰 + 小震屏 | `arena.gd:687` → `Juicee.recoil` + 炮口 `burst` + `shake_camera`;数值进 `FeelConfig` |
-| [ ] | FEEL-02 | 命中:火花 + 闪白 + 顿帧 + 小震屏 | `arena.gd:558` → `hit_spark` + `flash` + `hit_stop` 35–60ms;激光豁免 |
-| [ ] | FEEL-03 | 击毁:爆炸 + 震屏 + 顿帧 | `arena.gd:617/1029/1044` → `preset_explosion`/`burst` + 震屏 + 顿帧;统一接管敌亡/油桶/坦克亡 |
+| [ ] | FEEL-02 | 命中:完整 T1 套件 | `hit_spark` + 有色 `flash` + `jelly_wobble` + `hit_stop` 40ms + 震屏 + 音高 ±10%;弱点升档;激光豁免。ADR-0022 |
+| [ ] | FEEL-03 | 击毁:完整 T2 套件 | `burst` + `impact_ring` + 震屏 + `zoom_camera` 推拉 + 顿帧 + 音乐 duck;统一接管敌亡/油桶/坦克亡;同 `action_id` 只放一次。ADR-0022 |
+| [ ] | FEEL-07 | 子弹拖尾 | `Juicee.trail(bullet, …)` 挂子弹生成;让「高速」读得出来,又不遮挡瞄准线 |
 | [ ] | FEEL-04 | 调参 | `FeelConfig` + F1 面板(或 Remote Inspector 导出值);旋钮范围见 sprint-01 |
 | [ ] | FEEL-05 | 手柄震动 | 开炮/命中/击毁接 `Juicee.rumble`;手柄是本项目主输入 |
-| [ ] | FEEL-06 | 受击/Duang/可访问性 | 玩家受击屏幕红闪+震屏、Duang 金环/冻结迁移;`reduced_motion`/`no_flash`/`no_screenshake` 接 M5 设置 |
+| [ ] | FEEL-06 | 受击/Duang/可访问性 | 玩家受击屏幕红闪+震屏、Duang 金环/冻结迁移;`reduced_motion`/`no_flash`/`no_screenshake` 接 M5 设置。**每个新通道落地时就带开关**,不攒到最后 |
+| [ ] | SCORE-01 | 伤害数字 / 连击浮字 / 分数滚动 | ADR-0022 通道 9(`damage_number`/`floating_text`/`count_to`);需单独做可读性调校,Sprint-01 之后 |
+
+## 可读性与地图(2026-11-05 试玩反馈,待排期)
+
+> 来源:FEEL-00 实机试玩。三条反馈分属三个不同层,不要混成一个任务做。
+
+| 状态 | # | 条目 | 说明 | 归属 |
+|---|---|---|---|---|
+| [ ] | READ-01 | 屏外敌人方向指示 | 战场 2432×1664,相机 zoom 1.1 仅显示约 1745×982(≈52% 战场),敌从 8 个边缘刷点进场,常在屏外。经典《坦克大战》是**固定单屏**全场可见,本项目改成了跟随相机,这是"不知道敌人在哪"的根因。最小方案:屏幕边缘画敌方向箭头(HUD 层),不改关卡布局 | **当前可做**(纯 HUD/相机,Sprint-01 禁区之外) |
+| [ ] | READ-02 | 镜头取景:跟随 vs 固定单屏 | 备选:拉远到接近全屏 / 把 FLOOR_HALF 缩到一屏。会影响坦克视觉大小与关卡布局,需先定方向再动手 | 地图 sprint(需先定方向) |
+| [ ] | MAP-01 | 地图密度与掩体布局 | 现 `ArenaFloor` 为程序化沙地 + 十字路 + 少量板条箱,大面积空旷。需砖/钢/草分区、掩体与走位路线设计。属关卡设计 + 资产铺陈,非一两小时能收 | **后续独立 sprint**(Sprint-01 明确不碰关卡布局) |
+| [ ] | FEEL-02b | 命中反馈"一般般" | FEEL-00 后命中只有火花+闪白+震屏,**没有顿帧**;顿帧通常是"打实了"的主要来源。诊断已升级为 ADR-0022 的九通道 × 四档方案 | 已并入 FEEL-02、FEEL-07 |
 
 ## 基建债(跟着里程碑还)
 
