@@ -46,6 +46,10 @@ var _anchor: Node2D = null
 # Reusable buffer for sprite collection (no per-hit allocation).
 var _sprite_buf: Array[CanvasItem] = []
 
+# Strong refs to live bullet trails, effect -> release-at ms. See
+# `_trail_hold_ms()` for why these are needed at all.
+var _trail_keepers: Dictionary[JuiceeTrailEffect, int] = {}
+
 
 func _ready() -> void:
 	_config = ConfigCatalog.get_typed(&"feel", FeelConfig) as FeelConfig
@@ -54,6 +58,10 @@ func _ready() -> void:
 		_config = FeelConfig.new()
 	if not _clock.is_valid():
 		_clock = func() -> int: return Time.get_ticks_msec()
+
+
+func _process(_delta: float) -> void:
+	_prune_trail_keepers()
 
 
 # ---------------------------------------------------------------------------
@@ -91,6 +99,10 @@ func fire(tank: Node2D, aim_dir: Vector2, muzzle: Vector2) -> void:
 ## behind [bullet] so speed reads at a glance. Ghosts live in world space and
 ## drain on their own; a bullet freed by a hit stops laying ghosts on the next
 ## interval (Juicee checks the target's validity).
+##
+## The effect is held in `_trail_keepers` for its whole life: without that,
+## killing the bullet frees the effect before its drain code runs and every
+## ghost stays on screen forever (see `_trail_hold_ms()`).
 func bullet_trail(bullet: Node2D) -> void:
 	if not is_instance_valid(bullet):
 		return
@@ -101,6 +113,7 @@ func bullet_trail(bullet: Node2D) -> void:
 	trail.max_ghosts = _config.fire_trail_ghosts
 	trail.duration = _config.fire_trail_duration_sec
 	trail.ghost_modulate = _config.fire_trail_color
+	_trail_keepers[trail] = _now() + _trail_hold_ms()
 	trail.apply(bullet)
 
 
@@ -293,6 +306,36 @@ func _now() -> int:
 	return Time.get_ticks_msec()
 
 
+## How long one trail can still own ghosts after it was started.
+##
+## A trail lays ghosts for `duration`, then drains them at one interval each;
+## a stop that lands just before a wake-up adds one more interval. Anything the
+## effect does is over by then.
+func _trail_hold_ms() -> int:
+	var seconds: float = _config.fire_trail_duration_sec \
+		+ _config.fire_trail_interval_sec * float(_config.fire_trail_ghosts + 2)
+	return int(seconds * 1000.0) + 1
+
+
+## Drop trails that finished on their own.
+##
+## Why this exists: `_trail_keepers` is the only reference to each ad-hoc
+## `JuiceeTrailEffect`. Juicee watches the bullet and calls `stop()` when it
+## leaves the tree (a killing hit), and `stop()` drops Juicee's own keep-alive.
+## With no other reference the effect is freed while its coroutine is suspended
+## mid-`await`, so the block that fades and frees the ghosts never runs — and
+## because the ghosts are world-space siblings of the bullet, they stay on
+## screen for the rest of the run. Holding the effect until its longest possible
+## life lets that block run (it frees them at once on a stop).
+func _prune_trail_keepers() -> void:
+	if _trail_keepers.is_empty():
+		return
+	var now := _now()
+	for trail in _trail_keepers.keys():
+		if now >= _trail_keepers[trail]:
+			_trail_keepers.erase(trail)
+
+
 ## Reusable anchor at a world position, parented to the current scene so
 ## Juicee's particles land in world space. Null when no scene is running.
 func _anchor_at(pos: Vector2) -> Node2D:
@@ -356,3 +399,4 @@ func _test_reset() -> void:
 	_clock = func() -> int: return Time.get_ticks_msec()
 	_anchor = null
 	_sprite_buf.clear()
+	_trail_keepers.clear()

@@ -128,6 +128,61 @@ func test_bullet_trail_posts_intent():
 	assert_eq(trails[0][1][0], bullet)
 
 
+## Regression: a bullet killed mid-trail used to leave every ghost on screen
+## forever. The ad-hoc trail effect was only referenced by Juicee's own
+## keep-alive, which `stop()` (fired when the bullet leaves the tree) drops, so
+## the effect was freed while its coroutine was suspended and the block that
+## frees the ghosts never ran. `Feel` now holds each trail for its whole life.
+func test_bullet_trail_ghosts_do_not_outlive_the_bullet():
+	# Real Juicee path: clear the intent sink so an effect actually runs, and use
+	# the real clock so the keeper's hold window really elapses.
+	Feel._set_sink(Callable())
+	Feel._set_clock(Callable())
+	var bullet := _spawn_trail_bullet()
+	Feel.bullet_trail(bullet)
+	assert_eq(Feel._trail_keepers.size(), 1, "the ad-hoc trail effect must be held")
+
+	# Let it lay at least one ghost before the bullet dies.
+	var waited := 0.0
+	while _count_trail_ghosts() == 0 and waited < 1.0:
+		await get_tree().create_timer(0.02, true, false, true).timeout
+		waited += 0.02
+	assert_gt(_count_trail_ghosts(), 0, "the trail laid a ghost")
+
+	bullet.queue_free()
+	# The drain runs on the effect's next interval; poll with a generous window
+	# so a slow machine cannot make this flaky.
+	waited = 0.0
+	while _count_trail_ghosts() > 0 and waited < 2.0:
+		await get_tree().create_timer(0.05, true, false, true).timeout
+		waited += 0.05
+	assert_eq(_count_trail_ghosts(), 0, "no ghost may outlive its bullet")
+
+	# And the keeper entry itself is released once the trail cannot own ghosts.
+	waited = 0.0
+	while Feel._trail_keepers.size() > 0 and waited < 2.0:
+		await get_tree().create_timer(0.05, true, false, true).timeout
+		waited += 0.05
+	assert_eq(Feel._trail_keepers.size(), 0, "the keeper entry is released")
+
+
+func _spawn_trail_bullet() -> Sprite2D:
+	var image := Image.create(8, 8, false, Image.FORMAT_RGBA8)
+	image.fill(Color.WHITE)
+	var bullet := Sprite2D.new()
+	bullet.texture = ImageTexture.create_from_image(image)
+	add_child(bullet)
+	return bullet
+
+
+func _count_trail_ghosts() -> int:
+	var count := 0
+	for node in get_tree().root.find_children("*", "Sprite2D", true, false):
+		if String(node.name).begins_with("_juicee_trail_"):
+			count += 1
+	return count
+
+
 func test_hit_laser_intent_is_flagged():
 	var target: Node2D = autofree(Node2D.new())
 	add_child(target)
