@@ -93,6 +93,7 @@
 | [ ] | FEEL-04 | 调参 | `FeelConfig` + F1 面板(或 Remote Inspector 导出值);旋钮范围见 sprint-01 |
 | [ ] | FEEL-05 | 手柄震动 | 开炮/命中/击毁接 `Juicee.rumble`;手柄是本项目主输入 |
 | [ ] | FEEL-06 | 受击/Duang/可访问性 | 玩家受击屏幕红闪+震屏、Duang 金环/冻结迁移;`reduced_motion`/`no_flash`/`no_screenshake` 接 M5 设置。**每个新通道落地时就带开关**,不攒到最后 |
+| [ ] | FEEL-08 | 星级手感 | 开炮反馈按 `star_level` 放大(炮口焰/后坐/震屏/震动,`Feel.fire(..., star_level)`,呈现倍率独立于 `get_star_multiplier` 玩法倍率);Lv2+ 星弹小爆炸补 T2 反馈(在 blast 点,复用 FEEL-03 的 `action_id` 合并,强度 × `kill_shell_feedback_mult`)。**不含**升级瞬间的军功章/飘字/升级音效——归 #18 HUD |
 | [ ] | SCORE-01 | 伤害数字 / 连击浮字 / 分数滚动 | ADR-0022 通道 9(`damage_number`/`floating_text`/`count_to`);需单独做可读性调校,Sprint-01 之后 |
 
 ## 可读性与地图(2026-11-05 试玩反馈,待排期)
