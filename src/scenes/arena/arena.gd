@@ -114,6 +114,9 @@ var _parry_rings: Array = []
 const FLOOR_HALF := Vector2(1216, 832)
 const CAM_ZOOM := 1.1
 
+## F1 live tuning panel (FEEL-04). Debug builds with a window only.
+const FEEL_TUNER_SCENE := preload("res://src/tools/feel_tuner.tscn")
+
 var _floor: ArenaFloor
 
 func _ready() -> void:
@@ -167,6 +170,8 @@ func _ready() -> void:
 	_damage_config = ConfigCatalog.get_typed(&"damage", DamageConfig) as DamageConfig
 	if _damage_config == null:
 		push_warning("[arena] 'damage' config missing; laser hit feedback not exempted")
+
+	_spawn_feel_tuner()
 
 	# Which level this arena plays, injected by GameDirector (M1 campaign).
 	_level = GameDirector.get_current_level()
@@ -388,6 +393,16 @@ func _on_spawn_requested(enemy_type: StringName, pos: Vector2) -> void:
 
 # ---------------------------------------------------------------------------
 # Build / wire
+
+## FEEL-04: spawn the F1 tuning panel in debug builds with a real window.
+## Headless (GUT) runs and exported release builds skip it entirely.
+func _spawn_feel_tuner() -> void:
+	if not OS.is_debug_build():
+		return
+	if DisplayServer.get_name() == "headless":
+		return
+	add_child(FEEL_TUNER_SCENE.instantiate())
+
 
 func _build_feedback() -> void:
 	# HUD (its own CanvasLayer).
