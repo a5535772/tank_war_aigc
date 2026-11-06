@@ -86,11 +86,11 @@
 | 状态 | # | 条目 | 说明 |
 |---|---|---|---|
 | [x] | FEEL-00 | Juicee 落地 + 旧手感系统拆除 | 入库 `addons/juicee/` 并启用;新增 `Feel` 接线层;删除 HitStopManager 的 time_scale 写入、arena trauma 与 `_camera.offset` 写入;`battle_vfx` 只留弹孔/履带印;换 hitstop 测试。ADR-0021。**阻塞 FEEL-01～03** |
-| [ ] | FEEL-01 | 开炮:后坐 + 炮口焰 + 小震屏 | `arena.gd:687` → `Juicee.recoil` + 炮口 `burst` + `shake_camera`;数值进 `FeelConfig` |
-| [ ] | FEEL-02 | 命中:完整 T1 套件 | `hit_spark` + 有色 `flash` + `jelly_wobble` + `hit_stop` 40ms + 震屏 + 音高 ±10%;弱点升档;激光豁免。ADR-0022 |
+| [x] | FEEL-01 | 开炮:后坐 + 炮口焰 + 小震屏 | `Feel.fire` = `recoil` + 方向性炮口焰 + `shake_camera` + 轻震动;数值进 `FeelConfig`。✅ 实机已验(2026-11-05) |
+| [~] | FEEL-02 | 命中:完整 T1 套件 | `hit_spark` + 有色 `flash` + `jelly_wobble` + `hit_stop` 40ms + 震屏 + 音高 ±10%;激光豁免。**代码完成(342/342 绿),待实机判停**。弱点升档仍归弱点系统(只留参数位) |
 | [ ] | FEEL-03 | 击毁:完整 T2 套件 | `burst` + `impact_ring` + 震屏 + `zoom_camera` 推拉 + 顿帧 + 音乐 duck;统一接管敌亡/油桶/坦克亡;同 `action_id` 只放一次。ADR-0022 |
-| [ ] | FEEL-07 | 子弹拖尾 | `Juicee.trail(bullet, …)` 挂子弹生成;让「高速」读得出来,又不遮挡瞄准线 |
-| [ ] | FEEL-04 | 调参 | `FeelConfig` + F1 面板(或 Remote Inspector 导出值);旋钮范围见 sprint-01 |
+| [x] | FEEL-07 | 子弹拖尾 | `JuiceeTrailEffect` 挂子弹生成;让「高速」读得出来,又不遮挡瞄准线。✅ 实机已验(2026-11-05),含残影残留修复 |
+| [x] | FEEL-04 | 调参 | `FeelConfig` + F1 实时面板(滑杆/取色/SpinBox,`PROCESS_MODE_ALWAYS`);旋钮范围见 sprint-01 |
 | [ ] | FEEL-05 | 手柄震动 | 开炮/命中/击毁接 `Juicee.rumble`;手柄是本项目主输入 |
 | [ ] | FEEL-06 | 受击/Duang/可访问性 | 玩家受击屏幕红闪+震屏、Duang 金环/冻结迁移;`reduced_motion`/`no_flash`/`no_screenshake` 接 M5 设置。**每个新通道落地时就带开关**,不攒到最后 |
 | [ ] | FEEL-08 | 星级手感 | 开炮反馈按 `star_level` 放大(炮口焰/后坐/震屏/震动,`Feel.fire(..., star_level)`,呈现倍率独立于 `get_star_multiplier` 玩法倍率);Lv2+ 星弹小爆炸补 T2 反馈(在 blast 点,复用 FEEL-03 的 `action_id` 合并,强度 × `kill_shell_feedback_mult`)。**不含**升级瞬间的军功章/飘字/升级音效——归 #18 HUD |

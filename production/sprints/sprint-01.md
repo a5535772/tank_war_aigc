@@ -115,14 +115,14 @@ Godot 4.6 glow 改动）、伤害数字/连击浮字（SCORE-01）、Duang 金�
 |---|---|---|---|
 | FEEL-00 | `addons/juicee/` 入库、插件启用、`Feel` 接线层、旧系统拆除、测试换血 | 开炮一次可见震屏；全量测试绿；`src/` 里没有第二处写 `Engine.time_scale` 或 `_camera.offset` | ✅ 已完成 |
 | FEEL-04 | `FeelConfig` 分档字段 + 通道开关 + F1 调参面板 | 游戏运行中改数值立刻生效，不用重启 | ✅ 已完成 |
-| FEEL-01 | 开炮：`recoil` + 方向性炮口焰 + `shake_camera` + `rumble` | 空房间连开 10 炮，能感到「炮在推坦克」 | 1–2 天 |
+| FEEL-01 | 开炮：`recoil` + 方向性炮口焰 + `shake_camera` + `rumble` | 空房间连开 10 炮，能感到「炮在推坦克」 | ✅ 已完成（实机已验） |
 | FEEL-07 | 子弹拖尾：`Juicee.trail(bullet, …)`，颜色/长度/残影数可调 | 子弹飞出去有尾迹，「高速」看得出来；不遮挡瞄准线 | ✅ 已完成 |
-| FEEL-02 | **完整 T1**：`hit_stop` 40ms + 有色 `flash` + `jelly_wobble` + `hit_spark` + 震屏 + 音高 ±10%；弱点升档；激光豁免 | 打中敌坦，能感到「打实了」；连打十发不糊 | 1.5–2 天 |
+| FEEL-02 | **完整 T1**：`hit_stop` 40ms + 有色 `flash` + `jelly_wobble` + `hit_spark` + 震屏 + 音高 ±10%；激光豁免（弱点升档留参数位，不接） | 打中敌坦，能感到「打实了」；连打十发不糊 | 代码完成，待实机判停（`qa/evidence/feel-02-hit.md`） |
 | FEEL-03 | **完整 T2**：`burst` + `impact_ring` + `shake_camera` + `zoom_camera` + `hit_stop` + 音乐 duck；同一 `action_id` 只放一次 | 击毁一个敌人，屏幕「炸」一下，且比命中高一个档 | 1.5–2 天 |
 | FEEL-08 | 星级手感：`Feel.fire(..., star_level)` 按星级放大炮口焰/后坐/震屏/震动；Lv2+ 星弹爆炸在 blast 点补 T2 反馈（同 `action_id` 合并） | 升到 Lv2/Lv3 后同一发炮明显比 Lv0「重」；星弹炸开有独立冲击感，且不与直击的击毁反馈叠两遍 | 0.5–1 天 |
 | FEEL-05 | 手柄 `rumble` 分档（开炮轻 / 命中中 / 击毁重） | 手柄能听出轻重 | 0.5 天 |
 
-**顺序**：FEEL-00 ✅ → FEEL-04 ✅ → FEEL-01 ✅ → FEEL-07 ✅ → FEEL-02 → FEEL-03 → FEEL-08 →（FEEL-05）。
+**顺序**：FEEL-00 ✅ → FEEL-04 ✅ → FEEL-01 ✅ → FEEL-07 ✅ → FEEL-02（代码完成，待判停）→ FEEL-03 → FEEL-08 →（FEEL-05）。
 一次只接一个环节；每个环节你实机感受后再下一个。
 
 **每档验收必须三选一清楚**：T0 擦碰 / T1 命中 / T2 击毁，不看 UI 只凭

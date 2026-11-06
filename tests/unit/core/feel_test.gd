@@ -15,6 +15,16 @@ extends "res://tests/mocks/isolated_gut_test.gd"
 var _now_ms: int = 0
 var _calls: Array = []
 
+# `Feel._config` is the shared catalog resource, and `_test_reset()` does not
+# restore it — a test that tunes a value must not leak into the next file.
+var _saved_hit_stop_ms: int = 0
+var _saved_jelly_amount: float = 0.0
+
+
+func before_all():
+	_saved_hit_stop_ms = Feel._config.hit_stop_ms
+	_saved_jelly_amount = Feel._config.hit_jelly_amount
+
 
 func before_each():
 	super()
@@ -25,6 +35,8 @@ func before_each():
 
 
 func after_each():
+	Feel._config.hit_stop_ms = _saved_hit_stop_ms
+	Feel._config.hit_jelly_amount = _saved_jelly_amount
 	Feel._set_clock(Callable())
 	super()
 
@@ -190,6 +202,141 @@ func test_hit_laser_intent_is_flagged():
 	var hits := _calls.filter(func(c): return c[0] == &"hit")
 	assert_eq(hits.size(), 1)
 	assert_true(hits[0][1][3], "laser flag reaches the adapter")
+
+
+# ---------------------------------------------------------------------------
+# FEEL-02 — full T1 hit kit (ADR-0022)
+
+func _make_hit_target() -> Node2D:
+	var target := Node2D.new()
+	var body := Sprite2D.new()
+	body.name = "BodySprite"
+	var image := Image.create(8, 8, false, Image.FORMAT_RGBA8)
+	image.fill(Color.WHITE)
+	body.texture = ImageTexture.create_from_image(image)
+	target.add_child(body)
+	add_child(target)
+	autofree(target)
+	return target
+
+
+## The reason FEEL-02 exists: a routine hit must light the time channel.
+## Before this it fired every other channel and stayed flat. Verified on the
+## real Juicee path — the intent sink short-circuits `hit()` before the kit.
+func test_hit_requests_the_t1_slow():
+	Feel._set_sink(Callable())
+	var target := _make_hit_target()
+	Feel.hit(target, Vector2.RIGHT, false, false)
+	assert_almost_eq(Engine.time_scale, Feel._config.global_slow_scale, 0.001,
+		"a routine hit must slow time")
+	assert_eq(Feel.get_active_tier(), Feel.Tier.GLOBAL_SLOW)
+
+
+func test_hit_stop_zero_fully_disables_the_time_channel():
+	Feel._set_sink(Callable())
+	Feel._config.hit_stop_ms = 0
+	var target := _make_hit_target()
+	Feel.hit(target, Vector2.RIGHT, false, false)
+	assert_eq(Engine.time_scale, 1.0, "hit_stop_ms = 0 must request no slow at all")
+	assert_eq(Feel.get_active_tier(), Feel.TIER_NONE)
+
+
+func test_laser_hit_requests_no_time_channel():
+	Feel._set_sink(Callable())
+	var target := _make_hit_target()
+	Feel.hit(target, Vector2.RIGHT, false, true)
+	assert_eq(Engine.time_scale, 1.0, "laser stays exempt from the time channel")
+	assert_eq(Feel.get_active_tier(), Feel.TIER_NONE)
+
+
+func test_hit_flash_colour_is_warm_white_not_pure():
+	var c: Color = Feel._config.hit_flash_color
+	assert_true(c.r >= c.g and c.g >= c.b,
+		"hit flash must be warm white, not a cool or pure white")
+	assert_true(c.b < 1.0, "a pure-white flash on every hit reads as an error light")
+
+
+func test_vary_pitch_stays_inside_the_configured_range():
+	Feel._set_rng_seed(11)
+	for _i in 20:
+		var p: float = Feel.vary_pitch()
+		assert_between(p, Feel._config.sfx_pitch_min, Feel._config.sfx_pitch_max)
+
+
+## Real Juicee path: the squash must actually deform the VISUAL node and put
+## the scale back afterwards, and it must never touch the physics body.
+func test_real_hit_kit_wobbles_visual_and_restores_scale():
+	Feel._set_sink(Callable())
+	Feel._set_rng_seed(3)
+	var target := _make_hit_target()
+	var body: Node2D = target.get_node("BodySprite")
+	var original: Vector2 = body.scale
+	Feel.hit(target, Vector2.RIGHT, false, false)
+	assert_almost_eq(Engine.time_scale, Feel._config.global_slow_scale, 0.001,
+		"Juicee applies the T1 slow immediately")
+	await _tick_frames(60)
+	assert_almost_eq(body.scale.x, original.x, 0.01,
+		"the jelly wobble must return the visual to its original scale")
+	assert_almost_eq(Engine.time_scale, 1.0, 0.001, "the T1 slow releases")
+
+
+func test_jelly_is_skipped_when_amount_is_zero():
+	Feel._set_sink(Callable())
+	Feel._config.hit_jelly_amount = 0.0
+	var target := _make_hit_target()
+	var body: Node2D = target.get_node("BodySprite")
+	Feel.hit(target, Vector2.RIGHT, false, false)
+	await _tick_frames(4)
+	assert_almost_eq(body.scale.x, 1.0, 0.001, "jelly_amount = 0 must disable the squash")
+
+
+func test_jelly_is_skipped_under_reduced_motion():
+	Feel._set_sink(Callable())
+	Juicee.accessibility.reduced_motion = true
+	var target := _make_hit_target()
+	var body: Node2D = target.get_node("BodySprite")
+	Feel.hit(target, Vector2.RIGHT, false, false)
+	await _tick_frames(4)
+	Juicee.accessibility.reduced_motion = false
+	assert_almost_eq(body.scale.x, 1.0, 0.001,
+		"reduced motion must degrade the squash, not move the target")
+
+
+## A physics root must never be the squash target (scaling it would scale its
+## collision shape — a gameplay change inside a feel sprint).
+func test_wobble_target_is_never_a_physics_body():
+	var body_node := CharacterBody2D.new()
+	var pivot := Node2D.new()
+	pivot.name = "chassis_pivot"
+	body_node.add_child(pivot)
+	add_child(body_node)
+	autofree(body_node)
+	var chosen := Feel._visual_scale_target(body_node)
+	assert_eq(chosen, pivot, "the visual pivot must win over the body root")
+
+
+func test_wobble_target_falls_back_to_the_first_sprite():
+	var body_node := StaticBody2D.new()
+	var sprite := Sprite2D.new()
+	sprite.name = "BodySprite"
+	body_node.add_child(sprite)
+	add_child(body_node)
+	autofree(body_node)
+	assert_eq(Feel._visual_scale_target(body_node), sprite,
+		"a turret without a pivot squashes its body sprite")
+
+
+func test_wobble_target_is_null_without_any_visual():
+	var body_node := StaticBody2D.new()
+	add_child(body_node)
+	autofree(body_node)
+	assert_eq(Feel._visual_scale_target(body_node), null,
+		"with nothing safe to scale, the hit simply has no squash")
+
+
+func _tick_frames(count: int) -> void:
+	for _i in count:
+		await get_tree().process_frame
 
 
 func test_real_juicee_full_freeze_sets_and_restores():

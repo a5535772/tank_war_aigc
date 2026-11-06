@@ -926,9 +926,12 @@ func _play_sfx(stream: AudioStream, pitch: float = 1.0) -> void:
 
 
 ## Play the short hit "clang" on a solid impact. Reuses one player so the
-## sample restarts cleanly on rapid multi-hits (no per-hit allocation).
+## sample restarts cleanly on rapid multi-hits (no per-hit allocation). Pitch
+## comes from Feel's seeded variance range (ADR-0022 §4) so rapid hits do not
+## sound identical.
 func _play_hit_sfx() -> void:
 	if _hit_sfx != null:
+		_hit_sfx.pitch_scale = Feel.vary_pitch()
 		_hit_sfx.play()
 
 

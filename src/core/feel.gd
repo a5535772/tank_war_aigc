@@ -50,6 +50,10 @@ var _sprite_buf: Array[CanvasItem] = []
 # `_trail_hold_ms()` for why these are needed at all.
 var _trail_keepers: Dictionary[JuiceeTrailEffect, int] = {}
 
+# Bounded variance source for repeated-SFX pitch (ADR-0022 §4). Seeded in
+# `_ready`; tests pin it through `_set_rng_seed()` so assertions stay stable.
+var _rng := RandomNumberGenerator.new()
+
 
 func _ready() -> void:
 	_config = ConfigCatalog.get_typed(&"feel", FeelConfig) as FeelConfig
@@ -58,6 +62,7 @@ func _ready() -> void:
 		_config = FeelConfig.new()
 	if not _clock.is_valid():
 		_clock = func() -> int: return Time.get_ticks_msec()
+	_rng.randomize()
 
 
 func _process(_delta: float) -> void:
@@ -117,10 +122,17 @@ func bullet_trail(bullet: Node2D) -> void:
 	trail.apply(bullet)
 
 
-## A solid hit landed on [target]. Spawns a directional spark spray at the
-## target and flashes its sprites. Laser hits are exempt from the shake/flash
-## (the beam already has its own visual). Hit-stop for routine hits is added
-## by FEEL-02; explosions already route through `slow()` from Damageable.
+## A solid hit landed on [target] — the T1 kit (ADR-0022): directional sparks,
+## tinted flash, jelly squash, camera shake, weak rumble and a short slow.
+##
+## Laser hits are exempt from the time and camera channels (the beam already
+## reads as continuous; a per-tick freeze would stutter the weapon) and still
+## keep their own beam visual and audio.
+##
+## Weakpoint escalation is intentionally not extended here yet — the existing
+## shake multiplier is kept as-is and the rest lands with the weakpoint system
+## pass. Killing blows do not come through here either: the target is freed
+## that frame, so the T2 kit owns their feedback.
 func hit(target: Node2D, normal: Vector2, is_weakpoint: bool, is_laser: bool) -> void:
 	if not is_instance_valid(target):
 		return
@@ -134,7 +146,10 @@ func hit(target: Node2D, normal: Vector2, is_weakpoint: bool, is_laser: bool) ->
 		dir = Vector2.RIGHT
 	Juicee.hit_spark(target, dir, _config.hit_spark_amount,
 		_config.hit_spark_speed, _config.hit_spark_cone)
-	_flash_sprites(target, Color.WHITE, _config.hit_flash_duration)
+
+	_flash_sprites(target, _config.hit_flash_color, _config.hit_flash_duration)
+	_wobble(target)
+
 	var amp: float = _config.hit_shake_intensity
 	if is_weakpoint:
 		amp *= _config.hit_weakpoint_shake_mult
@@ -142,6 +157,9 @@ func hit(target: Node2D, normal: Vector2, is_weakpoint: bool, is_laser: bool) ->
 		_config.hit_shake_frequency)
 	_rumble(_config.hit_rumble_weak, _config.hit_rumble_strong,
 		_config.hit_rumble_duration)
+	# The time channel is what turns "sparks appeared" into "I hit something
+	# solid" (ADR-0022 §Context). 0 fully disables it for tuning.
+	slow(_config.hit_stop_ms, Tier.GLOBAL_SLOW)
 
 
 ## Kill / explosion at a world position. Emits the debris burst, shakes the
@@ -376,6 +394,52 @@ func _rumble(weak: float, strong: float, duration: float) -> void:
 	Juicee.rumble(self, weak, strong, duration)
 
 
+## Pitch scale for a repeated impact SFX, drawn from `sfx_pitch_min`..max
+## (ADR-0022 §4). Callers ask Feel instead of rolling their own RNG so the
+## variance source stays seedable and tests stay deterministic.
+func vary_pitch() -> float:
+	var lo: float = minf(_config.sfx_pitch_min, _config.sfx_pitch_max)
+	var hi: float = maxf(_config.sfx_pitch_min, _config.sfx_pitch_max)
+	return _rng.randf_range(lo, hi)
+
+
+## Squash-and-stretch on the target's VISUAL node only.
+##
+## Never the body: enemy roots are StaticBody2D / CharacterBody2D, and scaling
+## one would scale its CollisionShape2D too — a gameplay change in a feel
+## sprint. The visual pivot is used when the entity exposes one, otherwise the
+## first sprite child (turret: BodySprite; the barrel stays rigid, which reads
+## correctly for metal). No pivot and no sprite -> no wobble.
+func _wobble(target: Node2D) -> void:
+	if _config.hit_jelly_amount <= 0.0 or _config.hit_jelly_duration <= 0.0:
+		return
+	if Juicee.accessibility.reduced_motion:
+		return
+	var visual := _visual_scale_target(target)
+	if visual == null:
+		return
+	Juicee.jelly_wobble(visual, _config.hit_jelly_amount,
+		_config.hit_jelly_frequency, _config.hit_jelly_duration,
+		_config.hit_jelly_decay)
+
+
+func _visual_scale_target(target: Node2D) -> Node2D:
+	if target.has_method("get_feel_visual_pivot"):
+		var pivot = target.call("get_feel_visual_pivot")
+		if pivot is Node2D and is_instance_valid(pivot):
+			return pivot as Node2D
+	var chassis := target.get_node_or_null("chassis_pivot")
+	if chassis is Node2D:
+		return chassis as Node2D
+	var body_sprite := target.get_node_or_null("BodySprite")
+	if body_sprite is Node2D:
+		return body_sprite as Node2D
+	var first := target.get_child(0) if target.get_child_count() > 0 else null
+	if first is Sprite2D:
+		return first as Node2D
+	return null
+
+
 # ---------------------------------------------------------------------------
 # Test seams (ADR-0021). Production code must never call these.
 
@@ -388,6 +452,11 @@ func _set_sink(callable: Callable) -> void:
 ## Inject a deterministic wall clock (milliseconds). Empty restores real time.
 func _set_clock(callable: Callable) -> void:
 	_clock = callable
+
+
+## Pin the pitch-variance source so assertions stay deterministic.
+func _set_rng_seed(seed_value: int) -> void:
+	_rng.seed = seed_value
 
 
 ## Reset arbitration + seams. Juicee's own state is restored by the test

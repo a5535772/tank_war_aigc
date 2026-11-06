@@ -54,8 +54,19 @@ extends BaseConfig
 @export_range(100.0, 900.0, 10.0) var hit_spark_speed: float = 420.0
 ## Half-width of the spark cone in degrees.
 @export_range(0.0, 60.0, 1.0) var hit_spark_cone: float = 24.0
+## Flash colour on the target's sprites. Warm white, not pure: a pure-white
+## flash on every hit reads as a UI error light and washes out the enemy tint.
+@export var hit_flash_color: Color = Color(1.0, 0.95, 0.85, 1.0)
 ## Flash duration in seconds on the target's sprites.
-@export_range(0.04, 0.2, 0.01) var hit_flash_duration: float = 0.12
+@export_range(0.04, 0.2, 0.01) var hit_flash_duration: float = 0.10
+## Peak squash of the target's visual node on a hit (0 disables the wobble).
+@export_range(0.0, 0.35, 0.01) var hit_jelly_amount: float = 0.18
+## Wobble duration in seconds on a hit.
+@export_range(0.1, 0.5, 0.01) var hit_jelly_duration: float = 0.28
+## Wobbles per second of the hit squash.
+@export_range(1.0, 8.0, 0.5) var hit_jelly_frequency: float = 5.0
+## How fast the hit squash settles (higher = fewer visible bounces).
+@export_range(0.0, 8.0, 0.5) var hit_jelly_decay: float = 4.0
 ## Camera shake intensity in px on a solid hit.
 @export_range(0.0, 12.0, 0.5) var hit_shake_intensity: float = 4.0
 ## Camera shake duration in seconds on a solid hit.
@@ -119,6 +130,12 @@ extends BaseConfig
 ## Engine.time_scale during GLOBAL_SLOW (0-1). Juiced explosions use 0.8.
 @export_range(0.0, 1.0, 0.05) var global_slow_scale: float = 0.8
 
+# --- Audio pitch variance (ADR-0022 §4) ---
+## Lowest pitch a repeated impact SFX can be played at.
+@export_range(0.5, 1.5, 0.01) var sfx_pitch_min: float = 0.90
+## Highest pitch a repeated impact SFX can be played at.
+@export_range(0.5, 1.5, 0.01) var sfx_pitch_max: float = 1.10
+
 # --- Gamepad rumble (FEEL-05) ---
 ## Fire rumble weak-motor magnitude (0-1).
 @export_range(0.0, 1.0, 0.05) var fire_rumble_weak: float = 0.25
@@ -156,6 +173,10 @@ func validate() -> Array[String]:
 		errors.append("hit spark values must be >= 0")
 	if hit_flash_duration < 0.0:
 		errors.append("hit_flash_duration must be >= 0")
+	if hit_jelly_amount < 0.0 or hit_jelly_duration < 0.0:
+		errors.append("hit jelly values must be >= 0")
+	if sfx_pitch_min <= 0.0 or sfx_pitch_max < sfx_pitch_min:
+		errors.append("sfx_pitch_min/max must be > 0 and max >= min")
 	if hit_shake_duration < 0.0 or hit_shake_intensity < 0.0:
 		errors.append("hit shake values must be >= 0")
 	if hit_stop_ms < 0 or kill_stop_ms < 0:
