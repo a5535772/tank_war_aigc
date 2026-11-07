@@ -20,6 +20,8 @@ const FIELD_FONT_SIZE := 13
 
 const GROUP_TITLE_COLOR := Color(0.78, 0.88, 1.0)
 const FIELD_LABEL_COLOR := Color(0.86, 0.88, 0.92)
+## The English field name under the Chinese label: present, but not competing.
+const FIELD_NAME_COLOR := Color(0.55, 0.62, 0.7)
 const ERROR_COLOR := Color(1.0, 0.45, 0.4)
 
 ## CJK-capable system font for the group titles (the default theme font has no
@@ -161,16 +163,32 @@ func _make_row(field: Dictionary) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 
+	# Two lines per knob: the Chinese short name is what you read while playing,
+	# the English field name underneath is what you write in the config / notes.
+	# Stacking them keeps the label column narrow instead of pushing the slider
+	# off a 560px panel.
+	var names := VBoxContainer.new()
+	names.custom_minimum_size = Vector2(250, 0)
+	names.add_theme_constant_override("separation", 0)
+	names.mouse_filter = Control.MOUSE_FILTER_PASS
+	row.add_child(names)
+
 	var label := Label.new()
-	label.text = String(field.name)
-	label.tooltip_text = String(field.name)
+	label.text = String(field.get("label", field.name))
+	label.tooltip_text = "%s  ·  %s" % [label.text, String(field.name)]
+	label.add_theme_font_override("font", _font)
 	label.add_theme_color_override("font_color", FIELD_LABEL_COLOR)
-	# 13px fits the longest ADR-0022 name (hit_weakpoint_shake_mult) without
-	# clipping; the ellipsis keeps a future longer name readable.
 	label.add_theme_font_size_override("font_size", FIELD_FONT_SIZE)
 	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	label.custom_minimum_size = Vector2(210, 0)
-	row.add_child(label)
+	names.add_child(label)
+
+	if label.text != String(field.name):
+		var english := Label.new()
+		english.text = String(field.name)
+		english.add_theme_color_override("font_color", FIELD_NAME_COLOR)
+		english.add_theme_font_size_override("font_size", FIELD_FONT_SIZE - 3)
+		english.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		names.add_child(english)
 
 	var control := _make_control(field)
 	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL

@@ -64,6 +64,24 @@ func test_every_numeric_field_declares_a_range():
 			"%s must declare a non-empty range" % String(field.name))
 
 
+func test_every_knob_has_a_chinese_label():
+	# The panel is read mid-play, so an English-only row is a speed bump. A knob
+	# added to FeelConfig must ship with a FIELD_LABELS entry in the same change.
+	var untranslated: Array[String] = []
+	for field in _model.build_fields(_config):
+		if String(field.get("label", "")) == String(field.name):
+			untranslated.append(String(field.name))
+	assert_true(untranslated.is_empty(),
+		"missing FeelTunerModel.FIELD_LABELS: %s" % ", ".join(untranslated))
+
+
+func test_field_label_is_chinese_and_keeps_the_english_name():
+	var fields := _model.build_fields(_config)
+	var recoil := _field_named(fields, "fire_recoil_distance")
+	assert_eq(String(recoil.label), "后坐距离")
+	assert_eq(String(recoil.name), "fire_recoil_distance", "the config key stays English")
+
+
 func test_colour_fields_are_exposed_without_ranges():
 	var fields := _model.build_fields(_config)
 	var muzzle := _field_named(fields, "fire_muzzle_color")
