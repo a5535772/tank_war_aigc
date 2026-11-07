@@ -23,14 +23,15 @@ extends BaseConfig
 @export_range(4.0, 24.0, 0.5) var fire_recoil_distance: float = 12.0
 ## Seconds the turret takes to spring back to rest.
 @export_range(0.08, 0.35, 0.01) var fire_recoil_return_sec: float = 0.18
-## Muzzle burst particle count.
-@export_range(4, 24, 1) var fire_muzzle_particles: int = 10
-## Muzzle burst colour.
-@export var fire_muzzle_color: Color = Color(1.0, 0.82, 0.35, 1.0)
+## Muzzle burst particle count. Playtest-tuned 2026-11-07 (10 -> 12).
+@export_range(4, 24, 1) var fire_muzzle_particles: int = 12
+## Muzzle burst colour. Playtest-tuned 2026-11-07 (warm yellow -> deep orange).
+@export var fire_muzzle_color: Color = Color(0.94, 0.52, 0.07, 1.0)
 ## Muzzle flame speed in px/s (flame sprays along the barrel, unlike a kill burst).
-@export_range(80.0, 900.0, 10.0) var fire_muzzle_speed: float = 340.0
-## Half-width of the muzzle flame cone in degrees.
-@export_range(5.0, 60.0, 1.0) var fire_muzzle_cone: float = 22.0
+## Playtest-tuned 2026-11-07 (340 -> 200).
+@export_range(80.0, 900.0, 10.0) var fire_muzzle_speed: float = 200.0
+## Half-width of the muzzle flame cone in degrees. Playtest-tuned 2026-11-07 (22 -> 16).
+@export_range(5.0, 60.0, 1.0) var fire_muzzle_cone: float = 16.0
 ## Camera shake intensity in px on fire.
 @export_range(0.0, 12.0, 0.5) var fire_shake_intensity: float = 4.0
 ## Camera shake duration in seconds on fire.
@@ -41,7 +42,8 @@ extends BaseConfig
 ## tint on a blue bullet reads grey — leave it white and tune alpha only.
 @export var fire_trail_color: Color = Color(1.0, 1.0, 1.0, 0.35)
 ## Simultaneous ghosts in the bullet trail. More = longer, denser tail.
-@export_range(2, 16, 1) var fire_trail_ghosts: int = 8
+## Playtest-tuned 2026-11-07 (8 -> 2: denser tails obscured the aim line).
+@export_range(2, 16, 1) var fire_trail_ghosts: int = 2
 ## Seconds between trail ghosts. Lower = denser; below ~0.02 they merge into a smear.
 @export_range(0.01, 0.1, 0.005) var fire_trail_interval_sec: float = 0.03
 ## Seconds the trail keeps laying ghosts. The tail then drains from the oldest.
