@@ -15,6 +15,14 @@ extends "res://tests/mocks/isolated_gut_test.gd"
 var _now_ms: int = 0
 var _calls: Array = []
 
+# `Feel._config` is the shared catalog resource and `_test_reset()` does not
+# restore it — a test that tunes a value must not leak into the next file.
+var _saved_hit_stop_ms: int = 0
+
+
+func before_all():
+	_saved_hit_stop_ms = Feel._config.hit_stop_ms
+
 
 func before_each():
 	super()
@@ -25,6 +33,7 @@ func before_each():
 
 
 func after_each():
+	Feel._config.hit_stop_ms = _saved_hit_stop_ms
 	Feel._set_clock(Callable())
 	super()
 
@@ -218,6 +227,41 @@ func test_hit_laser_intent_is_flagged():
 	var hits := _calls.filter(func(c): return c[0] == &"hit")
 	assert_eq(hits.size(), 1)
 	assert_true(hits[0][1][3], "laser flag reaches the adapter")
+
+
+# ---------------------------------------------------------------------------
+# FEEL-02 — T1 time channel (ADR-0022)
+#
+# `hit()` still runs the time-channel arbitration under a test sink (only the
+# Juicee visual calls are skipped), so these tests never spawn particles and
+# stay deterministic regardless of Engine.time_scale.
+
+## The reason FEEL-02 exists: a routine hit must light the time channel.
+func test_hit_requests_the_t1_slow():
+	var target: Node2D = autofree(Node2D.new())
+	add_child(target)
+	Feel.hit(target, Vector2.RIGHT, false, false)
+	var slows := _slow_calls()
+	assert_eq(slows.size(), 1, "a routine hit must request the T1 slow")
+	assert_eq(slows[0][1][0], Feel._config.hit_stop_ms, "duration comes from config")
+	assert_eq(slows[0][1][1], Feel.Tier.GLOBAL_SLOW)
+
+
+func test_hit_stop_zero_fully_disables_the_time_channel():
+	Feel._config.hit_stop_ms = 0
+	var target: Node2D = autofree(Node2D.new())
+	add_child(target)
+	Feel.hit(target, Vector2.RIGHT, false, false)
+	assert_eq(_slow_calls().size(), 0, "hit_stop_ms = 0 must request no slow at all")
+	assert_eq(Feel.get_active_tier(), Feel.TIER_NONE)
+
+
+func test_laser_hit_requests_no_time_channel():
+	var target: Node2D = autofree(Node2D.new())
+	add_child(target)
+	Feel.hit(target, Vector2.RIGHT, false, true)
+	assert_eq(_slow_calls().size(), 0, "laser stays exempt from the time channel")
+	assert_eq(Feel.get_active_tier(), Feel.TIER_NONE)
 
 
 func test_real_juicee_full_freeze_sets_and_restores():

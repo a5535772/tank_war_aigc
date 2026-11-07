@@ -67,7 +67,11 @@ extends BaseConfig
 ## Weakpoint hit multiplies the hit shake intensity by this.
 @export_range(1.0, 2.0, 0.05) var hit_weakpoint_shake_mult: float = 1.5
 ## Short global slow requested on a solid direct hit (0 disables; FEEL-02).
-@export_range(0, 60, 1) var hit_stop_ms: int = 40
+## Playtest-verdict 2026-11-07: the original 40 ms at 0.8 scale was
+## imperceptible (only ~8 ms of real time removed). Verdict value 60 ms paired
+## with global_slow_scale 0.3 — a deep, short punch that stays comfortable under
+## sustained 0.16 s-interval fire. Upper bound kept at 200 for further tuning.
+@export_range(0, 200, 1) var hit_stop_ms: int = 60
 
 # --- Kill T2 (FEEL-03) ---
 ## Burst particle count at the default kill radius (scaled by radius).
@@ -118,8 +122,12 @@ extends BaseConfig
 @export_range(0.0, 60.0, 1.0) var impact_spark_cone: float = 28.0
 
 # --- Time-scale arbitration (ADR-0014 semantics retained by Feel) ---
-## Engine.time_scale during GLOBAL_SLOW (0-1). Juiced explosions use 0.8.
-@export_range(0.0, 1.0, 0.05) var global_slow_scale: float = 0.8
+## Engine.time_scale during GLOBAL_SLOW (0-1). Shared by T1 hits, T2 kills and
+## explosion slows — there is no per-tier scale, so tier separation on the time
+## channel comes from duration. Playtest verdict 2026-11-07 (FEEL-02): 0.8 was
+## too mild to read as hit-stop at any duration; 0.3 with a 60 ms window gives
+## the deep, short punch. T1/T2 separation gets re-checked when FEEL-03 lands.
+@export_range(0.0, 1.0, 0.05) var global_slow_scale: float = 0.3
 
 # --- Gamepad rumble (FEEL-05) ---
 ## Fire rumble weak-motor magnitude (0-1).

@@ -131,8 +131,8 @@ func test_apply_clamps_float_to_declared_range():
 
 
 func test_apply_clamps_int_and_keeps_int_type():
-	_model.apply(_config, "hit_stop_ms", 75.4)
-	assert_eq(_config.hit_stop_ms, 60)
+	_model.apply(_config, "hit_stop_ms", 250.4)
+	assert_eq(_config.hit_stop_ms, 200)
 	assert_eq(typeof(_config.hit_stop_ms), TYPE_INT)
 
 

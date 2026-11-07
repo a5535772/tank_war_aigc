@@ -122,31 +122,44 @@ func bullet_trail(bullet: Node2D) -> void:
 	trail.apply(bullet)
 
 
-## A solid hit landed on [target]. Spawns a directional spark spray at the
-## target and flashes its sprites. Laser hits are exempt from the shake/flash
-## (the beam already has its own visual). Hit-stop for routine hits is added
-## by FEEL-02; explosions already route through `slow()` from Damageable.
+## A solid hit landed on [target]. Spawns a directional spark spray, flashes
+## its sprites, shakes the camera, rumbles, and requests the T1 hit-stop —
+## ADR-0022's time channel, the beat that makes a routine hit read as "solid"
+## instead of "sparks appeared". Explosions and weakpoints request their own
+## global slow through Damageable; the same-tier arbitration takes the MAX end
+## time, never the sum.
+##
+## Laser hits are exempt from every T1 channel: the beam already reads as a
+## continuous hit, and a per-tick freeze would stutter the weapon.
 func hit(target: Node2D, normal: Vector2, is_weakpoint: bool, is_laser: bool) -> void:
 	if not is_instance_valid(target):
 		return
-	if _emit(&"hit", [target, normal, is_weakpoint, is_laser]):
-		return
+	# A test sink captures the intent but must NOT skip the time-channel
+	# arbitration below: the T1 wiring has to be testable without spawning real
+	# Juicee particles (whose release timer is time-scaled and would leak across
+	# test files). Only the Juicee calls are skipped.
+	var sunk := _emit(&"hit", [target, normal, is_weakpoint, is_laser])
 	if is_laser:
 		return
 
-	var dir: Vector2 = normal
-	if dir.length_squared() < 0.0001:
-		dir = Vector2.RIGHT
-	Juicee.hit_spark(target, dir, _config.hit_spark_amount,
-		_config.hit_spark_speed, _config.hit_spark_cone)
-	_flash_sprites(target, Color.WHITE, _config.hit_flash_duration)
-	var amp: float = _config.hit_shake_intensity
-	if is_weakpoint:
-		amp *= _config.hit_weakpoint_shake_mult
-	Juicee.shake_camera(self, amp, _config.hit_shake_duration,
-		_config.hit_shake_frequency)
-	_rumble(_config.hit_rumble_weak, _config.hit_rumble_strong,
-		_config.hit_rumble_duration)
+	if not sunk:
+		var dir: Vector2 = normal
+		if dir.length_squared() < 0.0001:
+			dir = Vector2.RIGHT
+		Juicee.hit_spark(target, dir, _config.hit_spark_amount,
+			_config.hit_spark_speed, _config.hit_spark_cone)
+		_flash_sprites(target, Color.WHITE, _config.hit_flash_duration)
+		var amp: float = _config.hit_shake_intensity
+		if is_weakpoint:
+			amp *= _config.hit_weakpoint_shake_mult
+		Juicee.shake_camera(self, amp, _config.hit_shake_duration,
+			_config.hit_shake_frequency)
+		_rumble(_config.hit_rumble_weak, _config.hit_rumble_strong,
+			_config.hit_rumble_duration)
+
+	# T1 time channel (FEEL-02). Data-driven: hit_stop_ms = 0 fully disables
+	# it while the rest of the kit keeps playing (F1 tuning / accessibility).
+	slow(_config.hit_stop_ms, Tier.GLOBAL_SLOW)
 
 
 ## Kill / explosion at a world position. Emits the debris burst, shakes the
