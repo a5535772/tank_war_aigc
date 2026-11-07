@@ -149,3 +149,6 @@ $RECYCLE.BIN/
 *.msp
 *.lnk
 *.stackdump
+
+# === Local AI tool state (Qoder) ===
+.qoder/
