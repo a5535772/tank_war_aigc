@@ -119,6 +119,34 @@ func test_fire_posts_intent():
 	assert_eq(fires[0][1][1], Vector2.RIGHT)
 
 
+## Regression (2026-11-07 playtest bug): the recoil used a constant local
+## Vector2.LEFT, but recoil tweens `position` in the parent's frame and the
+## Tank root never rotates, so every shot kicked screen-left regardless of
+## barrel direction. The kick must be the negated WORLD aim.
+func test_recoil_kick_dir_points_back_along_world_aim():
+	assert_eq(Feel._recoil_kick_dir(Vector2.RIGHT, null), Vector2.LEFT)
+	assert_eq(Feel._recoil_kick_dir(Vector2.UP, null), Vector2.DOWN)
+	assert_eq(Feel._recoil_kick_dir(Vector2.DOWN, null), Vector2.UP)
+	var diagonal := Feel._recoil_kick_dir(Vector2(1, 1), null)
+	assert_almost_eq(diagonal.length(), 1.0, 0.0001, "the kick stays unit length")
+	assert_almost_eq(diagonal.x, -sqrt(0.5), 0.0001)
+	assert_almost_eq(diagonal.y, -sqrt(0.5), 0.0001)
+
+
+func test_recoil_kick_dir_zero_aim_uses_turret_barrel_axis():
+	var turret := Node2D.new()
+	add_child(turret)
+	turret.global_rotation = PI / 2.0  # local +X now points world DOWN
+	var kick := Feel._recoil_kick_dir(Vector2.ZERO, turret)
+	assert_almost_eq(kick.x, 0.0, 0.001)
+	assert_almost_eq(kick.y, -1.0, 0.001, "kick is opposite the turret barrel")
+	turret.queue_free()
+
+
+func test_recoil_kick_dir_without_turret_falls_back_to_left():
+	assert_eq(Feel._recoil_kick_dir(Vector2.ZERO, null), Vector2.LEFT)
+
+
 func test_bullet_trail_posts_intent():
 	var bullet: Node2D = autofree(Node2D.new())
 	add_child(bullet)

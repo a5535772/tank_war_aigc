@@ -36,6 +36,14 @@ static func _new_particles() -> Node:
 @export var fade_to: Color = Color(1.0, 1.0, 1.0, 0.0)
 ## Air resistance. Sparks fly then slow instead of shooting straight. 0 = none.
 @export_range(0.0, 200.0, 1.0) var air_drag: float = 0.0
+## Emit in the context node's LOCAL space instead of world space. When true the
+## pooled particle node is parented to the context with `local_coords = true`
+## (so a muzzle flash on a moving turret follows it, already-emitted particles
+## included) and spawns at `local_offset`; `hit_direction` is then interpreted
+## along the context's local axes (local +X for a turret whose barrel points
+## along +X). Default false keeps every existing call site on the world-space
+## path. Runtime params: {"local_space": true, "local_offset": v}.
+@export var local_space: bool = false
 
 func _validate_property(property: Dictionary) -> void:
 	_gate_advanced(property, PackedStringArray(["spark_shape", "fade_to", "air_drag"]))
@@ -89,12 +97,24 @@ func _apply(context: Node, intensity_mult: float) -> void:
 	else:
 		p.damping_min = 0.0
 		p.damping_max = 0.0
-	var spawn_parent: Node = _spawn_parent(origin)
 	p.name = StringName("_juicee_hit_spark_%d" % randi())
-	spawn_parent.add_child(p)
-	# World position AFTER parenting: setting global_position before add_child treats
-	# it as local, which doubles the offset when the parent isn't at the world origin.
-	p.global_position = origin.global_position
+	if bool(_param("local_space", local_space)):
+		# Local-space emission: ride the context node (a moving turret) so the
+		# flash cannot detach from the muzzle. The pooled node may previously have
+		# lived under the scene root in world space, so parent explicitly and
+		# reset every space-dependent property. `local_coords` is what makes
+		# ALREADY EMITTED particles follow the emitter — parenting alone does not.
+		origin.add_child(p)
+		p.position = _param("local_offset", Vector2.ZERO)
+		p.local_coords = true
+	else:
+		var spawn_parent: Node = _spawn_parent(origin)
+		spawn_parent.add_child(p)
+		# World position AFTER parenting: setting global_position before add_child treats
+		# it as local, which doubles the offset when the parent isn't at the world origin.
+		p.global_position = origin.global_position
+		# Pooled nodes are shared with the local-space path above.
+		p.local_coords = false
 	# restart() (not emitting = true) so a reused one-shot node emits again.
 	p.restart()
 	await origin.get_tree().create_timer(p.lifetime + 0.1, true, false, false).timeout

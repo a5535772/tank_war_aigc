@@ -79,16 +79,21 @@ func fire(tank: Node2D, aim_dir: Vector2, muzzle: Vector2) -> void:
 	if tank.has_method("get_turret_pivot"):
 		turret = tank.get_turret_pivot() as Node2D
 	var recoil_target: Node2D = turret if is_instance_valid(turret) else tank
-	# turret_pivot's local +X follows the aim, so a local LEFT kick travels
-	# backward along the barrel regardless of world aim. The tank body never
-	# rotates (ADR-0009), which keeps this stable.
-	var kick_dir: Vector2 = Vector2.LEFT if is_instance_valid(turret) else -aim_dir.normalized()
+	# Recoil tweens `position`, an offset in the target's PARENT frame. The Tank
+	# root never rotates (ADR-0009), so that frame is world space; a constant
+	# local LEFT would always kick screen-left regardless of the barrel. Derive
+	# the kick from the world aim (playtest bug fixed 2026-11-07).
+	var kick_dir := _recoil_kick_dir(aim_dir, turret)
 	Juicee.recoil(recoil_target, kick_dir, _config.fire_recoil_distance,
 		_config.fire_recoil_return_sec)
 
-	var anchor := _anchor_at(muzzle)
-	if anchor != null and _config.fire_muzzle_particles > 0:
-		_muzzle_flame(anchor, aim_dir)
+	if _config.fire_muzzle_particles > 0:
+		if is_instance_valid(turret):
+			_muzzle_flame_on_turret(turret, muzzle)
+		else:
+			var anchor := _anchor_at(muzzle)
+			if anchor != null:
+				_muzzle_flame(anchor, aim_dir)
 	Juicee.shake_camera(self, _config.fire_shake_intensity,
 		_config.fire_shake_duration, _config.fire_shake_frequency)
 	_rumble(_config.fire_rumble_weak, _config.fire_rumble_strong,
@@ -268,7 +273,25 @@ func get_active_tier() -> int:
 # ---------------------------------------------------------------------------
 # Internals
 
-## Directional muzzle flame.
+## Directional muzzle flame attached to the moving turret.
+##
+## World-space emitters stay where the shot was fired: at 460 px/s tank speed
+## and a 0.25 s flame life, the flash hangs ~100 px behind the barrel while
+## driving (playtest bug, 2026-11-07). `local_space` parents the pooled
+## particles to the turret instead, so they inherit both translation and
+## rotation. The turret's local +X is the barrel axis, hence local RIGHT for
+## the spray and a local-space muzzle offset.
+func _muzzle_flame_on_turret(turret: Node2D, muzzle: Vector2) -> void:
+	var flame := _make_muzzle_flame()
+	flame.local_space = true
+	flame.apply(turret, {
+		"hit_direction": Vector2.RIGHT,
+		"local_offset": turret.to_local(muzzle),
+	})
+
+
+## Directional muzzle flame at a fixed world point (fallback for contexts
+## without a turret pivot).
 ##
 ## Built from Juicee's hit-spark effect rather than `Juicee.burst()` for two
 ## reasons: `burst()` has no direction parameter, so a cone would always spray
@@ -276,13 +299,37 @@ func get_active_tier() -> int:
 ## colour or gravity. Zero gravity keeps the flame shooting out of the barrel
 ## instead of arcing down like an impact spark.
 func _muzzle_flame(anchor: Node2D, aim_dir: Vector2) -> void:
+	var flame := _make_muzzle_flame()
+	flame.apply(anchor, {"hit_direction": aim_dir})
+
+
+## Shared muzzle-flame configuration. All values come from `FeelConfig`.
+func _make_muzzle_flame() -> JuiceeHitSparkEffect:
 	var flame := JuiceeHitSparkEffect.new()
 	flame.amount = _config.fire_muzzle_particles
 	flame.speed = _config.fire_muzzle_speed
 	flame.cone = _config.fire_muzzle_cone
 	flame.color = _config.fire_muzzle_color
 	flame.gravity = Vector2.ZERO
-	flame.apply(anchor, {"hit_direction": aim_dir})
+	return flame
+
+
+## World-space direction of the recoil kick: straight back along the barrel.
+##
+## Juicee's recoil tweens `position`, an offset in the target node's PARENT
+## frame rather than the node's own rotated frame. The Tank root never rotates
+## (ADR-0009), so the parent frame is world space and the kick is the negated
+## world aim — a hard-coded Vector2.LEFT always kicked screen-left even when
+## the barrel pointed up or right (playtest bug, 2026-11-07). A zero aim falls
+## back to the turret's current barrel axis (its local +X in world space); with
+## no turret either, LEFT is the last-resort default.
+static func _recoil_kick_dir(aim_dir: Vector2, turret: Node2D) -> Vector2:
+	var barrel := aim_dir
+	if barrel.length_squared() < 0.0001 and is_instance_valid(turret):
+		barrel = turret.global_transform.x
+	if barrel.length_squared() < 0.0001:
+		return Vector2.LEFT
+	return -barrel.normalized()
 
 
 ## Emit an intent to the test sink. Returns true when a sink is installed, in
