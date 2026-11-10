@@ -50,6 +50,15 @@ var _sprite_buf: Array[CanvasItem] = []
 # `_trail_hold_ms()` for why these are needed at all.
 var _trail_keepers: Dictionary[JuiceeTrailEffect, int] = {}
 
+# Sprites that currently own a jelly wobble, sprite -> expiry in wall ms.
+# Two overlapping wobbles on one sprite would fight over its base scale and
+# restore it to the wrong value, so a second hit waits its turn.
+var _wobble_targets: Dictionary[Node2D, int] = {}
+
+# One RNG for bounded variance (ADR-0022 §4). Tests pin a seed through
+# `_set_rng_seed()` so audio variance assertions stay deterministic.
+var _rng := RandomNumberGenerator.new()
+
 
 func _ready() -> void:
 	_config = ConfigCatalog.get_typed(&"feel", FeelConfig) as FeelConfig
@@ -58,10 +67,12 @@ func _ready() -> void:
 		_config = FeelConfig.new()
 	if not _clock.is_valid():
 		_clock = func() -> int: return Time.get_ticks_msec()
+	_rng.randomize()
 
 
 func _process(_delta: float) -> void:
 	_prune_trail_keepers()
+	_prune_wobble_targets()
 
 
 # ---------------------------------------------------------------------------
@@ -122,12 +133,14 @@ func bullet_trail(bullet: Node2D) -> void:
 	trail.apply(bullet)
 
 
-## A solid hit landed on [target]. Spawns a directional spark spray, flashes
-## its sprites, shakes the camera, rumbles, and requests the T1 hit-stop —
-## ADR-0022's time channel, the beat that makes a routine hit read as "solid"
-## instead of "sparks appeared". Explosions and weakpoints request their own
-## global slow through Damageable; the same-tier arbitration takes the MAX end
-## time, never the sum.
+## A solid hit landed on [target]. Fires ADR-0022's full T1 kit: directional
+## spark spray, warm-white flash, jelly wobble, camera shake, rumble and the
+## T1 hit-stop — the beat that makes a routine hit read as "solid" instead of
+## "sparks appeared". A weakpoint promotes the kit to T1+ (more sparks, a
+## white-hot flash, stronger shake) but never to T2.
+##
+## Explosions and weakpoints also request their own global slow through
+## Damageable; the same-tier arbitration takes the MAX end time, never the sum.
 ##
 ## Laser hits are exempt from every T1 channel: the beam already reads as a
 ## continuous hit, and a per-tick freeze would stutter the weapon.
@@ -146,9 +159,13 @@ func hit(target: Node2D, normal: Vector2, is_weakpoint: bool, is_laser: bool) ->
 		var dir: Vector2 = normal
 		if dir.length_squared() < 0.0001:
 			dir = Vector2.RIGHT
-		Juicee.hit_spark(target, dir, _config.hit_spark_amount,
+		var visuals := _hit_visuals(is_weakpoint)
+		var spark_amount: int = int(visuals.amount)
+		var flash_color: Color = visuals.flash_color
+		Juicee.hit_spark(target, dir, spark_amount,
 			_config.hit_spark_speed, _config.hit_spark_cone)
-		_flash_sprites(target, Color.WHITE, _config.hit_flash_duration)
+		_flash_sprites(target, flash_color, _config.hit_flash_duration)
+		_wobble(target)
 		var amp: float = _config.hit_shake_intensity
 		if is_weakpoint:
 			amp *= _config.hit_weakpoint_shake_mult
@@ -283,8 +300,71 @@ func get_active_tier() -> int:
 	return _active_tier
 
 
+## Bounded playback pitch for a repeated hit sound (ADR-0022 §4). The range
+## comes from `sfx_pitch_min/max`; the RNG is this adapter's seeded one, so
+## tests can pin the sequence through `_set_rng_seed()`.
+func vary_pitch() -> float:
+	var lo: float = minf(_config.sfx_pitch_min, _config.sfx_pitch_max)
+	var hi: float = maxf(_config.sfx_pitch_min, _config.sfx_pitch_max)
+	return _rng.randf_range(lo, hi)
+
+
 # ---------------------------------------------------------------------------
 # Internals
+
+## Spark count and flash colour for a hit, with the weakpoint promotion
+## (ADR-0022: spark count ×1.5, flash shifted white-hot). Pure so the
+## escalation is testable without spawning Juicee particles.
+func _hit_visuals(is_weakpoint: bool) -> Dictionary:
+	var amount: int = _config.hit_spark_amount
+	var flash_color: Color = _config.hit_flash_color
+	if is_weakpoint:
+		amount = int(round(float(amount) * _config.hit_weakpoint_spark_mult))
+		flash_color = _config.hit_weakpoint_flash_color
+	return {"amount": amount, "flash_color": flash_color}
+
+
+## Sprite that carries the jelly wobble. Scaling a physics body would distort
+## its collision shape, so the effect targets the first Sprite2D /
+## AnimatedSprite2D under the hit node instead; no sprite means no wobble.
+func _visual_scale_target(node: Node) -> Node2D:
+	if node is Sprite2D or node is AnimatedSprite2D:
+		return node as Node2D
+	for child in node.get_children():
+		if child is Node2D:
+			var found := _visual_scale_target(child)
+			if found != null:
+				return found
+	return null
+
+
+## Jelly-wobble the hit target's sprite. Skipped while a previous wobble still
+## owns that sprite: overlapping effects would each restore a different base
+## scale and leave the sprite distorted.
+func _wobble(target: Node2D) -> void:
+	if _config.hit_jelly_amount <= 0.0 or _config.hit_jelly_duration <= 0.0:
+		return
+	var visual := _visual_scale_target(target)
+	if visual == null:
+		return
+	var now := _now()
+	if _wobble_targets.has(visual) and now < _wobble_targets[visual]:
+		return
+	_wobble_targets[visual] = now + int(_config.hit_jelly_duration * 1000.0)
+	Juicee.jelly_wobble(visual, _config.hit_jelly_amount,
+		_config.hit_jelly_frequency, _config.hit_jelly_duration,
+		_config.hit_jelly_decay)
+
+
+## Drop expired or freed wobble owners.
+func _prune_wobble_targets() -> void:
+	if _wobble_targets.is_empty():
+		return
+	var now := _now()
+	for target in _wobble_targets.keys():
+		if not is_instance_valid(target) or now >= _wobble_targets[target]:
+			_wobble_targets.erase(target)
+
 
 ## Directional muzzle flame attached to the moving turret.
 ##
@@ -450,6 +530,11 @@ func _set_clock(callable: Callable) -> void:
 	_clock = callable
 
 
+## Pin the variance RNG so pitch assertions are deterministic.
+func _set_rng_seed(seed: int) -> void:
+	_rng.seed = seed
+
+
 ## Reset arbitration + seams. Juicee's own state is restored by the test
 ## harness (`Engine.time_scale = 1.0` in after_each).
 func _test_reset() -> void:
@@ -460,3 +545,4 @@ func _test_reset() -> void:
 	_anchor = null
 	_sprite_buf.clear()
 	_trail_keepers.clear()
+	_wobble_targets.clear()

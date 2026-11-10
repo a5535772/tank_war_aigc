@@ -72,6 +72,30 @@ extends BaseConfig
 ## with global_slow_scale 0.3 — a deep, short punch that stays comfortable under
 ## sustained 0.16 s-interval fire. Upper bound kept at 200 for further tuning.
 @export_range(0, 200, 1) var hit_stop_ms: int = 60
+## Flash colour on a solid hit. Warm white rather than pure white so the hit
+## reads as heat, not a UI blink (ADR-0022 §9).
+@export var hit_flash_color: Color = Color(1.0, 0.95, 0.85, 1.0)
+## Flash colour on a weakpoint hit — shifted white-hot (ADR-0022 T1+).
+@export var hit_weakpoint_flash_color: Color = Color(1.0, 1.0, 1.0, 1.0)
+## Weakpoint hit multiplies the spark count by this (ADR-0022: T1+ = ×1.5).
+@export_range(1.0, 2.0, 0.05) var hit_weakpoint_spark_mult: float = 1.5
+## Jelly-wobble squash depth applied to the target's sprite (0 disables).
+## Lives on the sprite, never the physics body: scaling a CharacterBody2D
+## would distort its collision.
+@export_range(0.0, 0.4, 0.01) var hit_jelly_amount: float = 0.18
+## Jelly-wobble lifetime in seconds.
+@export_range(0.05, 0.6, 0.01) var hit_jelly_duration: float = 0.28
+## Jelly-wobble oscillation frequency in Hz. 4 Hz ≈ one squash cycle in the
+## 0.28 s window — a pop, not a shimmy.
+@export_range(1.0, 12.0, 0.5) var hit_jelly_frequency: float = 4.0
+## Jelly-wobble decay rate; higher settles faster.
+@export_range(0.0, 10.0, 0.5) var hit_jelly_decay: float = 3.0
+
+# --- SFX variance (ADR-0022 §4) ---
+## Lowest playback pitch for the hit clang (±10 % default).
+@export_range(0.5, 1.5, 0.01) var sfx_pitch_min: float = 0.90
+## Highest playback pitch for the hit clang.
+@export_range(0.5, 1.5, 0.01) var sfx_pitch_max: float = 1.10
 
 # --- Kill T2 (FEEL-03) ---
 ## Burst particle count at the default kill radius (scaled by radius).
@@ -170,6 +194,14 @@ func validate() -> Array[String]:
 		errors.append("hit shake values must be >= 0")
 	if hit_stop_ms < 0 or kill_stop_ms < 0:
 		errors.append("hit_stop_ms / kill_stop_ms must be >= 0")
+	if hit_weakpoint_spark_mult < 1.0:
+		errors.append("hit_weakpoint_spark_mult must be >= 1")
+	if hit_jelly_amount < 0.0 or hit_jelly_duration <= 0.0:
+		errors.append("hit jelly amount/duration must be >= 0 and > 0")
+	if hit_jelly_frequency <= 0.0 or hit_jelly_decay < 0.0:
+		errors.append("hit jelly frequency must be > 0 and decay >= 0")
+	if sfx_pitch_min <= 0.0 or sfx_pitch_max < sfx_pitch_min:
+		errors.append("sfx pitch range must be positive and ordered")
 	if kill_burst_amount < 0 or kill_reference_radius <= 0.0:
 		errors.append("kill burst values invalid")
 	if kill_shake_duration < 0.0 or kill_shake_intensity < 0.0:

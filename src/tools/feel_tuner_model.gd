@@ -18,7 +18,7 @@ const SAVE_PATH := "res://config/feel.tres"
 ## Display order of prefix groups. Unknown prefixes are appended alphabetically
 ## so a new channel shows up without touching this list.
 const GROUP_ORDER: Array[StringName] = [
-	&"fire", &"hit", &"kill", &"impact", &"parry", &"hurt", &"global",
+	&"fire", &"hit", &"kill", &"impact", &"parry", &"hurt", &"sfx", &"global",
 ]
 
 ## Chinese short name for every knob, shown above its English field name in the
@@ -53,9 +53,19 @@ const FIELD_LABELS := {
 	"hit_shake_frequency": "命中震屏频率",
 	"hit_weakpoint_shake_mult": "弱点震屏倍率",
 	"hit_stop_ms": "命中顿帧时长(毫秒)",
+	"hit_flash_color": "命中闪白颜色",
+	"hit_weakpoint_flash_color": "弱点闪白颜色",
+	"hit_weakpoint_spark_mult": "弱点火花倍率",
+	"hit_jelly_amount": "命中挤压幅度",
+	"hit_jelly_duration": "命中挤压时长",
+	"hit_jelly_frequency": "命中挤压频率",
+	"hit_jelly_decay": "命中挤压收敛",
 	"hit_rumble_weak": "命中弱震动",
 	"hit_rumble_strong": "命中强震动",
 	"hit_rumble_duration": "命中震动时长",
+	# --- 音效随机 ADR-0022 §4 ---
+	"sfx_pitch_min": "音高下限",
+	"sfx_pitch_max": "音高上限",
 	# --- 击毁 T2 FEEL-03 ---
 	"kill_burst_amount": "击毁爆散粒子数",
 	"kill_burst_color": "击毁爆散颜色",
@@ -96,6 +106,7 @@ const GROUP_LABELS := {
 	&"impact": "擦碰 T0",
 	&"parry": "弹反 T3",
 	&"hurt": "受伤 T3",
+	&"sfx": "音效随机",
 	&"global": "全局 / 节流",
 }
 

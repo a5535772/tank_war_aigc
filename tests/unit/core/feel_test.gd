@@ -264,6 +264,71 @@ func test_laser_hit_requests_no_time_channel():
 	assert_eq(Feel.get_active_tier(), Feel.TIER_NONE)
 
 
+# ---------------------------------------------------------------------------
+# FEEL-02 — T1 target / audio channels
+#
+# These cover the pure decision helpers; the Juicee calls themselves are
+# presentation and are verified in playtest, not headlessly.
+
+func test_hit_flash_colour_is_warm_white():
+	var c: Color = Feel._config.hit_flash_color
+	assert_true(c.r >= c.g and c.g >= c.b, "warm white has an R>=G>=B falloff")
+	assert_true(c.b < 1.0, "pure white reads as a UI blink, not heat")
+
+
+func test_weakpoint_promotes_spark_count_and_flash():
+	var normal: Dictionary = Feel._hit_visuals(false)
+	var weak: Dictionary = Feel._hit_visuals(true)
+	assert_eq(int(normal.amount), Feel._config.hit_spark_amount)
+	var expected := int(round(float(Feel._config.hit_spark_amount)
+		* Feel._config.hit_weakpoint_spark_mult))
+	assert_eq(int(weak.amount), expected, "weakpoint spark count comes from the T1+ multiplier")
+	assert_eq(normal.flash_color, Feel._config.hit_flash_color)
+	assert_eq(weak.flash_color, Feel._config.hit_weakpoint_flash_color)
+	assert_true(weak.flash_color.v >= normal.flash_color.v, "weakpoint flash is whiter")
+
+
+func test_jelly_target_is_a_sprite_not_the_physics_body():
+	var body: CharacterBody2D = autofree(CharacterBody2D.new())
+	var sprite := Sprite2D.new()
+	body.add_child(sprite)
+	add_child(body)
+	assert_eq(Feel._visual_scale_target(body), sprite,
+		"scaling the physics body would distort its collision shape")
+
+
+func test_jelly_target_can_be_the_hit_node_itself():
+	var sprite: Sprite2D = autofree(Sprite2D.new())
+	add_child(sprite)
+	assert_eq(Feel._visual_scale_target(sprite), sprite)
+
+
+func test_jelly_target_is_null_without_a_sprite():
+	var body: Node2D = autofree(Node2D.new())
+	add_child(body)
+	assert_eq(Feel._visual_scale_target(body), null)
+
+
+func test_vary_pitch_stays_within_configured_bounds():
+	Feel._set_rng_seed(123456)
+	var lo: float = minf(Feel._config.sfx_pitch_min, Feel._config.sfx_pitch_max)
+	var hi: float = maxf(Feel._config.sfx_pitch_min, Feel._config.sfx_pitch_max)
+	for i in range(50):
+		var pitch := Feel.vary_pitch()
+		assert_true(pitch >= lo and pitch <= hi,
+			"pitch %.4f outside [%.2f, %.2f]" % [pitch, lo, hi])
+
+
+func test_vary_pitch_is_seeded_and_not_constant():
+	Feel._set_rng_seed(42)
+	var first: Array[float] = [Feel.vary_pitch(), Feel.vary_pitch(), Feel.vary_pitch()]
+	Feel._set_rng_seed(42)
+	var second: Array[float] = [Feel.vary_pitch(), Feel.vary_pitch(), Feel.vary_pitch()]
+	assert_eq(first, second, "the same seed must replay the same pitch sequence")
+	assert_true(first[0] != first[1] or first[1] != first[2],
+		"bounded variance must actually vary")
+
+
 func test_real_juicee_full_freeze_sets_and_restores():
 	# Clear the sink so the adapter calls Juicee for real. Juicee applies
 	# Engine.time_scale synchronously before its first await.
