@@ -116,6 +116,8 @@ const CAM_ZOOM := 1.1
 
 ## F1 live tuning panel (FEEL-04). Debug builds with a window only.
 const FEEL_TUNER_SCENE := preload("res://src/tools/feel_tuner.tscn")
+## F2 audio bus panel (Music / SFX volume + mute). Same debug-only gating.
+const AUDIO_TUNER_SCENE := preload("res://src/tools/audio_tuner.tscn")
 
 var _floor: ArenaFloor
 
@@ -172,6 +174,7 @@ func _ready() -> void:
 		push_warning("[arena] 'damage' config missing; laser hit feedback not exempted")
 
 	_spawn_feel_tuner()
+	_spawn_audio_tuner()
 
 	# Which level this arena plays, injected by GameDirector (M1 campaign).
 	_level = GameDirector.get_current_level()
@@ -404,6 +407,15 @@ func _spawn_feel_tuner() -> void:
 	add_child(FEEL_TUNER_SCENE.instantiate())
 
 
+## F2 panel: same debug/headless gate as the F1 panel.
+func _spawn_audio_tuner() -> void:
+	if not OS.is_debug_build():
+		return
+	if DisplayServer.get_name() == "headless":
+		return
+	add_child(AUDIO_TUNER_SCENE.instantiate())
+
+
 func _build_feedback() -> void:
 	# HUD (its own CanvasLayer).
 	_hud = HUD_SCENE.instantiate() as HUD
@@ -420,25 +432,25 @@ func _build_feedback() -> void:
 
 	_sfx = AudioStreamPlayer.new()
 	_sfx.stream = DUANG_SFX
-	_sfx.bus = "Master"
+	_sfx.bus = String(AudioRack.SFX_BUS)
 	_sfx.volume_db = linear_to_db(0.6)
 	add_child(_sfx)
 
 	_laser_sfx = AudioStreamPlayer.new()
 	_laser_sfx.stream = LASER_SFX
-	_laser_sfx.bus = "Master"
+	_laser_sfx.bus = String(AudioRack.SFX_BUS)
 	add_child(_laser_sfx)
 
 	_gun_sfx = AudioStreamPlayer.new()
 	_gun_sfx.stream = FIRE_SFX
-	_gun_sfx.bus = "Master"
+	_gun_sfx.bus = String(AudioRack.SFX_BUS)
 	add_child(_gun_sfx)
 
 	# Enemy turret fire: same sample, pitched down so it sounds lower/heavier
 	# than the player's gun and is easy to distinguish by ear.
 	_enemy_gun_sfx = AudioStreamPlayer.new()
 	_enemy_gun_sfx.stream = FIRE_SFX
-	_enemy_gun_sfx.bus = "Master"
+	_enemy_gun_sfx.bus = String(AudioRack.SFX_BUS)
 	_enemy_gun_sfx.pitch_scale = 0.7
 	_enemy_gun_sfx.volume_db = linear_to_db(0.85)
 	add_child(_enemy_gun_sfx)
@@ -450,14 +462,14 @@ func _build_feedback() -> void:
 	_hit_stream = _make_hit()
 	_hit_sfx = AudioStreamPlayer.new()
 	_hit_sfx.stream = _hit_stream
-	_hit_sfx.bus = "Master"
+	_hit_sfx.bus = String(AudioRack.SFX_BUS)
 	_hit_sfx.volume_db = linear_to_db(0.85)
 	add_child(_hit_sfx)
 
 	# Looping tank engine; pitch/volume track speed in _process. Starts at idle.
 	_engine_sfx = AudioStreamPlayer.new()
 	_engine_sfx.stream = _make_engine()
-	_engine_sfx.bus = "Master"
+	_engine_sfx.bus = String(AudioRack.SFX_BUS)
 	_engine_sfx.volume_db = linear_to_db(0.0)  # silence until moving
 	add_child(_engine_sfx)
 	_engine_sfx.play()
@@ -920,6 +932,7 @@ func _play_sfx(stream: AudioStream, pitch: float = 1.0) -> void:
 	var p := AudioStreamPlayer.new()
 	p.stream = stream
 	p.pitch_scale = pitch
+	p.bus = String(AudioRack.SFX_BUS)
 	add_child(p)
 	p.finished.connect(p.queue_free)
 	p.play()
@@ -927,8 +940,11 @@ func _play_sfx(stream: AudioStream, pitch: float = 1.0) -> void:
 
 ## Play the short hit "clang" on a solid impact. Reuses one player so the
 ## sample restarts cleanly on rapid multi-hits (no per-hit allocation).
+## Pitch varies within `FeelConfig.sfx_pitch_min/max` so identical repeats do
+## not turn into a machine-gun of the same sample (ADR-0022 §4).
 func _play_hit_sfx() -> void:
 	if _hit_sfx != null:
+		_hit_sfx.pitch_scale = Feel.vary_pitch()
 		_hit_sfx.play()
 
 

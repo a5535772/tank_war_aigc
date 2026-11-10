@@ -6,9 +6,10 @@ extends Node
 ## battle tracks, so scenes themselves never touch music code and restarting the
 ## arena (R) keeps the battle track playing without a gap.
 ##
-## Audio routing: plays on a runtime-created "Music" bus (-6 dB under Master),
-## leaving headroom for the arena's SFX on Master. The bus is recreated on every
-## launch, so no bus-layout .tres needs to be authored or committed.
+## Audio routing: plays on the runtime "Music" bus owned by `AudioRack`
+## (-6 dB under Master), leaving headroom for the arena's SFX on the SFX bus.
+## Volume and mute live in AudioRack (F2 panel / future settings menu); this
+## node only decides WHAT plays and cross-fades it.
 ##
 ## Tuning knobs (fade/volume) are constants for now; promote to a data-driven
 ## config once an in-game volume setting exists.
@@ -16,8 +17,6 @@ extends Node
 const MENU_TRACK := preload("res://assets/audio/music/bgm_menu.mp3")
 const BATTLE_TRACK := preload("res://assets/audio/music/bgm_battle.mp3")
 
-const MUSIC_BUS := &"Music"
-const BUS_VOLUME_DB := -6.0
 const FADE_SEC := 0.5
 ## Volume treated as silence during fades (below the practical -0 dB floor).
 const FADE_SILENCE_DB := -40.0
@@ -31,9 +30,8 @@ func _ready() -> void:
 	# Music keeps ticking during hit-stops / pause; only GameDirector state
 	# changes should switch tracks.
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_ensure_music_bus()
 	_player = AudioStreamPlayer.new()
-	_player.bus = String(MUSIC_BUS)
+	_player.bus = String(AudioRack.MUSIC_BUS)
 	_player.volume_db = 0.0
 	add_child(_player)
 	GameDirector.state_changed.connect(_on_game_state_changed)
@@ -57,17 +55,14 @@ func stop() -> void:
 
 
 func _exit_tree() -> void:
-	# Stop playback and drop the runtime bus so the MP3 resource is released
-	# cleanly at shutdown (avoids a "resource still in use" exit leak).
+	# Stop playback and release the stream so the MP3 resource can be freed
+	# cleanly at shutdown. AudioRack removes the bus itself afterwards.
 	if _fade != null and _fade.is_valid():
 		_fade.kill()
 	if _player != null:
 		_player.stop()
 		_player.stream = null
 		_player.free()
-	var idx: int = AudioServer.get_bus_index(String(MUSIC_BUS))
-	if idx > 0:
-		AudioServer.remove_bus(idx)
 
 
 func _on_game_state_changed(state: int) -> void:
@@ -104,14 +99,3 @@ func _start_fade(target_db: float, duration: float, on_finished: Callable = Call
 	_fade.tween_property(_player, "volume_db", target_db, duration)
 	if on_finished.is_valid():
 		_fade.tween_callback(on_finished)
-
-
-func _ensure_music_bus() -> void:
-	if AudioServer.get_bus_index(String(MUSIC_BUS)) != -1:
-		return
-	AudioServer.add_bus()
-	var idx: int = AudioServer.bus_count - 1
-	AudioServer.set_bus_name(idx, String(MUSIC_BUS))
-	AudioServer.set_bus_volume_db(idx, BUS_VOLUME_DB)
-	# New buses send to Master by default; set it explicitly for clarity.
-	AudioServer.set_bus_send(idx, "Master")

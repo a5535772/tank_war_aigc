@@ -19,6 +19,7 @@ func before_each() -> void:
 	_reset_if_present("ExplosionSystem")
 	_reset_if_present("Resources")
 	_reset_if_present("PowerupDirector")
+	_reset_if_present("AudioRack")
 	_reset_if_present("Feel")
 
 
