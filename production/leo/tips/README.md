@@ -7,3 +7,4 @@
 ## 卡片索引
 
 - [2026-11-10 — F1/F2 调参面板有没有现成插件](2026-11-10-f1f2-debug-panel-plugin.md) — 现成选择对比 + 当前配置模式是否标准 + res:// 只读持久化注意点
+- [2026-11-16 — 物理回调里改物理状态：flushing queries 错误](2026-11-16-physics-callback-flush.md) — 哪些调用链会踩、set_deferred 为什么救不了新增节点、探针对照验证法
