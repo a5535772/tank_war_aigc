@@ -1087,6 +1087,17 @@ func _on_pickup_spawn_requested(kind: int, pos: Vector2, is_wave_clear: bool) ->
 	# BEFORE adding the new node so it never collides with itself.
 	spawn_pos = _pickup_planner.nudge_off_pickups(
 		spawn_pos, get_tree().get_nodes_in_group("pickups"), _pickup_rng)
+	# Drops are triggered by a kill, so this handler runs inside a physics
+	# query flush (bullet body_entered -> damage -> death -> wave cleared).
+	# Adding an Area2D now registers its collision shape mid-flush and Godot
+	# rejects it: "Can't change this state while flushing queries" (2026-11-16).
+	# Defer the mount until the physics step is over.
+	_mount_pickup_deferred.call_deferred(kind, spawn_pos)
+
+
+## Deferred half of [_on_pickup_spawn_requested]: runs after the physics query
+## flush so the pickup's Area2D shape can legally enter the space.
+func _mount_pickup_deferred(kind: int, spawn_pos: Vector2) -> void:
 	var pickup: Area2D = PICKUP_SCENE.instantiate()
 	add_child(pickup)
 	pickup.global_position = spawn_pos

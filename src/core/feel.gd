@@ -50,10 +50,22 @@ var _sprite_buf: Array[CanvasItem] = []
 # `_trail_hold_ms()` for why these are needed at all.
 var _trail_keepers: Dictionary[JuiceeTrailEffect, int] = {}
 
-# Sprites that currently own a jelly wobble, sprite -> expiry in wall ms.
-# Two overlapping wobbles on one sprite would fight over its base scale and
-# restore it to the wrong value, so a second hit waits its turn.
-var _wobble_targets: Dictionary[Node2D, int] = {}
+# Sprites that currently own a jelly wobble, instance id -> owner (sprite ref
+# + expiry in wall ms). Two overlapping wobbles on one sprite would fight over
+# its base scale and restore it to the wrong value, so a second hit waits its
+# turn. Keyed by id so pruning never has to validate a freed Node2D as a typed
+# dictionary key (see `_prune_wobble_targets`).
+class WobbleOwner:
+	extends RefCounted
+	var sprite: Node2D
+	var expires_ms: int
+
+	func _init(visual: Node2D, expires: int) -> void:
+		sprite = visual
+		expires_ms = expires
+
+
+var _wobble_targets: Dictionary[int, WobbleOwner] = {}
 
 # One RNG for bounded variance (ADR-0022 §4). Tests pin a seed through
 # `_set_rng_seed()` so audio variance assertions stay deterministic.
@@ -348,22 +360,37 @@ func _wobble(target: Node2D) -> void:
 	if visual == null:
 		return
 	var now := _now()
-	if _wobble_targets.has(visual) and now < _wobble_targets[visual]:
+	var sprite_id := visual.get_instance_id()
+	if _wobble_targets.has(sprite_id) and now < _wobble_targets[sprite_id].expires_ms:
 		return
-	_wobble_targets[visual] = now + int(_config.hit_jelly_duration * 1000.0)
+	_wobble_targets[sprite_id] = WobbleOwner.new(visual,
+		now + int(_config.hit_jelly_duration * 1000.0))
 	Juicee.jelly_wobble(visual, _config.hit_jelly_amount,
 		_config.hit_jelly_frequency, _config.hit_jelly_duration,
 		_config.hit_jelly_decay)
 
 
 ## Drop expired or freed wobble owners.
+##
+## Keyed by instance id, not by the Node2D reference: a killed enemy frees its
+## sprite while the entry is still here, and every typed-dictionary operation
+## (erase, even iteration) validates the key, so a freed object key logged
+## "Attempted to erase an invalid (previously freed?) object instance" every
+## frame (runtime error, 2026-11-16). An int key never validates against the
+## object; the freed sprite is detected through `is_instance_valid` on the
+## stored reference instead.
 func _prune_wobble_targets() -> void:
 	if _wobble_targets.is_empty():
 		return
 	var now := _now()
-	for target in _wobble_targets.keys():
-		if not is_instance_valid(target) or now >= _wobble_targets[target]:
-			_wobble_targets.erase(target)
+	var dropped := false
+	for sprite_id in _wobble_targets.keys():
+		var owner: WobbleOwner = _wobble_targets[sprite_id]
+		if not is_instance_valid(owner.sprite) or now >= owner.expires_ms:
+			_wobble_targets.erase(sprite_id)
+			dropped = true
+	if dropped and _wobble_targets.is_empty():
+		_wobble_targets = {}  # release the bucket array early
 
 
 ## Directional muzzle flame attached to the moving turret.

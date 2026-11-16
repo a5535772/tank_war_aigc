@@ -309,6 +309,50 @@ func test_jelly_target_is_null_without_a_sprite():
 	assert_eq(Feel._visual_scale_target(body), null)
 
 
+## Regression (runtime error 2026-11-16): a killed enemy frees its sprite, and
+## the next prune pass passed that freed Node2D back into the typed key
+## dictionary. TypedDictionary validates object keys on every operation —
+## `erase` and even iteration — so the process logged "Attempted to erase an
+## invalid (previously freed?) object instance" every frame. Keys are now
+## instance ids, so a freed sprite is found via is_instance_valid on the stored
+## reference and dropped without ever touching the typed key validation.
+func test_prune_wobble_targets_survives_a_freed_target():
+	var sprite: Sprite2D = autofree(Sprite2D.new())
+	add_child(sprite)
+	Feel._config.hit_jelly_amount = 0.18
+	var sprite_id := sprite.get_instance_id()
+	Feel._wobble_targets[sprite_id] = Feel.WobbleOwner.new(
+		sprite, Feel._now() + 1000)
+	assert_false(Feel._wobble_targets.is_empty(),
+		"arrange: a live entry must be present before pruning")
+	# Simulate the enemy dying: the sprite is freed while its entry survives.
+	sprite.free()
+	assert_false(Feel._wobble_targets.is_empty(),
+		"arrange: the stale entry must still be present before pruning")
+	Feel._prune_wobble_targets()
+	assert_true(Feel._wobble_targets.is_empty(),
+		"prune must drop the stale entry without erroring on the freed sprite")
+
+
+## A sprite hit twice inside one wobble window must not stack a second wobble:
+## overlapping effects restore different base scales and leave it distorted.
+func test_jelly_wobble_does_not_stack_on_the_same_sprite():
+	var body: Node2D = autofree(Node2D.new())
+	var sprite := Sprite2D.new()
+	body.add_child(sprite)
+	add_child(body)
+	var now := Feel._now()
+	var sprite_id := sprite.get_instance_id()
+	Feel._wobble_targets[sprite_id] = Feel.WobbleOwner.new(sprite, now + 1000)
+	# Immediately re-wobbling must see the active owner and bail out.
+	var before := Feel._wobble_targets.size()
+	Feel._wobble(body)
+	assert_eq(Feel._wobble_targets.size(), before,
+		"an active wobble must swallow the second hit on the same sprite")
+	assert_eq(Feel._wobble_targets[sprite_id].expires_ms, now + 1000,
+		"the second hit must not rewrite the window")
+
+
 func test_vary_pitch_stays_within_configured_bounds():
 	Feel._set_rng_seed(123456)
 	var lo: float = minf(Feel._config.sfx_pitch_min, Feel._config.sfx_pitch_max)
