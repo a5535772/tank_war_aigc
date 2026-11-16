@@ -27,6 +27,10 @@
 - [自动射击](combat-loop/02-auto-fire.md)
 - [手柄操作](combat-loop/03-gamepad-control.md)
 
+### 手感（Sprint-01 内插队验证）
+- [烧水音高：连续命中升温、停火冷却](feel/01-boiling-pitch.md) — FEEL-02 判停后插队，半天 spike，与随机音高二选一
+- [木桩测试关卡：独立手感试验场](feel/02-training-dummy-level.md) — 单木桩、不开火、打不死；烧水 spike 的试验台，灰盒约 0.5 天
+
 ### 敌人（近期 · 远期）
 - [自爆卡车三种行为变种](enemies/01-self-destruct-truck.md) — M3，循环定稿后，一次一个变种灰盒
 - [敌人变种池（10 种 × 3 变种）](enemies/02-enemy-variant-pool.md) — 内容制作期
