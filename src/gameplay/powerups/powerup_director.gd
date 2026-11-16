@@ -293,6 +293,9 @@ func on_wave_cleared(level_index_0based: int, wave_index_0based: int) -> void:
 
 
 func _on_combat_entity_died(event: DamageEvent) -> void:
+	# Practice benches must never roll drops: the dummy would litter the field.
+	if GameDirector.is_bench_mode():
+		return
 	if event.is_player_target:
 		# Player death routes to the star penalty (rule 10); never a pickup.
 		notify_player_died()

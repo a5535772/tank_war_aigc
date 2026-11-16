@@ -22,7 +22,7 @@ const FADE_SEC := 0.5
 const FADE_SILENCE_DB := -40.0
 
 ## Time the audio mixer needs to drop a stopped MP3 playback before the process
-## may exit (buglist/audio/01). Measured minification probe: 50 ms still leaked
+## may exit (buglist/done/audio/01). Measured minification probe: 50 ms still leaked
 ## the AudioStreamMP3 + AudioStreamPlaybackMP3; 100 ms was clean, 200 ms clean
 ## on repeat runs. Quitting earlier leaves `ObjectDB instances leaked at exit`
 ## because the mixer thread never gets a frame to release the playback.
@@ -44,7 +44,7 @@ func _ready() -> void:
 	_player.volume_db = 0.0
 	add_child(_player)
 	# Own the window-close quit so the process cannot exit before the mixer
-	# released the MP3 (buglist/audio/01). auto_accept_quit would otherwise kill
+	# released the MP3 (buglist/done/audio/01). auto_accept_quit would otherwise kill
 	# the tree in the same frame we stop the player.
 	get_tree().auto_accept_quit = false
 	get_tree().root.close_requested.connect(_on_close_requested)
@@ -71,14 +71,14 @@ func stop() -> void:
 func _exit_tree() -> void:
 	# Last-resort teardown for quits that bypass close_requested (tests, an
 	# in-engine quit()): stop and release the stream. The mixer may still leak
-	# here because no frames remain after _exit_tree (buglist/audio/01); the
+	# here because no frames remain after _exit_tree (buglist/done/audio/01); the
 	# window-close path above is the one that quits cleanly.
 	if _shutting_down:
 		return
 	_stop_and_release()
 
 
-## Window-close handler (buglist/audio/01). Stop the track, give the mixer
+## Window-close handler (buglist/done/audio/01). Stop the track, give the mixer
 ## SHUTDOWN_RELEASE_SEC of live frames to release the MP3 playback, then quit.
 ##
 ## close_requested arrives from the engine-side DisplayServer event, so it cannot

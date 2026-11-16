@@ -34,6 +34,10 @@ const INVUL_SOURCE_FRIENDLY := &"friendly"
 
 # --- Per-entity config (exported; a DamageConfig can be injected for tests) ---
 @export var max_health: int = 100
+## When true the entity takes and reports damage but never dies: health is
+## refilled right after the hit resolves. Used by the practice dummy (and
+## reusable for tutorial / cinematic invulnerable targets).
+@export var immortal: bool = false
 @export var hitstop_merge_window_ms: int = 50
 @export var ram_dedup_ttl_ms: int = 500
 @export var max_ram_entries: int = 64
@@ -241,6 +245,11 @@ func take_damage(
 	# --- Fixed emission order (CR-7 / TR-dam-005) ---
 	health_changed.emit(_entity_id, old_health, current_health, max_health)
 	damage_taken.emit(_entity_id, event)
+
+	# Immortal targets report the hit (feedback/VFX/audio all play with the real
+	# final_damage) but the pool is restored before any death evaluation runs.
+	if immortal:
+		current_health = max_health
 
 	if feedback_tier == FeedbackTier.TIER_A:
 		CombatEventBus.combat_damage_resolved.emit(event)

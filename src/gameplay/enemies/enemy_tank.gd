@@ -71,7 +71,7 @@ func _ready() -> void:
 
 	if _damageable != null:
 		# Component _ready() ran first with the scene value; this moves cap AND
-		# pool so config health drives spawn HP (buglist/combat/01).
+		# pool so config health drives spawn HP (buglist/done/combat/01).
 		_damageable.apply_max_health(_config.max_health)
 		_damageable.entity_died.connect(_on_entity_died)
 

@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="TestBenchDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/gameplay/levels/test_bench_definition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+bench_id = "dummy_basic"
+display_name = "木桩练习场"
+subtitle = "F3 切换无敌/普通 · R 重置 · Esc 返回"
+dummy_position = Vector2(0, 0)
+dummy_health = 100
+start_immortal = true

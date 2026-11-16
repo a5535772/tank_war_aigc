@@ -35,6 +35,7 @@ const CAMPAIGN := preload("res://config/levels/campaign_ch1.tres")
 var state: int = GameState.MENU
 
 var _progression: RunProgression = RunProgression.new()
+var _bench: TestBenchDefinition = null
 
 
 func _ready() -> void:
@@ -47,6 +48,7 @@ func _ready() -> void:
 func start_game() -> void:
 	if state == GameState.PLAYING:
 		return
+	_bench = null
 	_progression.start(CAMPAIGN)
 	state = GameState.PLAYING
 	state_changed.emit(state)
@@ -105,3 +107,34 @@ func get_total_levels() -> int:
 ## chapter-complete instead of advancing).
 func is_current_level_final() -> bool:
 	return _progression.is_final_level()
+
+
+## True while a test bench is loaded instead of a campaign level.
+func is_bench_mode() -> bool:
+	return _bench != null
+
+
+## The bench currently loaded (null in campaign mode).
+func get_current_bench() -> TestBenchDefinition:
+	return _bench
+
+
+## Select a bench and enter PLAYING without touching the campaign progression.
+## Split from start_test_bench so tests can select without a scene change.
+func select_bench(bench: TestBenchDefinition) -> void:
+	_bench = bench
+	state = GameState.PLAYING
+	state_changed.emit(state)
+
+
+## Load the arena for [bench]. Campaign indexing is untouched, so returning to
+## the menu or restarting never corrupts a real run.
+func start_test_bench(bench: TestBenchDefinition) -> void:
+	select_bench(bench)
+	Feel.reset_time()
+	get_tree().change_scene_to_file(ARENA_SCENE)
+
+
+## Test seam (TR-test-004): force or clear bench mode without a scene change.
+func test_set_bench(bench: TestBenchDefinition) -> void:
+	_bench = bench

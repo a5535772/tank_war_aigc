@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="BenchManifest" load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://src/gameplay/levels/bench_manifest.gd" id="1"]
+[ext_resource type="Script" path="res://src/gameplay/levels/bench_entry.gd" id="2"]
+
+[sub_resource type="Resource" id="BenchEntry_dummy"]
+script = ExtResource("2")
+key = &"dummy_basic"
+path = "res://config/levels/benches/bench_dummy.tres"
+
+[resource]
+script = ExtResource("1")
+entries = Array[BenchEntry]([SubResource("BenchEntry_dummy")])

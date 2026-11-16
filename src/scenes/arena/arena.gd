@@ -118,8 +118,13 @@ const CAM_ZOOM := 1.1
 const FEEL_TUNER_SCENE := preload("res://src/tools/feel_tuner.tscn")
 ## F2 audio bus panel (Music / SFX volume + mute). Same debug-only gating.
 const AUDIO_TUNER_SCENE := preload("res://src/tools/audio_tuner.tscn")
+const DUMMY_SCENE := preload("res://src/gameplay/enemies/dummy_target.tscn")
+## F3 bench panel (BENCH-01). Same debug-only gating; bench mode only.
+const BENCH_PANEL_SCENE := preload("res://src/tools/bench_panel.tscn")
+const BENCH_RESPAWN_SEC := 0.6
 
 var _floor: ArenaFloor
+var _bench_dummy: DummyTarget = null
 
 func _ready() -> void:
 	randomize()
@@ -176,20 +181,24 @@ func _ready() -> void:
 	_spawn_feel_tuner()
 	_spawn_audio_tuner()
 
-	# Which level this arena plays, injected by GameDirector (M1 campaign).
-	_level = GameDirector.get_current_level()
-	if _level == null:
-		push_error("[arena] GameDirector has no current level; falling back to menu")
-		GameDirector.return_to_menu()
-		return
-
 	# Fresh-run economy (Resources is an autoload and survives scene reloads).
 	Resources.register_player(_player_slot)
 	Resources.reset_player(_player_slot)
 
 	_wire_signals()
-	_sync_hud()
-	_start_waves()
+
+	if GameDirector.is_bench_mode():
+		# Practice benches reuse the whole arena (camera, HUD, F1/F2, feel layer)
+		# but skip campaign waves and win/lose progression.
+		_start_bench(GameDirector.get_current_bench())
+	else:
+		_level = GameDirector.get_current_level()
+		if _level == null:
+			push_error("[arena] GameDirector has no current level; falling back to menu")
+			GameDirector.return_to_menu()
+			return
+		_sync_hud()
+		_start_waves()
 
 	InputReader.register_aim_source(_tank)
 	print("[arena] ready — WASD move, mouse aim, LMB fire, RMB laser, SPACE duang, R restart, Esc menu")
@@ -250,7 +259,9 @@ func _spawn_from_markers() -> void:
 				if child.name.begins_with("WaveSpawn"):
 					_wave_spawn_points.append(node.global_position)
 				elif child.name.begins_with("BarrelSpawn"):
-					_spawn_barrel(node.global_position)
+					# Benches keep the field clear: only the dummy is a target.
+					if not GameDirector.is_bench_mode():
+						_spawn_barrel(node.global_position)
 
 
 func _spawn_turret(pos: Vector2) -> void:
@@ -558,6 +569,9 @@ func _begin_end(won: bool) -> void:
 
 
 func _update_run_state(delta: float) -> void:
+	# Benches have no win/lose progression; R / Esc are the only exits.
+	if GameDirector.is_bench_mode():
+		return
 	if not _ending:
 		return
 	_end_timer -= delta
@@ -643,6 +657,61 @@ func _on_bomber_died(bomber: Bomber) -> void:
 	# The barrel blast VFX/SFX is driven by ExplosionSystem.explosion_detonated;
 	# here we only register the kill for wave/bookkeeping.
 	_register_enemy_killed(bomber.global_position, 170.0)
+
+
+# ---------------------------------------------------------------------------
+# Test bench (BENCH-01)
+
+func _start_bench(bench: TestBenchDefinition) -> void:
+	if bench == null:
+		push_error("[arena] bench mode with no bench definition; returning to menu")
+		GameDirector.return_to_menu()
+		return
+	_spawn_bench_dummy(bench)
+	_hud.show_wave_banner(bench.display_name, bench.subtitle, 2.5)
+	_hud.set_enemies_remaining(0)
+	_spawn_bench_panel()
+	InputReader.register_aim_source(_tank)
+	print("[arena] bench '%s' ready — shoot the dummy, F3 panel, Esc menu" % bench.bench_id)
+
+
+func _spawn_bench_dummy(bench: TestBenchDefinition) -> void:
+	var dummy: DummyTarget = DUMMY_SCENE.instantiate() as DummyTarget
+	_enemy_parent.add_child(dummy)
+	dummy.global_position = bench.dummy_position
+	dummy.configure(bench)
+	var dmg := dummy.get_damageable()
+	if dmg != null:
+		dmg.damage_taken.connect(_on_enemy_damage_taken.bind(dummy))
+	dummy.died.connect(_on_bench_dummy_died)
+	_bench_dummy = dummy
+
+
+func _on_bench_dummy_died(dummy: DummyTarget) -> void:
+	# Reuse the T2 kill feedback but never the campaign bookkeeping or drop rolls.
+	Feel.kill(dummy.global_position, 155.0)
+	_play_sfx(_boom_stream, 1.0)
+	_bench_dummy = null
+	dummy.queue_free()
+	# entity_died fires inside a physics query flush, so the new body must be
+	# mounted after the physics step finishes.
+	get_tree().create_timer(BENCH_RESPAWN_SEC).timeout.connect(_respawn_bench_dummy)
+
+
+func _respawn_bench_dummy() -> void:
+	if not GameDirector.is_bench_mode():
+		return
+	var bench := GameDirector.get_current_bench()
+	if bench != null:
+		_spawn_bench_dummy(bench)
+
+
+func _spawn_bench_panel() -> void:
+	if not OS.is_debug_build():
+		return
+	if DisplayServer.get_name() == "headless":
+		return
+	add_child(BENCH_PANEL_SCENE.instantiate())
 
 
 ## Shared enemy-death bookkeeping for turrets and tanks. Advances the wave

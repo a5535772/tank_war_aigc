@@ -1,5 +1,9 @@
 # Dev Scenes
 
+> **新的正式验证设施在 `config/levels/benches/`**（见该目录 README），调试构建
+> 主菜单右下角「测试场」直接进入。本目录下的 spike 仅作历史临时验证保留，
+> **不要再在这里新建同类场景**——需要新的验证关时加一个 bench `.tres` 即可。
+
 临时验证用的 spike 场景，不进正式游戏。
 
 ## combat_spike.tscn — 战斗/油桶爆炸验证场
