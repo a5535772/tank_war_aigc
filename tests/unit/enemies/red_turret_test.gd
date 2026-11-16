@@ -78,7 +78,7 @@ func test_red_turret_test_set_config_overrides_loaded_config() -> void:
 	assert_eq(dmg.max_health, 53, "test_set_config must propagate to damageable")
 
 
-## Regression (buglist/combat/01): the scene's baked max_health used to win
+## Regression (buglist/done/combat/01): the scene's baked max_health used to win
 ## because the child DamageableComponent2D._ready() runs before the turret's
 ## and snapshots current_health from the scene value. A config-only health
 ## change therefore capped the bar but left the spawn HP at the scene number.

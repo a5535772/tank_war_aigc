@@ -26,6 +26,8 @@ func before_each() -> void:
 
 
 func after_each() -> void:
+	# Bench mode lives on the GameDirector autoload — never let it leak.
+	GameDirector.test_set_bench(null)
 	if is_instance_valid(_d):
 		_d._test_reset()
 		_d.free()
@@ -367,3 +369,44 @@ func test_injected_config_drives_freeze_duration() -> void:
 	assert_true(_d.is_world_frozen())
 	_d.test_advance_time(1.0)
 	assert_false(_d.is_world_frozen())
+
+
+# --- BENCH-01: practice benches never roll drops ------------------------------
+
+func _bench_killing_blow() -> DamageEvent:
+	var event := DamageEvent.new()
+	event.is_killing_blow = true
+	event.hit_position = Vector2(40, 40)
+	return event
+
+
+func _bench() -> TestBenchDefinition:
+	var bench := TestBenchDefinition.new()
+	bench.bench_id = "unit_bench"
+	bench.display_name = "Unit Bench"
+	return bench
+
+
+func test_bench_mode_suppresses_kill_drops() -> void:
+	# Arrange: scripted rolls that would always drop outside bench mode.
+	_d.test_set_rng(_rng([0.0, 0.0]))
+	GameDirector.test_set_bench(_bench())
+	# Act
+	CombatEventBus.combat_entity_died.emit(_bench_killing_blow())
+	# Assert
+	assert_signal_emit_count(_d, "pickup_spawn_requested", 0,
+		"a bench kill must never request a pickup")
+	GameDirector.test_set_bench(null)
+
+
+func test_leaving_bench_mode_restores_kill_drops() -> void:
+	# Arrange
+	_d.test_set_rng(_rng([0.0, 0.0]))
+	GameDirector.test_set_bench(_bench())
+	GameDirector.test_set_bench(null)
+	# Act
+	CombatEventBus.combat_entity_died.emit(_bench_killing_blow())
+	# Assert
+	assert_signal_emit_count(_d, "pickup_spawn_requested", 1,
+		"campaign kills must drop again once bench mode is cleared")
+	GameDirector.test_set_bench(null)
