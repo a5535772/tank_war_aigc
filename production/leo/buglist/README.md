@@ -10,7 +10,7 @@
 ## Bug 索引
 
 ### 音频
-- [ ] [退出游戏时 bgm_menu.mp3 播放对象泄漏](audio/01-bgm-exit-leak.md) — 退出噪音，不影响运行
+- [x] [退出游戏时 bgm_menu.mp3 播放对象泄漏](audio/01-bgm-exit-leak.md) — 关窗路径已修（stop 后等 0.2s 再 quit）；headless 测试进程残留属引擎限制
 
 ### 战斗
-- [ ] [敌人配置血量不生效（current_health 初始化错位）](combat/01-enemy-config-health-not-applied.md) — 改 config 血量只改上限，出生当前血仍用场景写死值
+- [x] [敌人配置血量不生效（current_health 初始化错位）](combat/01-enemy-config-health-not-applied.md) — 已修：apply_max_health 同时写上限与当前血，四组回归测试钉住

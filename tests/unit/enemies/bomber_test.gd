@@ -77,6 +77,18 @@ func test_bomber_test_set_config_overrides_loaded_config() -> void:
 	assert_eq(dmg.max_health, 17, "test_set_config must propagate to damageable")
 
 
+## Regression (buglist/combat/01): config health must drive spawn HP, not the
+## scene's baked value snapshotted by the child component's earlier _ready().
+func test_bomber_test_set_config_also_resets_current_health() -> void:
+	var b := _bomber_in_tree()
+	var cfg := BomberConfig.new()
+	cfg.max_health = 17
+	b.test_set_config(cfg)
+	var dmg: DamageableComponent2D = b.get_node("DamageableComponent2D")
+	assert_eq(dmg.current_health, 17,
+		"current_health must follow the config health, not the scene snapshot")
+
+
 func test_bomber_on_death_emits_died_once_and_marks_dead() -> void:
 	var b := _bomber_in_tree()
 	watch_signals(b)

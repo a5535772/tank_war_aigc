@@ -110,6 +110,23 @@ func _exit_tree() -> void:
 # Public API
 # ---------------------------------------------------------------------------
 
+## Set the entity's configured health after this component's _ready().
+##
+## Godot runs child _ready() before the parent's, so a mounted component has
+## already snapshotted `current_health = max_health` from the SCENE value by the
+## time the owning enemy script reads its config. Writing `max_health` alone
+## then caps the bar but leaves the spawn pool at the scene number (buglist/
+## combat/01). Callers that derive health from config must come through here,
+## which moves the cap AND the pool together.
+##
+## Birth/override seam only: call before the entity has taken any damage. A
+## combat-time health change (heal/damage) belongs to take_damage or a future
+## dedicated API, not here.
+func apply_max_health(health: int) -> void:
+	max_health = maxi(health, 1)
+	current_health = max_health
+
+
 ## Main damage entry point (CR-3). For EXPLOSION damage, Explosions (#5) passes
 ## raw geometry ([explosion_distance], [explosion_radius]); this component owns
 ## the F-7 falloff formula per ADR-0013. This component never queries physics space.

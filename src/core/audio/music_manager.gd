@@ -21,9 +21,18 @@ const FADE_SEC := 0.5
 ## Volume treated as silence during fades (below the practical -0 dB floor).
 const FADE_SILENCE_DB := -40.0
 
+## Time the audio mixer needs to drop a stopped MP3 playback before the process
+## may exit (buglist/audio/01). Measured minification probe: 50 ms still leaked
+## the AudioStreamMP3 + AudioStreamPlaybackMP3; 100 ms was clean, 200 ms clean
+## on repeat runs. Quitting earlier leaves `ObjectDB instances leaked at exit`
+## because the mixer thread never gets a frame to release the playback.
+const SHUTDOWN_RELEASE_SEC := 0.2
+
 var _player: AudioStreamPlayer
 var _current: AudioStream = null
 var _fade: Tween = null
+## True once the close request handed teardown to us (quit is deferred).
+var _shutting_down := false
 
 
 func _ready() -> void:
@@ -34,6 +43,11 @@ func _ready() -> void:
 	_player.bus = String(AudioRack.MUSIC_BUS)
 	_player.volume_db = 0.0
 	add_child(_player)
+	# Own the window-close quit so the process cannot exit before the mixer
+	# released the MP3 (buglist/audio/01). auto_accept_quit would otherwise kill
+	# the tree in the same frame we stop the player.
+	get_tree().auto_accept_quit = false
+	get_tree().root.close_requested.connect(_on_close_requested)
 	GameDirector.state_changed.connect(_on_game_state_changed)
 	play_menu()
 
@@ -55,8 +69,34 @@ func stop() -> void:
 
 
 func _exit_tree() -> void:
-	# Stop playback and release the stream so the MP3 resource can be freed
-	# cleanly at shutdown. AudioRack removes the bus itself afterwards.
+	# Last-resort teardown for quits that bypass close_requested (tests, an
+	# in-engine quit()): stop and release the stream. The mixer may still leak
+	# here because no frames remain after _exit_tree (buglist/audio/01); the
+	# window-close path above is the one that quits cleanly.
+	if _shutting_down:
+		return
+	_stop_and_release()
+
+
+## Window-close handler (buglist/audio/01). Stop the track, give the mixer
+## SHUTDOWN_RELEASE_SEC of live frames to release the MP3 playback, then quit.
+##
+## close_requested arrives from the engine-side DisplayServer event, so it cannot
+## be synthesized headlessly — this path is verified in the real window and
+## covered by the constant's probe measurement, not by an automated test.
+func _on_close_requested() -> void:
+	if _shutting_down:
+		return
+	_shutting_down = true
+	_stop_and_release()
+	# create_timer counts wall-clock time and keeps ticking during the shutdown
+	# state; two bare process_frame awaits were measured too short (felt as
+	# ~ms) and still leaked.
+	await get_tree().create_timer(SHUTDOWN_RELEASE_SEC).timeout
+	get_tree().quit()
+
+
+func _stop_and_release() -> void:
 	if _fade != null and _fade.is_valid():
 		_fade.kill()
 	if _player != null:

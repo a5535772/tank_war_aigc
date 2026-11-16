@@ -35,7 +35,9 @@ func _ready() -> void:
 		push_warning("RedTurret: 'turret_enemy' config not found; using defaults")
 		_config = TurretConfig.new()
 	if _damageable != null:
-		_damageable.max_health = _config.max_health
+		# The component's _ready() ran first and snapshotted the scene value;
+		# apply_max_health moves cap AND pool so the config drives spawn HP.
+		_damageable.apply_max_health(_config.max_health)
 		_damageable.entity_died.connect(_on_entity_died)
 	# Stagger first shots so a cluster doesn't all fire on the same frame.
 	_fire_timer = randf_range(0.4, _config.fire_interval)
@@ -65,7 +67,7 @@ func _physics_process(delta: float) -> void:
 func test_set_config(config: TurretConfig) -> void:
 	_config = config
 	if _damageable != null:
-		_damageable.max_health = config.max_health
+		_damageable.apply_max_health(config.max_health)
 
 
 func get_player_index() -> int:

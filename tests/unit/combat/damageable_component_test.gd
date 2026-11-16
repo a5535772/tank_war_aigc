@@ -70,6 +70,20 @@ func _damage(amount: float, weakpoint := false) -> void:
 	pass  # placeholder to keep syntax highlighters calm; calls inline below.
 
 
+## Regression (buglist/combat/01): a caller that raises or lowers the entity's
+## configured health after the component's _ready() must get BOTH the cap and
+## the current HP moved; writing max_health alone leaves spawn HP at the old
+## value (the original bug).
+func test_apply_max_health_moves_cap_and_current_health():
+	var comp := await _make_damageable(100)
+	comp.apply_max_health(250)
+	assert_eq(comp.max_health, 250, "apply_max_health must raise the cap")
+	assert_eq(comp.current_health, 250, "apply_max_health must refill the pool")
+	# Clamp behaviour after the change still uses the new cap.
+	comp.take_damage(100.0, null, null, DamageEvent.DamageType.DIRECT, Vector2.ZERO)
+	assert_eq(comp.current_health, 150, "damage must draw from the new pool")
+
+
 func test_direct_hit_deals_floor_damage_and_reduces_health():
 	var comp := await _make_damageable(100)
 	comp.take_damage(18.0, null, null, DamageEvent.DamageType.DIRECT, Vector2.ZERO)

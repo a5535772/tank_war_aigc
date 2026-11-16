@@ -1,7 +1,27 @@
 # 敌人配置血量不生效（max_health 与 current_health 初始化顺序错位）
 
 - 记录：2026-11-16
-- 状态：[ ] 未修
+- 修复：2026-11-16
+- 状态：[x] 已修
+
+## 修复记录（2026-11-16）
+
+采用条目「待办 1」的**集中式**修法：
+
+- `DamageableComponent2D` 新增 `apply_max_health(health)`：同时写 `max_health` 与
+  `current_health`（下限 1），文档注明仅限出生/覆盖期、首次受伤前调用。
+- 三个敌人脚本 `_ready()` 与 `test_set_config()` 共 6 处改调该方法，配置值成为出生血唯一来源。
+- 场景里写死的 40/60/30 保留作配置缺失兜底，清理属额外重构，未夹带。
+
+**回归测试**（先红后绿，红时分别停在场景值 40/60/30）：
+
+- `damageable_component_test.gd::test_apply_max_health_moves_cap_and_current_health`
+- 三个敌人各自的 `test_*_test_set_config_also_resets_current_health`
+
+**端到端实证**：配置临时改 400、场景仍写死 40，实例化真实 `red_turret.tscn`
+→ `max_health=400 current_health=400`（修复前是 400/40，3 发即死）。事后配置已还原为 40。
+
+全量 GUT 361/361 绿。
 
 ## 现象
 
