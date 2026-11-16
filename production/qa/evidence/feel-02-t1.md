@@ -30,7 +30,7 @@
 
 ## 过程中发现的问题
 
-1. **敌人配置血量不生效（潜伏 bug）**：为连打测试把 `turret_enemy.tres` 血量临时改 400，实机仍 3 发即死。根因是 `DamageableComponent2D._ready()`（子先于父）先用场景写死值初始化 `current_health`，父敌人脚本随后只改 `max_health` 不同步当前血。三种敌人同构。已登记 `production/leo/buglist/combat/01-enemy-config-health-not-applied.md`，临时 400 改动已 `git checkout` 全部还原。
+1. **敌人配置血量不生效（潜伏 bug）**：为连打测试把 `turret_enemy.tres` 血量临时改 400，实机仍 3 发即死。根因是 `DamageableComponent2D._ready()`（子先于父）先用场景写死值初始化 `current_health`，父敌人脚本随后只改 `max_health` 不同步当前血。三种敌人同构。已登记 `production/leo/buglist/done/combat/01-enemy-config-health-not-applied.md`，临时 400 改动已 `git checkout` 全部还原。
 2. **弱点是幽灵旋钮**：F1 的弱点火花/震屏倍率与判停表弱点行在当前对局里永远测不到；判停表已标注免测，玩法实装需单独排期。
 3. **随机音高缺趋势**：每发独立抽奖只能去复读，给不了累积反馈，催生烧水音高想法卡。
 

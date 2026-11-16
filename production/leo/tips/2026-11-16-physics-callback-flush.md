@@ -1,7 +1,7 @@
 # 物理回调里改物理状态：flushing queries 错误
 
 - 日期：2026-11-16
-- 来源：修 `buglist/combat/01` 与掉落生成崩溃时的实测结论
+- 来源：修 `buglist/done/combat/01` 与掉落生成崩溃时的实测结论
 
 ## 现象
 

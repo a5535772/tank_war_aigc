@@ -14,7 +14,7 @@
 
 ## 设计动机
 
-- FEEL-02 验证时为了连打 10 发，不得不把 `turret_enemy.tres` 和 `red_turret.tscn` 的血量临时改 400，还因此挖出 `current_health` 初始化顺序 bug（见 `buglist/combat/01-...`）。每次调手感都改配置、怕忘记还原、还要躲敌人火力，成本高且脏。
+- FEEL-02 验证时为了连打 10 发，不得不把 `turret_enemy.tres` 和 `red_turret.tscn` 的血量临时改 400，还因此挖出 `current_health` 初始化顺序 bug（见 `buglist/done/combat/01-...`）。每次调手感都改配置、怕忘记还原、还要躲敌人火力，成本高且脏。
 - 烧水音高（`feel/01-boiling-pitch.md`）、FEEL-03 击毁档、以及以后所有手感判停，都需要一个**稳定、可重复、无干扰**的连发试验场。
 - 木桩关让「调参 → 实机听/看 → 再调」的循环只在 F1 面板和一个场景里完成，不污染任何正式 config。
 
@@ -22,7 +22,7 @@
 
 - 关卡是数据驱动的：`config/levels/level_01.tres`（`LevelDefinition`：level_id / display_name / waves[] / barrel_cluster_on_final_wave），波次在 `config/levels/waves/l1_w*.tres`（`WaveDefinition`：turret_count / tank_count / bomber_count）。
 - 生成链路：`WaveManager._start_current_wave_spawns()` 只认识 `&"turret" / &"tank" / &"bomber"` 三种枚举，经 `spawn_requested` 信号交给 `Arena._spawn_turret/_spawn_enemy_tank/_spawn_bomber`（`arena.gd:256-295`）。木桩要么加第四种 `&"dummy"` 走通这条链，要么独立调试场景绕过 WaveManager 直接生成。
-- 新敌人 = 新场景 + 新 config，可照 `red_turret.tscn` 的 `DamageableComponent2D` 挂法；**注意避开 buglist/combat/01 的初始化顺序坑**——木桩出生血量要一次配对，别再留场景写死值。
+- 新敌人 = 新场景 + 新 config，可照 `red_turret.tscn` 的 `DamageableComponent2D` 挂法；**注意避开 buglist/done/combat/01 的初始化顺序坑**——木桩出生血量要一次配对，别再留场景写死值。
 - 战役序列 `config/levels/campaign_ch1.tres` 只列 level_01..03，独立关卡不登记进去就不会出现在正式流程里。
 - 调试入口可参考 Arena 生成 F1/F2 面板的模式（debug build + 非 headless 判定）。
 

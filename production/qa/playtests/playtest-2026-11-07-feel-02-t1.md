@@ -63,13 +63,13 @@
 
 | # | 现象（卡片路径） | 复现步骤 | 严重度 | 截图/录像 |
 |---|---|---|---|---|
-| 1 | `production/leo/buglist/audio/01-bgm-exit-leak.md`（退出时 MP3 泄漏，既有问题） | 见卡片 | 低 | |
-| 2 | `production/leo/buglist/combat/01-enemy-config-health-not-applied.md`（本次 400 血沙袋挖出的初始化顺序 bug） | 见卡片 | 中 | |
+| 1 | `production/leo/buglist/done/audio/01-bgm-exit-leak.md`（退出时 MP3 泄漏，既有问题） | 见卡片 | 低 | |
+| 2 | `production/leo/buglist/done/combat/01-enemy-config-health-not-applied.md`（本次 400 血沙袋挖出的初始化顺序 bug） | 见卡片 | 中 | |
 
 ## 判停结论（测试人填）
 
 - **保留组 / 最终数值**：唯一固化项 = 命中闪白时长 0.12 → **0.18 s**；其余参数维持 B 步默认。`hit_spark_speed` 410 系 F1 误存，弃用回到默认 420。
-- **需要改代码或加效果的点**：① 随机 ±10% 音高的去留挂烧水音高 spike（`production/leo/inspiration/feel/01-boiling-pitch.md`），二选一；② 弱点系统未实装，FEEL-02 只铺了呈现层脚手架，玩法判定需单独排期；③ 血量初始化 bug 按 `buglist/combat/01` 卡片修。
+- **需要改代码或加效果的点**：① 随机 ±10% 音高的去留挂烧水音高 spike（`production/leo/inspiration/feel/01-boiling-pitch.md`），二选一；② 弱点系统未实装，FEEL-02 只铺了呈现层脚手架，玩法判定需单独排期；③ 血量初始化 bug 按 `buglist/done/combat/01` 卡片修。
 - **其他感受**：400 血临时沙袋方案不可复用，催生木桩测试关卡想法（`production/leo/inspiration/feel/02-training-dummy-level.md`）。
 - **签字 / 日期**：LeoZhang / 2026-11-16（会话中确认签字）
 
