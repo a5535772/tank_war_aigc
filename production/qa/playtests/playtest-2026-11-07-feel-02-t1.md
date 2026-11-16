@@ -71,6 +71,6 @@
 - **保留组 / 最终数值**：唯一固化项 = 命中闪白时长 0.12 → **0.18 s**；其余参数维持 B 步默认。`hit_spark_speed` 410 系 F1 误存，弃用回到默认 420。
 - **需要改代码或加效果的点**：① 随机 ±10% 音高的去留挂烧水音高 spike（`production/leo/inspiration/feel/01-boiling-pitch.md`），二选一；② 弱点系统未实装，FEEL-02 只铺了呈现层脚手架，玩法判定需单独排期；③ 血量初始化 bug 按 `buglist/combat/01` 卡片修。
 - **其他感受**：400 血临时沙袋方案不可复用，催生木桩测试关卡想法（`production/leo/inspiration/feel/02-training-dummy-level.md`）。
-- **签字 / 日期**：____（待 Leo 签）
+- **签字 / 日期**：LeoZhang / 2026-11-16（会话中确认签字）
 
 > 填完后我会：只固化你确认过的数值 → 写 `production/qa/evidence/feel-02-t1.md` → 更新 Sprint-01 状态；提交仍等你指令。
