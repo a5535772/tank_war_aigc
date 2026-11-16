@@ -57,7 +57,9 @@ extends BaseConfig
 ## Half-width of the spark cone in degrees.
 @export_range(0.0, 60.0, 1.0) var hit_spark_cone: float = 24.0
 ## Flash duration in seconds on the target's sprites.
-@export_range(0.04, 0.2, 0.01) var hit_flash_duration: float = 0.12
+## Playtest-verdict 2026-11-16 (FEEL-02 T1): 0.12 -> 0.18; the 0.12 s blink
+## read too short against the 0.28 s jelly wobble.
+@export_range(0.04, 0.2, 0.01) var hit_flash_duration: float = 0.18
 ## Camera shake intensity in px on a solid hit.
 @export_range(0.0, 12.0, 0.5) var hit_shake_intensity: float = 4.0
 ## Camera shake duration in seconds on a solid hit.
