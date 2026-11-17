@@ -29,6 +29,9 @@ var _mode_button: Button = null
 var _health_label: Label = null
 var _hits_label: Label = null
 var _damage_label: Label = null
+var _pitch_model_button: Button = null
+var _heat_label: Label = null
+var _pitch_label: Label = null
 
 # Keyed by instance id (never a Node reference) so a freed dummy is never touched.
 var _tracked_id: int = 0
@@ -112,10 +115,17 @@ func _build_ui() -> void:
 	_damage_label = _make_readout()
 	column.add_child(_damage_label)
 
-	# TODO: boiling-heat readout (FEEL-09 spike)
-	var reserved := Control.new()
-	reserved.custom_minimum_size = Vector2(0, 18)
-	column.add_child(reserved)
+	# Boiling-pitch A/B (FEEL-SPIKE-01). Readouts use the read-only Feel API so
+	# an open panel never heats the pool itself.
+	column.add_child(HSeparator.new())
+	_pitch_model_button = Button.new()
+	_pitch_model_button.add_theme_font_override("font", _font)
+	_pitch_model_button.pressed.connect(_on_pitch_model_pressed)
+	column.add_child(_pitch_model_button)
+	_heat_label = _make_readout()
+	column.add_child(_heat_label)
+	_pitch_label = _make_readout()
+	column.add_child(_pitch_label)
 
 
 func _make_header() -> Control:
@@ -166,6 +176,7 @@ func _track(dummy: DummyTarget) -> void:
 
 
 func _refresh(dummy: DummyTarget) -> void:
+	_refresh_pitch()
 	var dmg: DamageableComponent2D = dummy.get_damageable() if dummy != null else null
 	if dmg == null:
 		_mode_button.text = "模式：%s" % EMPTY_TEXT
@@ -179,6 +190,12 @@ func _refresh(dummy: DummyTarget) -> void:
 	_health_label.text = "血量 %d/%d" % [dmg.current_health, dmg.max_health]
 	_hits_label.text = "命中 %d" % _hits
 	_damage_label.text = "累计伤害 %d" % _total_damage
+
+
+func _refresh_pitch() -> void:
+	_pitch_model_button.text = "音高模型：烧水" if Feel.is_boiling_enabled() else "音高模型：随机"
+	_heat_label.text = "热度 %d%%" % int(round(Feel.get_hit_heat() * 100.0))
+	_pitch_label.text = "音高 %.2f" % Feel.peek_pitch()
 
 
 func _reset_counters() -> void:
@@ -200,6 +217,11 @@ func _on_mode_pressed() -> void:
 		return
 	dummy.set_immortal(not dummy.get_damageable().immortal)
 	_reset_counters()
+
+
+func _on_pitch_model_pressed() -> void:
+	Feel.set_boiling_enabled(not Feel.is_boiling_enabled())
+	Feel.reset_hit_heat()
 
 
 func _on_reset_pressed() -> void:

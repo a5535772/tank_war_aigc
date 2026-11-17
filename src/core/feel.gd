@@ -71,6 +71,14 @@ var _wobble_targets: Dictionary[int, WobbleOwner] = {}
 # `_set_rng_seed()` so audio variance assertions stay deterministic.
 var _rng := RandomNumberGenerator.new()
 
+# Boiling-pitch spike state. Heat decays lazily against the injected clock, so
+# there is no per-frame cost and tests can advance time deterministically.
+# _heat_last_ms uses -1 as "never stamped" so a fake clock starting at 0 decays.
+var _heat: float = 0.0
+var _heat_last_ms: int = -1
+var _boiling: bool = false
+var _last_pitch: float = 1.0
+
 
 func _ready() -> void:
 	_config = ConfigCatalog.get_typed(&"feel", FeelConfig) as FeelConfig
@@ -80,6 +88,7 @@ func _ready() -> void:
 	if not _clock.is_valid():
 		_clock = func() -> int: return Time.get_ticks_msec()
 	_rng.randomize()
+	_boiling = _config.sfx_boiling_default
 
 
 func _process(_delta: float) -> void:
@@ -321,6 +330,56 @@ func vary_pitch() -> float:
 	return _rng.randf_range(lo, hi)
 
 
+## Playback pitch for a hit sound — the A/B entry point (FEEL-SPIKE-01).
+##
+## Random model (unchanged, the control): an independent draw inside
+## sfx_pitch_min/max every call. Boiling model: each call counts as one solid
+## hit, adds sfx_heat_per_hit, decays the pool against the injected clock first,
+## and maps heat onto lerp(1.0, sfx_pitch_ceiling) plus a small jitter.
+##
+## Call this ONLY where a hit actually plays; reading the panel must use
+## get_hit_heat() / peek_pitch(), which never add heat.
+func hit_pitch() -> float:
+	if not _boiling:
+		_last_pitch = vary_pitch()
+		return _last_pitch
+	var heat := _current_heat() + _config.sfx_heat_per_hit
+	_heat = minf(heat, 1.0)
+	_heat_last_ms = _now()
+	_last_pitch = _heat_mapped_pitch(_heat)
+	return _last_pitch
+
+
+## Read-only view of the hit pitch, WITHOUT counting a hit or consuming the RNG.
+## Random mode returns the last pitch hit_pitch() produced (1.0 before any hit);
+## boiling mode returns the jitter-free heat-mapped pitch for the current heat.
+func peek_pitch() -> float:
+	if not _boiling:
+		return _last_pitch
+	return lerpf(1.0, _config.sfx_pitch_ceiling, _current_heat())
+
+
+## Current heat after applying lazy decay (0..1). Read-only.
+func get_hit_heat() -> float:
+	return _current_heat()
+
+
+## Select the pitch model: true = boiling heat, false = random jitter (control).
+func set_boiling_enabled(enabled: bool) -> void:
+	_boiling = enabled
+
+
+## True while the boiling heat model drives hit_pitch().
+func is_boiling_enabled() -> bool:
+	return _boiling
+
+
+## Drop the heat pool to 0 (panel switches / scene resets).
+func reset_hit_heat() -> void:
+	_heat = 0.0
+	_heat_last_ms = -1
+
+
 # ---------------------------------------------------------------------------
 # Internals
 
@@ -473,6 +532,21 @@ func _now() -> int:
 	return Time.get_ticks_msec()
 
 
+## Apply lazy decay and return the pool; does NOT add heat.
+func _current_heat() -> float:
+	var now := _now()
+	if _heat_last_ms >= 0 and now > _heat_last_ms:
+		var elapsed := float(now - _heat_last_ms) / 1000.0
+		_heat = maxf(_heat - _config.sfx_heat_decay_per_sec * elapsed, 0.0)
+	_heat_last_ms = now
+	return _heat
+
+
+func _heat_mapped_pitch(heat: float) -> float:
+	var base := lerpf(1.0, _config.sfx_pitch_ceiling, heat)
+	return base + _rng.randf_range(-_config.sfx_heat_jitter, _config.sfx_heat_jitter)
+
+
 ## How long one trail can still own ghosts after it was started.
 ##
 ## A trail lays ghosts for `duration`, then drains them at one interval each;
@@ -573,3 +647,7 @@ func _test_reset() -> void:
 	_sprite_buf.clear()
 	_trail_keepers.clear()
 	_wobble_targets.clear()
+	_heat = 0.0
+	_heat_last_ms = -1
+	_boiling = false
+	_last_pitch = 1.0

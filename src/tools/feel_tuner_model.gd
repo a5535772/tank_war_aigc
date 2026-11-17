@@ -14,6 +14,12 @@ extends RefCounted
 
 ## Where the panel writes tuned values back to.
 const SAVE_PATH := "res://config/feel.tres"
+const GUN_SAVE_PATH := "res://config/main_gun.tres"
+
+## The only MainGunConfig knobs the panel exposes: magazine pacing. Damage and
+## bullet speed stay out on purpose — this panel is for feel, not balance.
+const GUN_FIELDS: Array[String] = ["ammo_max", "ammo_regen_per_sec", "fire_cooldown"]
+const GUN_GROUP_LABEL := "主炮弹药"
 
 ## Display order of prefix groups. Unknown prefixes are appended alphabetically
 ## so a new channel shows up without touching this list.
@@ -66,6 +72,13 @@ const FIELD_LABELS := {
 	# --- 音效随机 ADR-0022 §4 ---
 	"sfx_pitch_min": "音高下限",
 	"sfx_pitch_max": "音高上限",
+	# --- 烧水音高 FEEL-SPIKE-01 ---
+	"sfx_heat_per_hit": "每发热量",
+	"sfx_heat_decay_per_sec": "热量冷却速率",
+	"sfx_pitch_ceiling": "音高天花板",
+	"sfx_heat_jitter": "热度抖动",
+	"sfx_boiling_default": "默认烧水音高",
+	"sfx_ding_volume": "叮声音量",
 	# --- 击毁 T2 FEEL-03 ---
 	"kill_burst_amount": "击毁爆散粒子数",
 	"kill_burst_color": "击毁爆散颜色",
@@ -95,6 +108,10 @@ const FIELD_LABELS := {
 	"impact_spark_cone": "擦碰火花锥角",
 	# --- 全局 ---
 	"global_slow_scale": "慢镜时间缩放",
+	# --- 主炮弹药 (MainGunConfig) ---
+	"ammo_max": "弹匣容量",
+	"ammo_regen_per_sec": "每秒回弹数",
+	"fire_cooldown": "连发间隔(秒)",
 }
 
 ## Human labels for the known groups. Panels render Chinese through a
@@ -171,6 +188,20 @@ func grouped(fields: Array[Dictionary]) -> Array[Dictionary]:
 	for key in rest:
 		out.append(_group_entry(key, buckets[key]))
 	return out
+
+
+## The main-gun magazine knobs as a single panel group, in [member GUN_FIELDS]
+## order. Bypasses prefix grouping: [code]fire_cooldown[/code] would otherwise
+## land in the feel "fire" group.
+func gun_group(config: BaseConfig) -> Dictionary:
+	var picked: Array[Dictionary] = []
+	var fields := build_fields(config)
+	for wanted in GUN_FIELDS:
+		for field in fields:
+			if String(field.name) == wanted:
+				picked.append(field)
+				break
+	return {"group": &"main_gun", "label": GUN_GROUP_LABEL, "fields": picked}
 
 
 ## Set [field_name] on [config], clamped to its declared range. Returns false

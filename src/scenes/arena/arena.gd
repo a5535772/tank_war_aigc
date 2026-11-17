@@ -72,6 +72,8 @@ var _engine_sfx: AudioStreamPlayer
 var _boom_stream: AudioStreamWAV
 var _hit_sfx: AudioStreamPlayer
 var _hit_stream: AudioStreamWAV
+var _ding_sfx: AudioStreamPlayer
+var _feel_config: FeelConfig
 
 var _player_slot: int = 0
 var _kill_count: int = 0
@@ -476,6 +478,12 @@ func _build_feedback() -> void:
 	_hit_sfx.bus = String(AudioRack.SFX_BUS)
 	_hit_sfx.volume_db = linear_to_db(0.85)
 	add_child(_hit_sfx)
+
+	_feel_config = ConfigCatalog.get_typed(&"feel", FeelConfig) as FeelConfig
+	_ding_sfx = AudioStreamPlayer.new()
+	_ding_sfx.stream = _make_ding()
+	_ding_sfx.bus = String(AudioRack.SFX_BUS)
+	add_child(_ding_sfx)
 
 	# Looping tank engine; pitch/volume track speed in _process. Starts at idle.
 	_engine_sfx = AudioStreamPlayer.new()
@@ -1009,16 +1017,51 @@ func _play_sfx(stream: AudioStream, pitch: float = 1.0) -> void:
 
 ## Play the short hit "clang" on a solid impact. Reuses one player so the
 ## sample restarts cleanly on rapid multi-hits (no per-hit allocation).
-## Pitch varies within `FeelConfig.sfx_pitch_min/max` so identical repeats do
-## not turn into a machine-gun of the same sample (ADR-0022 §4).
+## Pitch comes from `Feel.hit_pitch()`: the random model (±`sfx_pitch_min/max`,
+## ADR-0022 §4) or the boiling heat model (FEEL-SPIKE-01). This is the only
+## place allowed to call it — every call counts as one heating hit.
 func _play_hit_sfx() -> void:
-	if _hit_sfx != null:
-		_hit_sfx.pitch_scale = Feel.vary_pitch()
-		_hit_sfx.play()
+	if _hit_sfx == null:
+		return
+	var pitch := Feel.hit_pitch()
+	_hit_sfx.pitch_scale = pitch
+	_hit_sfx.play()
+	# Volume is read per hit so the F1 knob is live.
+	var ding_volume := _feel_config.sfx_ding_volume if _feel_config != null else 0.0
+	if _ding_sfx != null and ding_volume > 0.0:
+		_ding_sfx.pitch_scale = pitch
+		_ding_sfx.volume_db = linear_to_db(ding_volume)
+		_ding_sfx.play()
 
 
-
-
+## Steady-pitch metallic ping: bell-like inharmonic partials over a fixed
+## fundamental, so a pitch_scale change reads as a clear note change.
+func _make_ding() -> AudioStreamWAV:
+	var rate := 44100
+	var dur_ms := 260
+	var count := int(rate * dur_ms / 1000.0)
+	var f0 := 990.0
+	var bytes := PackedByteArray()
+	bytes.resize(count * 2)
+	for i in count:
+		var t := float(i) / rate
+		var tone: float = sin(t * TAU * f0) * 0.7 \
+			+ sin(t * TAU * f0 * 2.76) * 0.2 * exp(-t * 20.0) \
+			+ sin(t * TAU * f0 * 5.4) * 0.08 * exp(-t * 40.0)
+		var attack: float = minf(t / 0.002, 1.0)
+		var release: float = minf(float(count - i) / (rate * 0.01), 1.0)
+		var s: float = tone * exp(-t * 14.0) * attack * release * 0.8
+		var v := int(clamp(s, -1.0, 1.0) * 32767.0)
+		if v < 0:
+			v += 65536
+		bytes[i * 2] = v & 0xFF
+		bytes[i * 2 + 1] = (v >> 8) & 0xFF
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = rate
+	stream.stereo = false
+	stream.data = bytes
+	return stream
 func _make_hit() -> AudioStreamWAV:
 	var rate := 44100
 	var dur_ms := 110

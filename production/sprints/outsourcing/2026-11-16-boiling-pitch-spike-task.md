@@ -96,9 +96,12 @@
 ```gdscript
 # Boiling-pitch spike state. Heat decays lazily against the injected clock, so
 # there is no per-frame cost and tests can advance time deterministically.
+# _heat_last_ms uses -1 as "never stamped": a 0 sentinel would read as "already
+# stamped at t=0" and a fake clock starting at 0 would never decay.
 var _heat: float = 0.0
-var _heat_last_ms: int = 0
+var _heat_last_ms: int = -1
 var _boiling: bool = false
+var _last_pitch: float = 1.0
 ```
 
 `_ready()` 末尾读到配置后设置：`_boiling = _config.sfx_boiling_default`
@@ -118,8 +121,10 @@ var _boiling: bool = false
 func hit_pitch() -> float
 
 
-## Read-only view of the pitch the boiling model would use right now, WITHOUT
-## counting a hit. Returns vary_pitch-range value in random mode.
+## Read-only view of the hit pitch, WITHOUT counting a hit or consuming the RNG.
+## Random mode returns _last_pitch (the last value hit_pitch() produced; 1.0
+## before any hit); boiling mode returns the jitter-free heat-mapped pitch so the
+## panel readout stays stable instead of flickering every frame.
 func peek_pitch() -> float
 
 
@@ -147,14 +152,14 @@ func hit_pitch() -> float:
 
 func peek_pitch() -> float:
 	if not _boiling:
-		return vary_pitch()
-	return _heat_mapped_pitch(_current_heat())
+		return _last_pitch          # last played value, no RNG consumed
+	return lerpf(1.0, _config.sfx_pitch_ceiling, _current_heat())
 
 
 ## Apply lazy decay and return the pool; does NOT add heat.
 func _current_heat() -> float:
 	var now := _now()
-	if _heat_last_ms > 0 and now > _heat_last_ms:
+	if _heat_last_ms >= 0 and now > _heat_last_ms:
 		var elapsed := float(now - _heat_last_ms) / 1000.0
 		_heat = maxf(_heat - _config.sfx_heat_decay_per_sec * elapsed, 0.0)
 	_heat_last_ms = now
@@ -173,8 +178,9 @@ func _heat_mapped_pitch(heat: float) -> float:
 
 ```gdscript
 	_heat = 0.0
-	_heat_last_ms = 0
+	_heat_last_ms = -1
 	_boiling = false
+	_last_pitch = 1.0
 ```
 
 ### 步骤 3：`Arena` 调用点
@@ -253,7 +259,8 @@ func _heat_mapped_pitch(heat: float) -> float:
    heat == `initial - decay_per_sec × 1.0`（用 `assert_almost_eq`，容差 0.02）
 6. `test_hit_pitch_decays_before_adding_heat` — 满热后推进 2 秒再打一发，
    结果 heat == 冷却后值 + `heat_per_hit`（钉住步骤 2 的实现顺序）
-7. `test_peek_pitch_does_not_add_heat` — 连调 10 次 `peek_pitch()` 后 heat 不变
+7. `test_peek_pitch_does_not_add_heat` — 连调 10 次 `peek_pitch()` 后 heat 不变；
+   随机模式下再断言 `peek_pitch()` 不消耗 RNG（之后 `vary_pitch()` 序列与未调用时一致）
 8. `test_reset_hit_heat_zeroes_the_pool`
 9. `test_boiling_pitch_never_exceeds_ceiling_plus_jitter` — heat=1 采样 30 次断言上界
 10. `test_test_reset_clears_boiling_state` — `_test_reset()` 后 heat=0、`is_boiling_enabled()` 为 false
@@ -267,8 +274,9 @@ func _heat_mapped_pitch(heat: float) -> float:
 # 全量（必须 0 失败；开工基线 378 通过）
 "D:/work/godot/Godot_v4.6.3-stable_win64/Godot_v4.6.3-stable_win64_console.exe" --headless --path "D:/work/godot/tank_war_aigc" -s res://addons/gut/gut_cmdln.gd
 
-# 只跑手感测试（快速迭代）
-"D:/work/godot/Godot_v4.6.3-stable_win64/Godot_v4.6.3-stable_win64_console.exe" --headless --path "D:/work/godot/tank_war_aigc" -s res://addons/gut/gut_cmdln.gd -gtest=res://tests/unit/core/feel_test.gd
+# 只跑手感测试（快速迭代）。注意：只给 -gtest 而不给 -gconfig 会照样跑全量，
+# 必须三个一起给。
+"D:/work/godot/Godot_v4.6.3-stable_win64/Godot_v4.6.3-stable_win64_console.exe" --headless --path "D:/work/godot/tank_war_aigc" -s res://addons/gut/gut_cmdln.gd -gconfig=.gutconfig.json -gtest=res://tests/unit/core/feel_test.gd -gdir=res://tests/unit/core
 
 # 主菜单 smoke（不得出现 SCRIPT / Parse Error）
 "D:/work/godot/Godot_v4.6.3-stable_win64/Godot_v4.6.3-stable_win64_console.exe" --headless --path "D:/work/godot/tank_war_aigc" res://src/scenes/main_menu/main_menu.tscn --quit-after 60
@@ -305,6 +313,14 @@ func _ready() -> void:
 - [ ] F1 面板出现 5 个新旋钮（中英双行），拧了实时生效
 - [ ] 全量 GUT 绿
 - [ ] 判停表已创建，可供 Leo 填写
+
+## 修订记录
+
+- 2026-11-17（执行后回填）：
+  - `_heat_last_ms` 初值改为 `-1` 哨兵、守卫条件 `>= 0`：原方案用 `0` 表示「已记录」，假时钟从 0 开始时永不衰减。
+  - `peek_pitch()` 重新定义：随机模式返回 `_last_pitch`（不再每帧消耗随机数），烧水模式返回无抖动的映射值。
+  - 单测任务命令补 `-gconfig=` 与 `-gdir=`：只给 `-gtest=` 会照样跑全量。
+  - 以上三处均已由实际执行验证（全量 392/392）。
 
 ## 8. 交付报告格式
 

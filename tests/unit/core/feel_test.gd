@@ -382,3 +382,116 @@ func test_real_juicee_full_freeze_sets_and_restores():
 	# Real-time timer (ignore_time_scale) because time itself is frozen.
 	await get_tree().create_timer(0.12, true, false, true).timeout
 	assert_almost_eq(Engine.time_scale, 1.0, 0.001, "Juicee restores after the freeze")
+
+
+# ---------------------------------------------------------------------------
+# Boiling pitch spike (FEEL-SPIKE-01)
+
+func _boil_to_full() -> void:
+	for i in range(20):
+		Feel.hit_pitch()
+
+
+func test_random_mode_hit_pitch_matches_vary_pitch():
+	Feel.set_boiling_enabled(false)
+	Feel._set_rng_seed(42)
+	var hits: Array[float] = []
+	for i in range(8):
+		hits.append(Feel.hit_pitch())
+	Feel._set_rng_seed(42)
+	var control: Array[float] = []
+	for i in range(8):
+		control.append(Feel.vary_pitch())
+	assert_eq(hits, control, "random mode must replay vary_pitch() exactly (A/B control)")
+
+
+func test_boiling_single_hit_raises_heat():
+	Feel.set_boiling_enabled(true)
+	var pitch := Feel.hit_pitch()
+	var cfg: FeelConfig = Feel._config
+	assert_almost_eq(Feel.get_hit_heat(), cfg.sfx_heat_per_hit, 0.0001,
+		"one hit adds exactly sfx_heat_per_hit")
+	var base := lerpf(1.0, cfg.sfx_pitch_ceiling, cfg.sfx_heat_per_hit)
+	assert_almost_eq(pitch, base, cfg.sfx_heat_jitter + 0.0001,
+		"pitch is the heat-mapped base within jitter")
+
+
+func test_boiling_heat_caps_at_one():
+	Feel.set_boiling_enabled(true)
+	_boil_to_full()
+	assert_eq(Feel.get_hit_heat(), 1.0, "heat caps at exactly 1.0")
+
+
+func test_boiling_heat_decays_to_zero_over_time():
+	Feel.set_boiling_enabled(true)
+	_boil_to_full()
+	_now_ms += 5000
+	assert_eq(Feel.get_hit_heat(), 0.0, "5 s of silence cools the pool to 0")
+
+
+func test_boiling_decay_is_linear_in_elapsed_time():
+	Feel.set_boiling_enabled(true)
+	_boil_to_full()
+	var initial := Feel.get_hit_heat()
+	_now_ms += 1000
+	var expected := maxf(initial - Feel._config.sfx_heat_decay_per_sec * 1.0, 0.0)
+	assert_almost_eq(Feel.get_hit_heat(), expected, 0.02,
+		"decay is decay_per_sec x elapsed seconds")
+
+
+func test_hit_pitch_decays_before_adding_heat():
+	Feel.set_boiling_enabled(true)
+	_boil_to_full()
+	_now_ms += 2000
+	var cfg: FeelConfig = Feel._config
+	var cooled := maxf(1.0 - cfg.sfx_heat_decay_per_sec * 2.0, 0.0)
+	Feel.hit_pitch()
+	assert_almost_eq(Feel.get_hit_heat(), minf(cooled + cfg.sfx_heat_per_hit, 1.0), 0.0001,
+		"the first hit after a pause cools first, then adds heat")
+
+
+func test_peek_pitch_does_not_add_heat():
+	Feel.set_boiling_enabled(true)
+	Feel.hit_pitch()
+	var heat := Feel.get_hit_heat()
+	for i in range(10):
+		Feel.peek_pitch()
+	assert_eq(Feel.get_hit_heat(), heat, "peek_pitch() must never add heat")
+	# Random mode: peeking must not consume the RNG either.
+	Feel.set_boiling_enabled(false)
+	Feel._set_rng_seed(7)
+	for i in range(10):
+		Feel.peek_pitch()
+	var after_peek: Array[float] = [Feel.vary_pitch(), Feel.vary_pitch(), Feel.vary_pitch()]
+	Feel._set_rng_seed(7)
+	var untouched: Array[float] = [Feel.vary_pitch(), Feel.vary_pitch(), Feel.vary_pitch()]
+	assert_eq(after_peek, untouched, "random-mode peek_pitch() must not consume the RNG")
+
+
+func test_reset_hit_heat_zeroes_the_pool():
+	Feel.set_boiling_enabled(true)
+	_boil_to_full()
+	Feel.reset_hit_heat()
+	assert_eq(Feel.get_hit_heat(), 0.0, "reset_hit_heat() drops the pool to 0")
+
+
+func test_boiling_pitch_never_exceeds_ceiling_plus_jitter():
+	Feel.set_boiling_enabled(true)
+	Feel._set_rng_seed(99)
+	_boil_to_full()
+	var cfg: FeelConfig = Feel._config
+	var upper := cfg.sfx_pitch_ceiling + cfg.sfx_heat_jitter
+	for i in range(30):
+		var pitch := Feel.hit_pitch()
+		assert_true(pitch <= upper + 0.0001,
+			"pitch %.4f above ceiling+jitter %.4f" % [pitch, upper])
+
+
+func test_test_reset_clears_boiling_state():
+	Feel.set_boiling_enabled(true)
+	_boil_to_full()
+	Feel._test_reset()
+	Feel._set_clock(func() -> int: return _now_ms)
+	assert_eq(Feel.get_hit_heat(), 0.0, "_test_reset() clears heat")
+	assert_false(Feel.is_boiling_enabled(), "_test_reset() returns to the random model")
+	assert_eq(Feel.peek_pitch(), 1.0, "_test_reset() restores the neutral last pitch")

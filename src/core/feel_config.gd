@@ -99,6 +99,22 @@ extends BaseConfig
 ## Highest playback pitch for the hit clang.
 @export_range(0.5, 1.5, 0.01) var sfx_pitch_max: float = 1.10
 
+# --- Boiling pitch spike (FEEL-SPIKE-01) ---
+## Heat added per solid hit while the boiling model is active (0.16 ≈ 7 hits to boil).
+@export_range(0.02, 0.5, 0.01) var sfx_heat_per_hit: float = 0.16
+## Heat units cooled per second once hits stop (1.0 -> 0 in ~2.9 s at 0.35).
+@export_range(0.0, 2.0, 0.01) var sfx_heat_decay_per_sec: float = 0.35
+## Pitch multiplier at full heat. Above ~1.3 the clang starts to shrill.
+@export_range(1.0, 1.5, 0.01) var sfx_pitch_ceiling: float = 1.25
+## Random wobble added on top of the heat-mapped pitch (trend must stay readable).
+@export_range(0.0, 0.1, 0.005) var sfx_heat_jitter: float = 0.02
+## Which pitch model the game starts with: false = random jitter, true = boiling heat.
+@export var sfx_boiling_default: bool = false
+## Volume of the tonal "ding" layered on every solid hit. The base hit sample is
+## a pitch-sweeping thud, so pitch models are only audible through this layer.
+## 0 restores the plain thud. Shares the hit pitch, so A/B stays fair.
+@export_range(0.0, 1.0, 0.05) var sfx_ding_volume: float = 0.6
+
 # --- Kill T2 (FEEL-03) ---
 ## Burst particle count at the default kill radius (scaled by radius).
 @export_range(12, 60, 1) var kill_burst_amount: int = 30
@@ -204,6 +220,12 @@ func validate() -> Array[String]:
 		errors.append("hit jelly frequency must be > 0 and decay >= 0")
 	if sfx_pitch_min <= 0.0 or sfx_pitch_max < sfx_pitch_min:
 		errors.append("sfx pitch range must be positive and ordered")
+	if sfx_heat_per_hit < 0.0 or sfx_heat_decay_per_sec < 0.0:
+		errors.append("sfx heat values must be >= 0")
+	if sfx_pitch_ceiling < 1.0:
+		errors.append("sfx_pitch_ceiling must be >= 1")
+	if sfx_heat_jitter < 0.0:
+		errors.append("sfx_heat_jitter must be >= 0")
 	if kill_burst_amount < 0 or kill_reference_radius <= 0.0:
 		errors.append("kill burst values invalid")
 	if kill_shake_duration < 0.0 or kill_shake_intensity < 0.0:
