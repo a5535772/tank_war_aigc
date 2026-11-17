@@ -8,6 +8,9 @@ extends CanvasLayer
 ## place, so the very next shot / hit already uses the new value — there is no
 ## apply button. Values persist to `res://config/feel.tres` on Save.
 ##
+## The main-gun magazine knobs (`FeelTunerModel.GUN_FIELDS`) ride along as one
+## extra group bound to the live `main_gun` config and save to main_gun.tres.
+##
 ## Because fields are discovered from `@export_range` metadata, a new channel
 ## knob appears in the panel with zero changes here.
 ##
@@ -34,6 +37,9 @@ const CJK_FONTS := [
 var _model := FeelTunerModel.new()
 var _config: FeelConfig = null
 var _snapshot: Dictionary = {}
+## Main-gun magazine knobs share the panel; null when the config is missing.
+var _gun_config: MainGunConfig = null
+var _gun_snapshot: Dictionary = {}
 
 var _panel: PanelContainer = null
 var _rows: Array[Dictionary] = []
@@ -50,9 +56,10 @@ func _ready() -> void:
 		push_warning("FeelTuner: 'feel' config missing; panel disabled")
 		queue_free()
 		return
+	_gun_config = ConfigCatalog.get_typed(&"main_gun", MainGunConfig) as MainGunConfig
 	_font = _make_cjk_font()
 	_build_ui()
-	_snapshot = _model.snapshot(_config)
+	_take_snapshots()
 	set_visible(false)
 
 
@@ -122,7 +129,7 @@ func _make_header() -> Control:
 
 	var save := Button.new()
 	save.text = "保存"
-	save.tooltip_text = "写回 res://config/feel.tres"
+	save.tooltip_text = "写回 res://config/feel.tres 与 main_gun.tres"
 	save.pressed.connect(_on_save_pressed)
 	header.add_child(save)
 	return header
@@ -139,11 +146,17 @@ func _make_scroll() -> Control:
 	list.add_theme_constant_override("separation", 2)
 	scroll.add_child(list)
 
+	if _gun_config != null:
+		var gun := _model.gun_group(_gun_config)
+		list.add_child(_make_group_title(String(gun.label)))
+		for field in gun.fields:
+			list.add_child(_make_row(field, _gun_config))
+
 	var groups := _model.grouped(_model.build_fields(_config))
 	for group in groups:
 		list.add_child(_make_group_title(String(group.label)))
 		for field in group.fields:
-			list.add_child(_make_row(field))
+			list.add_child(_make_row(field, _config))
 	return scroll
 
 
@@ -159,7 +172,7 @@ func _make_group_title(text: String) -> Control:
 	return spacer
 
 
-func _make_row(field: Dictionary) -> Control:
+func _make_row(field: Dictionary, config: BaseConfig) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 
@@ -190,7 +203,7 @@ func _make_row(field: Dictionary) -> Control:
 		english.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		names.add_child(english)
 
-	var control := _make_control(field)
+	var control := _make_control(field, config)
 	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(control)
 
@@ -203,13 +216,14 @@ func _make_row(field: Dictionary) -> Control:
 	_rows.append({
 		"field": field,
 		"name": String(field.name),
+		"config": config,
 		"control": control,
 		"value_label": value_label,
 	})
 	return row
 
 
-func _make_control(field: Dictionary) -> Control:
+func _make_control(field: Dictionary, config: BaseConfig) -> Control:
 	var field_name := String(field.name)
 	match int(field.type):
 		TYPE_COLOR:
@@ -217,12 +231,12 @@ func _make_control(field: Dictionary) -> Control:
 			picker.color = field.value
 			picker.edit_alpha = true
 			picker.custom_minimum_size = Vector2(0, 26)
-			picker.color_changed.connect(_on_color_changed.bind(field_name))
+			picker.color_changed.connect(_on_edited.bind(config, field_name))
 			return picker
 		TYPE_BOOL:
 			var check := CheckBox.new()
 			check.button_pressed = bool(field.value)
-			check.toggled.connect(_on_bool_toggled.bind(field_name))
+			check.toggled.connect(_on_edited.bind(config, field_name))
 			return check
 		TYPE_INT:
 			var spin := SpinBox.new()
@@ -233,7 +247,7 @@ func _make_control(field: Dictionary) -> Control:
 			spin.value = float(field.value)
 			spin.allow_greater = false
 			spin.allow_lesser = false
-			spin.value_changed.connect(_on_value_changed.bind(field_name))
+			spin.value_changed.connect(_on_edited.bind(config, field_name))
 			return spin
 		_:
 			var slider := HSlider.new()
@@ -247,7 +261,7 @@ func _make_control(field: Dictionary) -> Control:
 				slider.step = 0.01
 			slider.value = float(field.value)
 			slider.custom_minimum_size = Vector2(0, 22)
-			slider.value_changed.connect(_on_value_changed.bind(field_name))
+			slider.value_changed.connect(_on_edited.bind(config, field_name))
 			return slider
 
 
@@ -268,23 +282,21 @@ func _make_footer() -> Control:
 # ---------------------------------------------------------------------------
 # Value plumbing
 
-func _on_value_changed(value: float, field_name: String) -> void:
-	_model.apply(_config, field_name, value)
-	_refresh_value_label(field_name)
+func _on_edited(value: Variant, config: BaseConfig, field_name: String) -> void:
+	_model.apply(config, field_name, value)
+	_refresh_value_label(config, field_name)
 
 
-func _on_color_changed(color: Color, field_name: String) -> void:
-	_model.apply(_config, field_name, color)
-	_refresh_value_label(field_name)
-
-
-func _on_bool_toggled(pressed: bool, field_name: String) -> void:
-	_model.apply(_config, field_name, pressed)
-	_refresh_value_label(field_name)
+func _take_snapshots() -> void:
+	_snapshot = _model.snapshot(_config)
+	if _gun_config != null:
+		_gun_snapshot = _model.snapshot(_gun_config)
 
 
 func _on_reset_pressed() -> void:
 	_model.restore(_config, _snapshot)
+	if _gun_config != null:
+		_model.restore(_gun_config, _gun_snapshot)
 	_refresh_rows()
 	if _status != null:
 		_status.text = "已还原到本次打开时的值"
@@ -292,25 +304,29 @@ func _on_reset_pressed() -> void:
 
 func _on_save_pressed() -> void:
 	var err := _model.save(_config)
+	var saved: Array[String] = [FeelTunerModel.SAVE_PATH]
+	if err == OK and _gun_config != null:
+		err = _model.save(_gun_config, FeelTunerModel.GUN_SAVE_PATH)
+		saved.append(FeelTunerModel.GUN_SAVE_PATH)
 	if _status == null:
 		return
 	if err == OK:
-		_status.text = "已写回 %s" % FeelTunerModel.SAVE_PATH
-		_snapshot = _model.snapshot(_config)
+		_status.text = "已写回 %s" % "、".join(saved)
+		_take_snapshots()
 	else:
 		_status.text = "保存失败：error %d" % err
 
 
 func _refresh_rows() -> void:
 	for row in _rows:
-		_refresh_value_label(String(row.name))
+		_refresh_value_label(row.config, String(row.name))
 		_sync_control(row)
 
 
 ## Push the config's current value back into the row's widget (used by Reset).
 func _sync_control(row: Dictionary) -> void:
 	var control: Control = row.control
-	var value: Variant = _config.get(String(row.name))
+	var value: Variant = (row.config as BaseConfig).get(String(row.name))
 	if control is HSlider:
 		(control as HSlider).set_value_no_signal(float(value))
 	elif control is SpinBox:
@@ -321,10 +337,10 @@ func _sync_control(row: Dictionary) -> void:
 		(control as CheckBox).set_pressed_no_signal(bool(value))
 
 
-func _refresh_value_label(field_name: String) -> void:
+func _refresh_value_label(config: BaseConfig, field_name: String) -> void:
 	for row in _rows:
-		if String(row.name) == field_name:
-			(row.value_label as Label).text = _format_value(_config.get(field_name))
+		if row.config == config and String(row.name) == field_name:
+			(row.value_label as Label).text = _format_value(config.get(field_name))
 			break
 	_update_errors()
 
@@ -333,6 +349,8 @@ func _update_errors() -> void:
 	if _error_label == null:
 		return
 	var errors := _model.errors(_config)
+	if _gun_config != null:
+		errors.append_array(_model.errors(_gun_config))
 	_error_label.text = "" if errors.is_empty() else "校验：" + "；".join(errors)
 
 

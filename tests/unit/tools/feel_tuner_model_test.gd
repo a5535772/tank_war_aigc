@@ -157,6 +157,38 @@ func test_snapshot_restore_roundtrip():
 	assert_eq(_config.hit_shake_intensity, 9.0, "reset returns to the opening snapshot")
 
 
+func test_errors_surface_config_validation_main_gun_is_separate():
+	var gun := MainGunConfig.new()
+	gun.ammo_regen_per_sec = 0.0
+	assert_true(_model.errors(gun).size() > 0, "main-gun validation is surfaced too")
+
+
+# --- Main-gun ammo group ---------------------------------------------------
+
+func test_gun_group_exposes_only_the_reload_knobs():
+	var group := _model.gun_group(MainGunConfig.new())
+	assert_eq(String(group.label), "主炮弹药")
+	var names: Array[String] = []
+	for field in group.fields:
+		names.append(String(field.name))
+	assert_eq(names, ["ammo_max", "ammo_regen_per_sec", "fire_cooldown"],
+		"damage/speed stay out of the panel")
+
+
+func test_gun_knobs_have_ranges_and_chinese_labels():
+	for field in _model.gun_group(MainGunConfig.new()).fields:
+		assert_true(bool(field.has_range), "%s must declare @export_range" % String(field.name))
+		assert_ne(String(field.label), String(field.name), "%s needs a Chinese label" % String(field.name))
+
+
+func test_apply_clamps_gun_regen_to_declared_range():
+	var gun := MainGunConfig.new()
+	assert_true(_model.apply(gun, "ammo_regen_per_sec", 999.0))
+	assert_eq(gun.ammo_regen_per_sec, 10.0)
+	assert_true(_model.apply(gun, "ammo_max", 0))
+	assert_eq(gun.ammo_max, 1, "a zero-round magazine is never reachable from the panel")
+
+
 func test_errors_surface_config_validation():
 	_config.global_slow_scale = 2.0
 	assert_true(_model.errors(_config).size() > 0, "out-of-range values are reported")
