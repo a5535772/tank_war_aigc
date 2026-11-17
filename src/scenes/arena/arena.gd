@@ -1023,11 +1023,15 @@ func _play_sfx(stream: AudioStream, pitch: float = 1.0) -> void:
 func _play_hit_sfx() -> void:
 	if _hit_sfx == null:
 		return
+	# Heat before this hit: the first hit from cold is the plain thud, and the
+	# ding fades in only as the pool builds. Random mode never dings.
+	var heat_before := Feel.get_hit_heat() if Feel.is_boiling_enabled() else 0.0
 	var pitch := Feel.hit_pitch()
 	_hit_sfx.pitch_scale = pitch
 	_hit_sfx.play()
 	# Volume is read per hit so the F1 knob is live.
-	var ding_volume := _feel_config.sfx_ding_volume if _feel_config != null else 0.0
+	var max_ding := _feel_config.sfx_ding_volume if _feel_config != null else 0.0
+	var ding_volume := max_ding * heat_before
 	if _ding_sfx != null and ding_volume > 0.0:
 		_ding_sfx.pitch_scale = pitch
 		_ding_sfx.volume_db = linear_to_db(ding_volume)

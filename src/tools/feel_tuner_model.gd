@@ -78,7 +78,7 @@ const FIELD_LABELS := {
 	"sfx_pitch_ceiling": "音高天花板",
 	"sfx_heat_jitter": "热度抖动",
 	"sfx_boiling_default": "默认烧水音高",
-	"sfx_ding_volume": "叮声音量",
+	"sfx_ding_volume": "叮声最大音量",
 	# --- 击毁 T2 FEEL-03 ---
 	"kill_burst_amount": "击毁爆散粒子数",
 	"kill_burst_color": "击毁爆散颜色",

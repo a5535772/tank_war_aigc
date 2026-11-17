@@ -110,9 +110,10 @@ extends BaseConfig
 @export_range(0.0, 0.1, 0.005) var sfx_heat_jitter: float = 0.02
 ## Which pitch model the game starts with: false = random jitter, true = boiling heat.
 @export var sfx_boiling_default: bool = false
-## Volume of the tonal "ding" layered on every solid hit. The base hit sample is
-## a pitch-sweeping thud, so pitch models are only audible through this layer.
-## 0 restores the plain thud. Shares the hit pitch, so A/B stays fair.
+## Peak volume of the tonal "ding" layered on solid hits in boiling mode. The
+## base hit sample is a pitch-sweeping thud, so the rising pitch is only audible
+## through this layer. Actual volume = this × heat before the hit, so a cold
+## first hit is the plain thud. Random mode never dings. 0 disables it.
 @export_range(0.0, 1.0, 0.05) var sfx_ding_volume: float = 0.6
 
 # --- Kill T2 (FEEL-03) ---
