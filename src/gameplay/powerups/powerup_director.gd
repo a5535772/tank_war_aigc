@@ -336,10 +336,10 @@ func _on_player_lifecycle_changed(_player_id: int, state: int) -> void:
 ## dead node's transform if the hit point wasn't populated.
 ##
 ## The target is often already freed by the time the death event reaches us
-## (kill → queue_free → deferred signal), and [method instance_from_id] on a
-## dead id makes the engine print `Condition "slot >= slot_max" is true`, which
-## GUT reports as an Unexpected Error. Guard the id first; a freed target simply
-## falls back to the zero sentinel.
+## (kill → queue_free → deferred signal); the id guard sends a freed target to
+## the zero sentinel. The guard itself prints `Condition "slot >= slot_max" is
+## true` for an id whose ObjectDB slot was never allocated — real ids never do,
+## so fabricated events must use -1 (no target), never a made-up number.
 func _death_position(event: DamageEvent) -> Vector2:
 	if event.hit_position.length_squared() > 0.0001:
 		return event.hit_position

@@ -438,11 +438,17 @@ func test_enemy_in_beam_and_endpoint_takes_two_hits():
 func test_laser_kills_grant_zero_energy():
 	Resources._test_reset()
 	Resources.register_player(P1)
+	# The kill also reaches PowerupDirector's drop roll; pin it.
+	var drop_rng := RandomNumberGenerator.new()
+	drop_rng.seed = 20261117
+	PowerupDirector.test_set_rng(drop_rng)
 	var before := Resources.get_current_energy(P1)
 	var evt := DamageEvent.new()
 	evt.final_damage = 65
 	evt.instigator_player_id = P1
-	evt.target_id = 9001
+	# -1 = no target: a made-up id would trip ObjectDB's `slot >= slot_max`
+	# error inside PowerupDirector's drop-position lookup on a 5 % drop roll.
+	evt.target_id = -1
 	evt.is_killing_blow = true
 	evt.feedback_profile = FEEDBACK_PROFILE_LASER
 	CombatEventBus.combat_entity_died.emit(evt)
