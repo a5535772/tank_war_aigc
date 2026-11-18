@@ -30,6 +30,7 @@
 ### 手感（Sprint-01 内插队验证）
 - [烧水音高：连续命中升温、停火冷却](feel/01-boiling-pitch.md) — FEEL-02 判停后插队，半天 spike，与随机音高二选一
 - [木桩测试关卡：独立手感试验场](feel/02-training-dummy-level.md) — 单木桩、不开火、打不死；烧水 spike 的试验台，灰盒约 0.5 天
+- [当前「叮」的合成实现（调整参考）](feel/03-ding-synthesis-current.md) — 波形参数、包络、播放层现状与 7 个可调方向
 
 ### 敌人（近期 · 远期）
 - [自爆卡车三种行为变种](enemies/01-self-destruct-truck.md) — M3，循环定稿后，一次一个变种灰盒

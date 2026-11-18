@@ -38,11 +38,15 @@ F1 调参面板顶部新增一组 `主炮弹药`，绑在**实时**的 `main_gun
    - 依赖 `version` 做迁移/校验的地方会拿到默认值而不是配置值。
    本次已用 `git checkout` 还原该文件（见下）。
 
-## 本次复核时的实际状态（2026-11-17）
+## 本次复核时的实际状态
 
-- `config/main_gun.tres` 被「保存」清空过 → **已还原为带 version 与全字段的原始内容**。
-- `config/feel.tres` 被写入一行 `sfx_boiling_default = true`（烧水音高默认开启），
-  与 FEEL-SPIKE-01「默认关闭、判停后再定」的设计相冲突，待 Leo 决定保留还是还原。
+- 2026-11-17：`config/main_gun.tres` 被「保存」清空过一次，先 `git checkout` 还原。
+- 2026-11-18：Leo 确定临时数值 `ammo_regen_per_sec = 6.0`、`fire_cooldown = 0.5`
+  （回弹远高于消耗，弹匣实际不会打空；是否恢复「打空→回填」留待战斗循环 v2 讨论）。
+  该文件已由主会话**手写补回完整形式**（`version = 1` + 全部字段 + 上述两个调后值），
+  不再依赖「保存」写出的稀疏格式。
+- 2026-11-18：`config/feel.tres` 固化 `sfx_pitch_ceiling = 2.0`、`sfx_heat_jitter = 0.01`、
+  `sfx_boiling_default = true`（烧水音高默认开启）。
 - 全量 GUT：392/392 通过（含 4 条新增的 tuner 测试）。
 
 ## 待办 / 建议
