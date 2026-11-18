@@ -23,7 +23,7 @@
 
 ### 🔴 核心循环与操作（最高优先）
 - [本目录优先级与验证顺序](combat-loop/00-overview.md)
-- [战斗循环 v2（LV1–5 + 弹反充能 + 大招降级）](combat-loop/01-combat-loop-v2.md)
+- [战斗循环 v2（LV1–3 + 弹反充能 + 大招降级）](combat-loop/01-combat-loop-v2.md) — 2026-11-18 修订：最高 3 级
 - [自动射击](combat-loop/02-auto-fire.md)
 - [手柄操作](combat-loop/03-gamepad-control.md)
 
@@ -35,11 +35,13 @@
 ### 敌人（近期 · 远期）
 - [自爆卡车三种行为变种](enemies/01-self-destruct-truck.md) — M3，循环定稿后，一次一个变种灰盒
 - [敌人变种池（10 种 × 3 变种）](enemies/02-enemy-variant-pool.md) — 内容制作期
+- [Break 系统：打爆防御点 → Boss/精英宕机 + 伤害翻倍](enemies/03-break-system.md) — M3 Boss 设计时，木桩关灰盒先验
 
 ### 玩家能力（远期）
 - [大招（必中不可读的保底资源）](player/01-big-move.md) — MVP 后穿越期，与特殊键一起设计
 - [特殊键（每章一个主题能力）](player/02-special-key.md) — MVP 后穿越期启动时
 - [能力池（冲刺 / 吸能瘫痪 / 空间扭转）](player/03-ability-pool.md) — 同上，冲刺最先验
+- [双人合体必杀：过热状态（快速连发免换弹）](player/04-duo-ultimate-overheat.md) — 战斗循环 v2 原型后；单人过热先验，双人依赖第二玩家槽位
 
 ### 章节 / 结构（远期）
 - [六章结构](chapters/01-six-chapter-structure.md) — MVP 后穿越期，先只规划第一章
