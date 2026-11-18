@@ -6,8 +6,8 @@
 script = ExtResource("1")
 version = 1
 ammo_max = 6
-ammo_regen_per_sec = 1.4
-fire_cooldown = 0.16
+ammo_regen_per_sec = 6.0
+fire_cooldown = 0.5
 bullet_speed = 950.0
 bullet_damage = 18.0
 bullet_lifetime = 1.6

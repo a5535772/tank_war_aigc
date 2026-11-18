@@ -105,7 +105,7 @@ extends BaseConfig
 ## Heat units cooled per second once hits stop (1.0 -> 0 in ~2.9 s at 0.35).
 @export_range(0.0, 2.0, 0.01) var sfx_heat_decay_per_sec: float = 0.35
 ## Pitch multiplier at full heat. Above ~1.3 the clang starts to shrill.
-@export_range(1.0, 1.5, 0.01) var sfx_pitch_ceiling: float = 1.25
+@export_range(1.0, 2.0, 0.01) var sfx_pitch_ceiling: float = 1.25
 ## Random wobble added on top of the heat-mapped pitch (trend must stay readable).
 @export_range(0.0, 0.1, 0.005) var sfx_heat_jitter: float = 0.02
 ## Which pitch model the game starts with: false = random jitter, true = boiling heat.

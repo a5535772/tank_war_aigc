@@ -33,6 +33,20 @@ var _pitch_model_button: Button = null
 var _heat_label: Label = null
 var _pitch_label: Label = null
 
+# Boiling knobs (moved from F1 to F3).
+var _feel_config: FeelConfig = null
+var _heat_per_hit_slider: HSlider = null
+var _heat_per_hit_value: Label = null
+var _heat_decay_slider: HSlider = null
+var _heat_decay_value: Label = null
+var _pitch_ceiling_slider: HSlider = null
+var _pitch_ceiling_value: Label = null
+var _heat_jitter_slider: HSlider = null
+var _heat_jitter_value: Label = null
+var _boiling_default_button: CheckButton = null
+var _ding_volume_slider: HSlider = null
+var _ding_volume_value: Label = null
+
 # Keyed by instance id (never a Node reference) so a freed dummy is never touched.
 var _tracked_id: int = 0
 var _hits: int = 0
@@ -43,6 +57,9 @@ func _ready() -> void:
 	layer = 128
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_font = _make_cjk_font()
+	_feel_config = ConfigCatalog.get_typed(&"feel", FeelConfig) as FeelConfig
+	if _feel_config == null:
+		_feel_config = FeelConfig.new()
 	_build_ui()
 	set_visible(false)
 
@@ -126,6 +143,56 @@ func _build_ui() -> void:
 	column.add_child(_heat_label)
 	_pitch_label = _make_readout()
 	column.add_child(_pitch_label)
+
+	# Boiling knobs (moved from F1).
+	column.add_child(HSeparator.new())
+	var boiling_title := Label.new()
+	boiling_title.text = "烧水参数"
+	boiling_title.add_theme_font_override("font", _font)
+	boiling_title.add_theme_color_override("font_color", TITLE_COLOR)
+	column.add_child(boiling_title)
+
+	# 每发热量
+	var r1 := HBoxContainer.new()
+	var l1 := Label.new(); l1.text = "每发热量"; l1.add_theme_font_override("font", _font); l1.add_theme_color_override("font_color", LABEL_COLOR); l1.custom_minimum_size.x = 90; r1.add_child(l1)
+	_heat_per_hit_slider = HSlider.new(); _heat_per_hit_slider.min_value = 0.02; _heat_per_hit_slider.max_value = 0.5; _heat_per_hit_slider.step = 0.01; _heat_per_hit_slider.value = _feel_config.sfx_heat_per_hit; _heat_per_hit_slider.custom_minimum_size.x = 130; _heat_per_hit_slider.value_changed.connect(func(v): _on_heat_per_hit_changed(v)); r1.add_child(_heat_per_hit_slider)
+	_heat_per_hit_value = Label.new(); _heat_per_hit_value.text = "%.2f" % _feel_config.sfx_heat_per_hit; _heat_per_hit_value.add_theme_font_override("font", _font); _heat_per_hit_value.add_theme_color_override("font_color", LABEL_COLOR); _heat_per_hit_value.custom_minimum_size.x = 40; r1.add_child(_heat_per_hit_value)
+	column.add_child(r1)
+
+	# 冷却速率
+	var r2 := HBoxContainer.new()
+	var l2 := Label.new(); l2.text = "冷却速率"; l2.add_theme_font_override("font", _font); l2.add_theme_color_override("font_color", LABEL_COLOR); l2.custom_minimum_size.x = 90; r2.add_child(l2)
+	_heat_decay_slider = HSlider.new(); _heat_decay_slider.min_value = 0.0; _heat_decay_slider.max_value = 2.0; _heat_decay_slider.step = 0.01; _heat_decay_slider.value = _feel_config.sfx_heat_decay_per_sec; _heat_decay_slider.custom_minimum_size.x = 130; _heat_decay_slider.value_changed.connect(func(v): _on_heat_decay_changed(v)); r2.add_child(_heat_decay_slider)
+	_heat_decay_value = Label.new(); _heat_decay_value.text = "%.2f" % _feel_config.sfx_heat_decay_per_sec; _heat_decay_value.add_theme_font_override("font", _font); _heat_decay_value.add_theme_color_override("font_color", LABEL_COLOR); _heat_decay_value.custom_minimum_size.x = 40; r2.add_child(_heat_decay_value)
+	column.add_child(r2)
+
+	# 音高天花板
+	var r3 := HBoxContainer.new()
+	var l3 := Label.new(); l3.text = "音高天花板"; l3.add_theme_font_override("font", _font); l3.add_theme_color_override("font_color", LABEL_COLOR); l3.custom_minimum_size.x = 90; r3.add_child(l3)
+	_pitch_ceiling_slider = HSlider.new(); _pitch_ceiling_slider.min_value = 1.0; _pitch_ceiling_slider.max_value = 2.0; _pitch_ceiling_slider.step = 0.01; _pitch_ceiling_slider.value = _feel_config.sfx_pitch_ceiling; _pitch_ceiling_slider.custom_minimum_size.x = 130; _pitch_ceiling_slider.value_changed.connect(func(v): _on_pitch_ceiling_changed(v)); r3.add_child(_pitch_ceiling_slider)
+	_pitch_ceiling_value = Label.new(); _pitch_ceiling_value.text = "%.2f" % _feel_config.sfx_pitch_ceiling; _pitch_ceiling_value.add_theme_font_override("font", _font); _pitch_ceiling_value.add_theme_color_override("font_color", LABEL_COLOR); _pitch_ceiling_value.custom_minimum_size.x = 40; r3.add_child(_pitch_ceiling_value)
+	column.add_child(r3)
+
+	# 热度抖动
+	var r4 := HBoxContainer.new()
+	var l4 := Label.new(); l4.text = "热度抖动"; l4.add_theme_font_override("font", _font); l4.add_theme_color_override("font_color", LABEL_COLOR); l4.custom_minimum_size.x = 90; r4.add_child(l4)
+	_heat_jitter_slider = HSlider.new(); _heat_jitter_slider.min_value = 0.0; _heat_jitter_slider.max_value = 0.1; _heat_jitter_slider.step = 0.005; _heat_jitter_slider.value = _feel_config.sfx_heat_jitter; _heat_jitter_slider.custom_minimum_size.x = 130; _heat_jitter_slider.value_changed.connect(func(v): _on_heat_jitter_changed(v)); r4.add_child(_heat_jitter_slider)
+	_heat_jitter_value = Label.new(); _heat_jitter_value.text = "%.3f" % _feel_config.sfx_heat_jitter; _heat_jitter_value.add_theme_font_override("font", _font); _heat_jitter_value.add_theme_color_override("font_color", LABEL_COLOR); _heat_jitter_value.custom_minimum_size.x = 40; r4.add_child(_heat_jitter_value)
+	column.add_child(r4)
+
+	# 叮声音量
+	var r5 := HBoxContainer.new()
+	var l5 := Label.new(); l5.text = "叮声音量"; l5.add_theme_font_override("font", _font); l5.add_theme_color_override("font_color", LABEL_COLOR); l5.custom_minimum_size.x = 90; r5.add_child(l5)
+	_ding_volume_slider = HSlider.new(); _ding_volume_slider.min_value = 0.0; _ding_volume_slider.max_value = 1.0; _ding_volume_slider.step = 0.05; _ding_volume_slider.value = _feel_config.sfx_ding_volume; _ding_volume_slider.custom_minimum_size.x = 130; _ding_volume_slider.value_changed.connect(func(v): _on_ding_volume_changed(v)); r5.add_child(_ding_volume_slider)
+	_ding_volume_value = Label.new(); _ding_volume_value.text = "%.2f" % _feel_config.sfx_ding_volume; _ding_volume_value.add_theme_font_override("font", _font); _ding_volume_value.add_theme_color_override("font_color", LABEL_COLOR); _ding_volume_value.custom_minimum_size.x = 40; r5.add_child(_ding_volume_value)
+	column.add_child(r5)
+
+	_boiling_default_button = CheckButton.new()
+	_boiling_default_button.text = "默认烧水模式"
+	_boiling_default_button.button_pressed = _feel_config.sfx_boiling_default
+	_boiling_default_button.add_theme_font_override("font", _font)
+	_boiling_default_button.toggled.connect(_on_boiling_default_toggled)
+	column.add_child(_boiling_default_button)
 
 
 func _make_header() -> Control:
@@ -222,6 +289,35 @@ func _on_mode_pressed() -> void:
 func _on_pitch_model_pressed() -> void:
 	Feel.set_boiling_enabled(not Feel.is_boiling_enabled())
 	Feel.reset_hit_heat()
+
+
+func _on_heat_per_hit_changed(value: float) -> void:
+	_feel_config.sfx_heat_per_hit = value
+	_heat_per_hit_value.text = "%.2f" % value
+
+
+func _on_heat_decay_changed(value: float) -> void:
+	_feel_config.sfx_heat_decay_per_sec = value
+	_heat_decay_value.text = "%.2f" % value
+
+
+func _on_pitch_ceiling_changed(value: float) -> void:
+	_feel_config.sfx_pitch_ceiling = value
+	_pitch_ceiling_value.text = "%.2f" % value
+
+
+func _on_heat_jitter_changed(value: float) -> void:
+	_feel_config.sfx_heat_jitter = value
+	_heat_jitter_value.text = "%.3f" % value
+
+
+func _on_ding_volume_changed(value: float) -> void:
+	_feel_config.sfx_ding_volume = value
+	_ding_volume_value.text = "%.2f" % value
+
+
+func _on_boiling_default_toggled(pressed: bool) -> void:
+	_feel_config.sfx_boiling_default = pressed
 
 
 func _on_reset_pressed() -> void:

@@ -137,6 +137,17 @@ const HIDDEN := [
 	"resource_scene_unique_id",
 ]
 
+## Fields that live on F3 (bench panel) instead of F1. Their fields are still
+## part of FeelConfig but the F1 panel must not render them.
+const PANEL_F3_ONLY := [
+	"sfx_heat_per_hit",
+	"sfx_heat_decay_per_sec",
+	"sfx_pitch_ceiling",
+	"sfx_heat_jitter",
+	"sfx_boiling_default",
+	"sfx_ding_volume",
+]
+
 
 ## Editable fields of [config] as dictionaries, in declaration order.
 ## Each entry: name, label, type, group, has_range, min, max, step, value.
@@ -174,7 +185,13 @@ func grouped(fields: Array[Dictionary]) -> Array[Dictionary]:
 	var placed: Dictionary[StringName, bool] = {}
 	for key in GROUP_ORDER:
 		if buckets.has(key):
-			out.append(_group_entry(key, buckets[key]))
+			# Filter out fields that belong on F3.
+			var filtered: Array = []
+			for field in buckets[key]:
+				if not PANEL_F3_ONLY.has(field.name):
+					filtered.append(field)
+			if not filtered.is_empty():
+				out.append(_group_entry(key, filtered))
 			placed[key] = true
 
 	var rest: Array[StringName] = []

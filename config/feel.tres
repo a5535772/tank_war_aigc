@@ -4,4 +4,6 @@
 
 [resource]
 script = ExtResource("1")
+sfx_pitch_ceiling = 2.0
+sfx_heat_jitter = 0.01
 sfx_boiling_default = true

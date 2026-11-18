@@ -1038,23 +1038,27 @@ func _play_hit_sfx() -> void:
 		_ding_sfx.play()
 
 
-## Steady-pitch metallic ping: bell-like inharmonic partials over a fixed
-## fundamental, so a pitch_scale change reads as a clear note change.
+## Steady-pitch metallic ping: 1300 Hz main tone + 3240 Hz inharmonic partial
+## that outlives it, plus a 3 ms noise transient. Recipe measured from a real
+## bullet-on-metal sample. A pitch_scale change reads as a clear note change.
 func _make_ding() -> AudioStreamWAV:
 	var rate := 44100
-	var dur_ms := 260
+	var dur_ms := 200
 	var count := int(rate * dur_ms / 1000.0)
-	var f0 := 990.0
+	var f0 := 1300.0
 	var bytes := PackedByteArray()
 	bytes.resize(count * 2)
 	for i in count:
 		var t := float(i) / rate
-		var tone: float = sin(t * TAU * f0) * 0.7 \
-			+ sin(t * TAU * f0 * 2.76) * 0.2 * exp(-t * 20.0) \
-			+ sin(t * TAU * f0 * 5.4) * 0.08 * exp(-t * 40.0)
+		# 基音：快衰减；金属泛音：慢衰减，撑住余韵。
+		var tone: float = sin(t * TAU * f0) * 0.7 * exp(-t * 22.0) \
+			+ sin(t * TAU * f0 * 2.49) * 0.4 * exp(-t * 6.0)
+		# 前 3 ms 的宽带噪声瞬态，模拟撞击的那一下「啪」。
+		if t < 0.003:
+			tone += randf_range(-1.0, 1.0) * exp(-t * 400.0) * 0.5
 		var attack: float = minf(t / 0.002, 1.0)
 		var release: float = minf(float(count - i) / (rate * 0.01), 1.0)
-		var s: float = tone * exp(-t * 14.0) * attack * release * 0.8
+		var s: float = tone * attack * release * 0.8
 		var v := int(clamp(s, -1.0, 1.0) * 32767.0)
 		if v < 0:
 			v += 65536
