@@ -23,7 +23,7 @@
 
 ### 🔴 核心循环与操作（最高优先）
 - [本目录优先级与验证顺序](combat-loop/00-overview.md)
-- [战斗循环 v2（LV1–3 + 弹反充能 + 大招降级）](combat-loop/01-combat-loop-v2.md) — 2026-11-18 修订：最高 3 级
+- [战斗循环 v2（LV1–4 MAX + 弹反充能 + 大招降级）](combat-loop/01-combat-loop-v2.md) — 2026-11-19 定稿：最高 4 级
 - [自动射击](combat-loop/02-auto-fire.md)
 - [手柄操作](combat-loop/03-gamepad-control.md)
 
