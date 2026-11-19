@@ -1182,6 +1182,8 @@ func _spawn_explosion_vfx(pos: Vector2, radius: float, _core: Color, _mid: Color
 		_edge: Color) -> void:
 	Feel.kill(pos, radius)
 	_play_sfx(_boom_stream, 1.0)
+	# Barrels / chain blasts are T2 events too: same music duck as a direct kill.
+	_duck_music_kill()
 
 
 func _on_explosion_detonated(event: ExplosionEvent) -> void:
