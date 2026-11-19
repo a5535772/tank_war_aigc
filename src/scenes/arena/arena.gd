@@ -734,6 +734,7 @@ func _register_enemy_killed(pos: Vector2, vfx_radius: float) -> void:
 		_wave_manager.notify_enemy_killed()
 	Feel.kill(pos, vfx_radius)
 	_play_sfx(_boom_stream, 1.0)
+	_duck_music_kill()
 	if _enemies_remaining == 0 and _wave_manager != null \
 			and _wave_manager.is_all_waves_spawned():
 		_begin_end(true)
@@ -746,7 +747,15 @@ func _on_tank_died(_entity: int, _killer: int, _dtype: int, pos: Vector2) -> voi
 	Feel.kill(at, 200.0)
 	_flash(C_FAIL, 0.45)
 	_play_sfx(_boom_stream, 0.85)
+	_duck_music_kill()
 	_begin_end(false)
+
+
+## Duck the Music bus on any kill (enemy or player) so the boom lands on a short
+## dip. Reads depth/duration from FeelConfig; a 0 dB duck is a no-op.
+func _duck_music_kill() -> void:
+	if _feel_config != null:
+		AudioRack.duck_music(_feel_config.kill_duck_db, _feel_config.kill_duck_duration)
 
 
 func _on_parry_succeeded(ids: Array, pos: Vector2, _action: int) -> void:

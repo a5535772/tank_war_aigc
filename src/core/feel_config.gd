@@ -130,7 +130,24 @@ extends BaseConfig
 ## Camera shake frequency in Hz on a kill / explosion.
 @export_range(5.0, 60.0, 1.0) var kill_shake_frequency: float = 20.0
 ## Global slow requested on a kill / explosion (0 disables).
-@export_range(0, 90, 1) var kill_stop_ms: int = 60
+## T2 must read heavier than T1: shared global_slow_scale means tier separation
+## comes from duration, so the kill window is longer than a hit (60 ms).
+@export_range(0, 200, 1) var kill_stop_ms: int = 90
+## Impact-ring radius on a kill (0 disables the ring).
+@export_range(0.0, 160.0, 4.0) var kill_impact_ring_radius: float = 56.0
+## Impact-ring spike count.
+@export_range(6, 16, 1) var kill_impact_ring_spikes: int = 10
+## Impact-ring colour (same hot family as the burst).
+@export var kill_impact_ring_color: Color = Color(1.0, 0.62, 0.18, 1.0)
+## Zoom punch: camera zoom factor temporarily applied on a kill (1.0 = off).
+@export_range(1.0, 1.08, 0.01) var kill_zoom_factor: float = 1.03
+## Zoom punch duration in seconds.
+@export_range(0.05, 0.25, 0.01) var kill_zoom_duration: float = 0.12
+## Music duck depth on a kill (dB, negative; 0 = off). Applied by the Arena to
+## the Music bus through AudioRack, not by the Feel layer.
+@export_range(-12.0, 0.0, 1.0) var kill_duck_db: float = -6.0
+## Seconds the kill duck holds before the Music bus returns to its level.
+@export_range(0.1, 1.5, 0.1) var kill_duck_duration: float = 0.5
 
 # --- Parry T3 (FEEL-06 migrates the ring; FEEL-00 adds the pulse) ---
 ## Burst particle count on a successful Duang.
@@ -231,6 +248,12 @@ func validate() -> Array[String]:
 		errors.append("kill burst values invalid")
 	if kill_shake_duration < 0.0 or kill_shake_intensity < 0.0:
 		errors.append("kill shake values must be >= 0")
+	if kill_impact_ring_radius < 0.0 or kill_impact_ring_spikes < 0:
+		errors.append("kill impact ring values must be >= 0")
+	if kill_zoom_factor < 1.0 or kill_zoom_duration <= 0.0:
+		errors.append("kill zoom factor must be >= 1 and duration > 0")
+	if kill_duck_db > 0.0 or kill_duck_duration <= 0.0:
+		errors.append("kill duck db must be <= 0 and duration > 0")
 	if parry_burst_amount < 0 or parry_shake_duration < 0.0:
 		errors.append("parry values must be >= 0")
 	if hurt_shake_duration < 0.0 or hurt_flash_duration < 0.0:

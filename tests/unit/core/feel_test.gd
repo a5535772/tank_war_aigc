@@ -18,10 +18,14 @@ var _calls: Array = []
 # `Feel._config` is the shared catalog resource and `_test_reset()` does not
 # restore it — a test that tunes a value must not leak into the next file.
 var _saved_hit_stop_ms: int = 0
+var _saved_kill_ring_radius: float = 0.0
+var _saved_kill_zoom_factor: float = 0.0
 
 
 func before_all():
 	_saved_hit_stop_ms = Feel._config.hit_stop_ms
+	_saved_kill_ring_radius = Feel._config.kill_impact_ring_radius
+	_saved_kill_zoom_factor = Feel._config.kill_zoom_factor
 
 
 func before_each():
@@ -34,6 +38,8 @@ func before_each():
 
 func after_each():
 	Feel._config.hit_stop_ms = _saved_hit_stop_ms
+	Feel._config.kill_impact_ring_radius = _saved_kill_ring_radius
+	Feel._config.kill_zoom_factor = _saved_kill_zoom_factor
 	Feel._set_clock(Callable())
 	super()
 
@@ -495,3 +501,31 @@ func test_test_reset_clears_boiling_state():
 	assert_eq(Feel.get_hit_heat(), 0.0, "_test_reset() clears heat")
 	assert_false(Feel.is_boiling_enabled(), "_test_reset() returns to the random model")
 	assert_eq(Feel.peek_pitch(), 1.0, "_test_reset() restores the neutral last pitch")
+
+
+# ---------------------------------------------------------------------------
+# FEEL-03 — T2 kill visuals (impact ring + zoom punch)
+
+func test_kill_visuals_reads_config_and_scales_at_reference_radius():
+	var v := Feel._kill_visuals(Feel._config.kill_reference_radius)
+	assert_eq(v.burst_amount, int(round(float(Feel._config.kill_burst_amount) * 1.0)),
+		"reference radius keeps burst amount at its tuned value")
+	assert_eq(v.ring_radius, Feel._config.kill_impact_ring_radius)
+	assert_eq(v.ring_spikes, Feel._config.kill_impact_ring_spikes)
+	assert_eq(v.zoom_factor, Feel._config.kill_zoom_factor)
+
+
+func test_kill_visuals_zero_ring_and_neutral_zoom_pass_through():
+	Feel._config.kill_impact_ring_radius = 0.0
+	Feel._config.kill_zoom_factor = 1.0
+	var v := Feel._kill_visuals(Feel._config.kill_reference_radius)
+	assert_eq(v.ring_radius, 0.0, "0 radius reaches kill()'s off-guard")
+	assert_eq(v.zoom_factor, 1.0, "1.0 factor reaches kill()'s off-guard")
+
+
+func test_kill_visuals_burst_clamps_by_radius():
+	var ref: float = Feel._config.kill_reference_radius
+	var big := Feel._kill_visuals(ref * 2.0)   # 2.0 -> clamp 1.8
+	var small := Feel._kill_visuals(ref * 0.4)  # 0.4 -> clamp 0.6
+	assert_eq(big.burst_amount, int(round(float(Feel._config.kill_burst_amount) * 1.8)))
+	assert_eq(small.burst_amount, int(round(float(Feel._config.kill_burst_amount) * 0.6)))

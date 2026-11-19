@@ -200,25 +200,44 @@ func hit(target: Node2D, normal: Vector2, is_weakpoint: bool, is_laser: bool) ->
 	slow(_config.hit_stop_ms, Tier.GLOBAL_SLOW)
 
 
-## Kill / explosion at a world position. Emits the debris burst, shakes the
-## camera and requests a short global slow. [radius] scales the burst count so
-## a tank death reads bigger than a turret death.
+## Kill / explosion at a world position. Emits the debris burst, impact ring,
+## zoom punch, camera shake and a short global slow. [radius] scales the burst
+## count so a tank death reads bigger than a turret death. Music duck lives in
+## the Arena (audio layer), not here.
 func kill(pos: Vector2, radius: float) -> void:
 	if _emit(&"kill", [pos, radius]):
 		return
 
 	var anchor := _anchor_at(pos)
-	if anchor != null:
-		var ref: float = maxf(_config.kill_reference_radius, 0.001)
-		var scale: float = clampf(radius / ref, 0.6, 1.8)
-		var amount: int = int(round(float(_config.kill_burst_amount) * scale))
-		if amount > 0:
-			Juicee.burst(anchor, amount, _config.kill_burst_color, 360.0)
+	var v := _kill_visuals(radius)
+	if anchor != null and v.burst_amount > 0:
+		Juicee.burst(anchor, v.burst_amount, v.burst_color, 360.0)
+	if anchor != null and v.ring_radius > 0.0:
+		Juicee.impact_ring(anchor, v.ring_color, v.ring_spikes, v.ring_radius)
 	Juicee.shake_camera(self, _config.kill_shake_intensity,
 		_config.kill_shake_duration, _config.kill_shake_frequency)
+	if v.zoom_factor > 1.0:
+		Juicee.zoom_camera(self, v.zoom_factor, v.zoom_duration)
 	slow(_config.kill_stop_ms, Tier.GLOBAL_SLOW)
 	_rumble(_config.kill_rumble_weak, _config.kill_rumble_strong,
 		_config.kill_rumble_duration)
+
+
+## Kill/explosion visual parameters (ADR-0022 T2), pure for testability. The
+## burst count is radius-scaled within [0.6, 1.8]; a 0 ring radius and 1.0 zoom
+## factor both read as "off" at the call site.
+func _kill_visuals(radius: float) -> Dictionary:
+	var ref: float = maxf(_config.kill_reference_radius, 0.001)
+	var scale: float = clampf(radius / ref, 0.6, 1.8)
+	return {
+		"burst_amount": int(round(float(_config.kill_burst_amount) * scale)),
+		"burst_color": _config.kill_burst_color,
+		"ring_radius": _config.kill_impact_ring_radius,
+		"ring_spikes": _config.kill_impact_ring_spikes,
+		"ring_color": _config.kill_impact_ring_color,
+		"zoom_factor": _config.kill_zoom_factor,
+		"zoom_duration": _config.kill_zoom_duration,
+	}
 
 
 ## Successful Duang. The gold ring itself stays native until FEEL-06; this adds

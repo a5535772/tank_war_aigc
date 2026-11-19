@@ -38,6 +38,11 @@ var _bgm_volume: float = DEFAULT_VOLUME
 var _sfx_volume: float = DEFAULT_VOLUME
 var _bgm_muted: bool = DEFAULT_MUTED
 var _sfx_muted: bool = DEFAULT_MUTED
+## Transient music duck (dB, negative). Orthogonal to [_bgm_volume]: it adds on
+## top of the user level and returns to 0 when the duck window ends.
+var _duck_db: float = 0.0
+## Monotonic token so an earlier duck's timer never cancels a newer overlap.
+var _duck_generation: int = 0
 
 
 func _ready() -> void:
@@ -99,6 +104,23 @@ func is_sfx_muted() -> bool:
 	return _sfx_muted
 
 
+## Temporarily duck the Music bus by [cut_db] (negative, e.g. -6) for
+## [duration_sec], then restore it. Overlapping ducks keep the deepest cut and
+## hold until the latest window ends. The user BGM level is never overwritten.
+func duck_music(cut_db: float, duration_sec: float) -> void:
+	if cut_db >= 0.0 or duration_sec <= 0.0:
+		return
+	_duck_db = minf(_duck_db, cut_db)
+	_apply_bus(MUSIC_BUS, _bgm_volume, _bgm_muted)
+	_duck_generation += 1
+	var gen := _duck_generation
+	get_tree().create_timer(duration_sec).timeout.connect(func() -> void:
+		if gen == _duck_generation:
+			_duck_db = 0.0
+			_apply_bus(MUSIC_BUS, _bgm_volume, _bgm_muted)
+	)
+
+
 # ---------------------------------------------------------------------------
 # Internals
 
@@ -126,8 +148,11 @@ func _apply_bus(bus_name: StringName, linear: float, muted: bool) -> void:
 		return
 	AudioServer.set_bus_mute(idx, muted)
 	var base_db: float = float(BASE_VOLUME_DB.get(bus_name, 0.0))
-	AudioServer.set_bus_volume_db(idx,
-		base_db + linear_to_db(maxf(linear, MIN_LINEAR)))
+	var db: float = base_db + linear_to_db(maxf(linear, MIN_LINEAR))
+	# The transient duck rides only the Music bus, on top of the user level.
+	if bus_name == MUSIC_BUS:
+		db += _duck_db
+	AudioServer.set_bus_volume_db(idx, db)
 
 
 ## Test seam: restore the panel's opening state (isolated_gut_test.gd).
@@ -136,5 +161,7 @@ func _test_reset() -> void:
 	_sfx_volume = DEFAULT_VOLUME
 	_bgm_muted = DEFAULT_MUTED
 	_sfx_muted = DEFAULT_MUTED
+	_duck_db = 0.0
+	_duck_generation += 1  # invalidate any pending duck timer
 	_apply_bus(MUSIC_BUS, _bgm_volume, _bgm_muted)
 	_apply_bus(SFX_BUS, _sfx_volume, _sfx_muted)

@@ -80,3 +80,35 @@ func test_test_reset_restores_defaults():
 	assert_false(AudioRack.is_sfx_muted())
 	assert_false(AudioServer.is_bus_mute(AudioServer.get_bus_index(MUSIC)))
 	assert_false(AudioServer.is_bus_mute(AudioServer.get_bus_index(SFX)))
+
+
+func test_duck_music_lowers_then_restores_music_bus():
+	var idx: int = AudioServer.get_bus_index(MUSIC)
+	var base_db: float = AudioServer.get_bus_volume_db(idx)
+	AudioRack.duck_music(-6.0, 0.5)
+	assert_almost_eq(AudioServer.get_bus_volume_db(idx), base_db - 6.0, 0.01,
+		"duck lowers the Music bus by cut_db")
+	await get_tree().create_timer(0.6).timeout
+	assert_almost_eq(AudioServer.get_bus_volume_db(idx), base_db, 0.01,
+		"duck restores the Music bus after its duration")
+
+
+func test_duck_music_is_orthogonal_to_user_bgm_volume():
+	AudioRack.set_bgm_volume(0.5)
+	AudioRack.duck_music(-6.0, 0.5)
+	assert_eq(AudioRack.get_bgm_volume(), 0.5, "duck must not overwrite the user level")
+	await get_tree().create_timer(0.6).timeout
+	assert_eq(AudioRack.get_bgm_volume(), 0.5, "restore must not touch the user level")
+
+
+func test_latest_duck_wins_on_overlap():
+	var idx: int = AudioServer.get_bus_index(MUSIC)
+	var base_db: float = AudioServer.get_bus_volume_db(idx)
+	# Two overlapping ducks: the second extends the duck window (generation guard).
+	AudioRack.duck_music(-6.0, 0.4)
+	await get_tree().create_timer(0.2).timeout
+	AudioRack.duck_music(-3.0, 0.4)  # newer, shallower
+	# At 0.5s the first duck's window would have lapsed but the second holds it.
+	await get_tree().create_timer(0.3).timeout  # t=0.5 total
+	assert_lt(AudioServer.get_bus_volume_db(idx), base_db,
+		"an overlap keeps the bus ducked past the first duck's window")
