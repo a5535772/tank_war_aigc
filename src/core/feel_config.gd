@@ -153,8 +153,10 @@ extends BaseConfig
 @export_range(0.1, 1.5, 0.1) var kill_duck_duration: float = 0.5
 
 # --- Parry T3 (FEEL-06 migrates the ring; FEEL-00 adds the pulse) ---
-## Burst particle count on a successful Duang.
-@export_range(4, 40, 1) var parry_burst_amount: int = 18
+## Burst particle count on a successful Duang. Off by default: the blue dot
+## burst read as a puff of smoke next to the native rings (2026-11-27 playtest).
+## Knob retained; raise it in F1 to bring the burst back.
+@export_range(0, 40, 1) var parry_burst_amount: int = 0
 ## Parry burst colour (matches the tank-blue parry flash).
 @export var parry_color: Color = Color(0.36, 0.72, 1.0, 1.0)
 ## Camera shake intensity in px on a successful Duang.
