@@ -133,14 +133,17 @@ extends BaseConfig
 ## T2 must read heavier than T1: shared global_slow_scale means tier separation
 ## comes from duration, so the kill window is longer than a hit (60 ms).
 @export_range(0, 200, 1) var kill_stop_ms: int = 90
-## Impact-ring radius on a kill (0 disables the ring).
-@export_range(0.0, 160.0, 4.0) var kill_impact_ring_radius: float = 56.0
+## Impact-ring radius on a kill (0 disables the ring). Off by default: the
+## spiked ring read as clip art on top of the burst (2026-11-27 playtest); the
+## knob stays available in F1 if a later build wants it back.
+@export_range(0.0, 160.0, 4.0) var kill_impact_ring_radius: float = 0.0
 ## Impact-ring spike count.
 @export_range(6, 16, 1) var kill_impact_ring_spikes: int = 10
 ## Impact-ring colour (same hot family as the burst).
 @export var kill_impact_ring_color: Color = Color(1.0, 0.62, 0.18, 1.0)
 ## Zoom punch: camera zoom factor temporarily applied on a kill (1.0 = off).
-@export_range(1.0, 1.08, 0.01) var kill_zoom_factor: float = 1.03
+## Off by default (2026-11-27 playtest); knob retained for later experiments.
+@export_range(1.0, 1.08, 0.01) var kill_zoom_factor: float = 1.0
 ## Zoom punch duration in seconds.
 @export_range(0.05, 0.25, 0.01) var kill_zoom_duration: float = 0.12
 ## Music duck depth on a kill (dB, negative; 0 = off). Applied by the Arena to
