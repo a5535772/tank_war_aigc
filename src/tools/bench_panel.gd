@@ -32,6 +32,7 @@ var _damage_label: Label = null
 var _pitch_model_button: Button = null
 var _heat_label: Label = null
 var _pitch_label: Label = null
+var _star_level_label: Label = null
 
 # Boiling knobs (moved from F1 to F3).
 var _feel_config: FeelConfig = null
@@ -104,7 +105,7 @@ func _build_ui() -> void:
 	panel.offset_left = -PANEL_WIDTH
 	panel.offset_right = 0.0
 	panel.offset_top = 320.0
-	panel.offset_bottom = 520.0
+	panel.offset_bottom = 560.0
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(panel)
 
@@ -131,6 +132,25 @@ func _build_ui() -> void:
 	column.add_child(_hits_label)
 	_damage_label = _make_readout()
 	column.add_child(_damage_label)
+
+	# FEEL-08: star-level preview. Lets the playtest judge Lv0-Lv3 muzzle
+	# feel without collecting pickups; debug builds only (this whole panel is).
+	column.add_child(HSeparator.new())
+	var star_title := Label.new()
+	star_title.text = "星级预览（FEEL-08）"
+	star_title.add_theme_font_override("font", _font)
+	star_title.add_theme_color_override("font_color", TITLE_COLOR)
+	column.add_child(star_title)
+	var star_row := HBoxContainer.new()
+	for level in range(0, 4):
+		var star_button := Button.new()
+		star_button.text = "Lv%d" % level
+		star_button.add_theme_font_override("font", _font)
+		star_button.pressed.connect(_on_star_pressed.bind(level))
+		star_row.add_child(star_button)
+	column.add_child(star_row)
+	_star_level_label = _make_readout()
+	column.add_child(_star_level_label)
 
 	# Boiling-pitch A/B (FEEL-SPIKE-01). Readouts use the read-only Feel API so
 	# an open panel never heats the pool itself.
@@ -244,6 +264,7 @@ func _track(dummy: DummyTarget) -> void:
 
 func _refresh(dummy: DummyTarget) -> void:
 	_refresh_pitch()
+	_star_level_label.text = "当前星级 Lv%d" % PowerupDirector.get_star_level()
 	var dmg: DamageableComponent2D = dummy.get_damageable() if dummy != null else null
 	if dmg == null:
 		_mode_button.text = "模式：%s" % EMPTY_TEXT
@@ -283,6 +304,13 @@ func _on_mode_pressed() -> void:
 	if dummy == null:
 		return
 	dummy.set_immortal(not dummy.get_damageable().immortal)
+	_reset_counters()
+
+
+## Debug-only: reuses PowerupDirector's public test seam so the panel can show
+## Lv0-Lv3 without a real pickup run. Never called from production code.
+func _on_star_pressed(level: int) -> void:
+	PowerupDirector.test_set_star_level(level)
 	_reset_counters()
 
 

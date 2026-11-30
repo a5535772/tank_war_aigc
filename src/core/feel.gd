@@ -27,6 +27,11 @@ enum Tier {
 ## No active tier sentinel (lower than any real tier).
 const TIER_NONE := -1
 
+## Highest gameplay star level (PickupConfig.max_star_level is pinned to 3).
+## FEEL-08's presentation multipliers clamp here so a stray level cannot scale
+## effects past the tuned tables.
+const MAX_STAR_LEVEL := 3
+
 var _config: FeelConfig = null
 
 # Active tier window. Wall clock, not scaled time: a FULL_FREEZE stops
@@ -101,10 +106,12 @@ func _process(_delta: float) -> void:
 
 ## Player main gun fired. Kicks the turret backward along its barrel, emits a
 ## muzzle burst, and adds a small camera shake + rumble.
-func fire(tank: Node2D, aim_dir: Vector2, muzzle: Vector2) -> void:
+func fire(tank: Node2D, aim_dir: Vector2, muzzle: Vector2,
+		star_level: int = 0) -> void:
 	if not is_instance_valid(tank):
 		return
-	if _emit(&"fire", [tank, aim_dir, muzzle]):
+	var star := clampi(star_level, 0, MAX_STAR_LEVEL)
+	if _emit(&"fire", [tank, aim_dir, muzzle, star]):
 		return
 
 	var turret: Node2D = null
@@ -116,19 +123,32 @@ func fire(tank: Node2D, aim_dir: Vector2, muzzle: Vector2) -> void:
 	# local LEFT would always kick screen-left regardless of the barrel. Derive
 	# the kick from the world aim (playtest bug fixed 2026-11-07).
 	var kick_dir := _recoil_kick_dir(aim_dir, turret)
-	Juicee.recoil(recoil_target, kick_dir, _config.fire_recoil_distance,
+	var impact_mult := _star_mult(_config.fire_star_impact_gain, star)
+	Juicee.recoil(recoil_target, kick_dir,
+		_config.fire_recoil_distance * impact_mult,
 		_config.fire_recoil_return_sec)
 
+	var particle_mult := _star_mult(_config.fire_star_particle_gain, star)
 	if _config.fire_muzzle_particles > 0:
 		if is_instance_valid(turret):
-			_muzzle_flame_on_turret(turret, muzzle)
+			_muzzle_flame_on_turret(turret, muzzle, particle_mult)
 		else:
 			var anchor := _anchor_at(muzzle)
 			if anchor != null:
-				_muzzle_flame(anchor, aim_dir)
-	Juicee.shake_camera(self, _config.fire_shake_intensity,
+				_muzzle_flame(anchor, aim_dir, particle_mult)
+	# FEEL-08: each star level adds a distinct muzzle element (sparks -> ring ->
+	# light lance) instead of only scaling the base flame. Local space keeps the
+	# extra layers glued to a moving turret.
+	if is_instance_valid(turret):
+		_star_layers_local(turret, muzzle, star)
+	else:
+		var star_anchor := _anchor_at(muzzle)
+		if star_anchor != null:
+			_star_layers_world(star_anchor, aim_dir, star)
+	Juicee.shake_camera(self, _config.fire_shake_intensity * impact_mult,
 		_config.fire_shake_duration, _config.fire_shake_frequency)
-	_rumble(_config.fire_rumble_weak, _config.fire_rumble_strong,
+	_rumble(_config.fire_rumble_weak * impact_mult,
+		_config.fire_rumble_strong * impact_mult,
 		_config.fire_rumble_duration)
 
 
@@ -140,14 +160,15 @@ func fire(tank: Node2D, aim_dir: Vector2, muzzle: Vector2) -> void:
 ## The effect is held in `_trail_keepers` for its whole life: without that,
 ## killing the bullet frees the effect before its drain code runs and every
 ## ghost stays on screen forever (see `_trail_hold_ms()`).
-func bullet_trail(bullet: Node2D) -> void:
+func bullet_trail(bullet: Node2D, star_level: int = 0) -> void:
 	if not is_instance_valid(bullet):
 		return
-	if _emit(&"bullet_trail", [bullet]):
+	var star := clampi(star_level, 0, MAX_STAR_LEVEL)
+	if _emit(&"bullet_trail", [bullet, star]):
 		return
 	var trail := JuiceeTrailEffect.new()
 	trail.interval = _config.fire_trail_interval_sec
-	trail.max_ghosts = _config.fire_trail_ghosts
+	trail.max_ghosts = _trail_ghosts_for(star)
 	trail.duration = _config.fire_trail_duration_sec
 	trail.ghost_modulate = _config.fire_trail_color
 	_trail_keepers[trail] = _now() + _trail_hold_ms()
@@ -479,8 +500,9 @@ func _prune_wobble_targets() -> void:
 ## particles to the turret instead, so they inherit both translation and
 ## rotation. The turret's local +X is the barrel axis, hence local RIGHT for
 ## the spray and a local-space muzzle offset.
-func _muzzle_flame_on_turret(turret: Node2D, muzzle: Vector2) -> void:
-	var flame := _make_muzzle_flame()
+func _muzzle_flame_on_turret(turret: Node2D, muzzle: Vector2,
+		particle_mult: float = 1.0) -> void:
+	var flame := _make_muzzle_flame(particle_mult)
 	flame.local_space = true
 	flame.apply(turret, {
 		"hit_direction": Vector2.RIGHT,
@@ -496,20 +518,123 @@ func _muzzle_flame_on_turret(turret: Node2D, muzzle: Vector2) -> void:
 ## +X whichever way the barrel points; and `Juicee.hit_spark()` does not expose
 ## colour or gravity. Zero gravity keeps the flame shooting out of the barrel
 ## instead of arcing down like an impact spark.
-func _muzzle_flame(anchor: Node2D, aim_dir: Vector2) -> void:
-	var flame := _make_muzzle_flame()
+func _muzzle_flame(anchor: Node2D, aim_dir: Vector2,
+		particle_mult: float = 1.0) -> void:
+	var flame := _make_muzzle_flame(particle_mult)
 	flame.apply(anchor, {"hit_direction": aim_dir})
 
 
 ## Shared muzzle-flame configuration. All values come from `FeelConfig`.
-func _make_muzzle_flame() -> JuiceeHitSparkEffect:
+func _make_muzzle_flame(particle_mult: float = 1.0) -> JuiceeHitSparkEffect:
 	var flame := JuiceeHitSparkEffect.new()
-	flame.amount = _config.fire_muzzle_particles
+	flame.amount = maxi(1, int(round(_config.fire_muzzle_particles * particle_mult)))
 	flame.speed = _config.fire_muzzle_speed
 	flame.cone = _config.fire_muzzle_cone
 	flame.color = _config.fire_muzzle_color
 	flame.gravity = Vector2.ZERO
 	return flame
+
+
+# ---------------------------------------------------------------------------
+# FEEL-08 — star-level presentation (never gameplay)
+
+## Presentation multiplier for a per-level gain: 1 + gain × clamp(star, 0, 3).
+static func _star_mult(gain: float, star_level: int) -> float:
+	return 1.0 + gain * float(clampi(star_level, 0, MAX_STAR_LEVEL))
+
+
+func _star_sparks_active(star: int) -> bool:
+	return star >= _config.fire_star_spark_from and _config.fire_star_spark_amount > 0
+
+
+func _star_ring_active(star: int) -> bool:
+	return star >= _config.fire_star_ring_from and _config.fire_star_ring_radius > 0.0
+
+
+func _star_beam_active(star: int) -> bool:
+	return star >= _config.fire_star_beam_from and _config.fire_star_beam_amount > 0
+
+
+## Extra muzzle layers for a turret mount: local space, local +X barrel axis.
+func _star_layers_local(turret: Node2D, muzzle: Vector2, star: int) -> void:
+	var offset := turret.to_local(muzzle)
+	if _star_sparks_active(star):
+		_apply_star_effect(_make_star_sparks(), turret, Vector2.RIGHT, offset, true)
+	if _star_ring_active(star):
+		Juicee.impact_ring(_ring_anchor(turret, offset),
+			_config.fire_star_ring_color,
+			_config.fire_star_ring_spikes,
+			_config.fire_star_ring_radius)
+	if _star_beam_active(star):
+		_apply_star_effect(_make_star_beam(), turret, Vector2.RIGHT, offset, true)
+
+
+## Extra muzzle layers at a fixed world point (no turret pivot available).
+func _star_layers_world(anchor: Node2D, aim_dir: Vector2, star: int) -> void:
+	if _star_sparks_active(star):
+		_apply_star_effect(_make_star_sparks(), anchor, aim_dir, Vector2.ZERO, false)
+	if _star_ring_active(star):
+		Juicee.impact_ring(anchor, _config.fire_star_ring_color,
+			_config.fire_star_ring_spikes, _config.fire_star_ring_radius)
+	if _star_beam_active(star):
+		_apply_star_effect(_make_star_beam(), anchor, aim_dir, Vector2.ZERO, false)
+
+
+func _apply_star_effect(effect: JuiceeHitSparkEffect, target: Node2D,
+		dir: Vector2, offset: Vector2, local: bool) -> void:
+	effect.local_space = local
+	if local:
+		effect.apply(target, {"hit_direction": dir, "local_offset": offset})
+	else:
+		effect.apply(target, {"hit_direction": dir})
+
+
+## Small arcing sparks that outlive the flame (Lv1 element).
+func _make_star_sparks() -> JuiceeHitSparkEffect:
+	var sparks := JuiceeHitSparkEffect.new()
+	sparks.amount = _config.fire_star_spark_amount
+	sparks.speed = _config.fire_star_spark_speed
+	sparks.cone = _config.fire_star_spark_cone
+	sparks.lifetime = _config.fire_star_spark_lifetime
+	sparks.color = _config.fire_muzzle_color
+	sparks.gravity = Vector2(0, 240)
+	sparks.spark_scale = 1.4
+	return sparks
+
+
+## Thin, fast lance along the barrel (Lv3 element). High speed + a 2° cone
+## reads as a line instead of a puff — the direction version of "光柱".
+func _make_star_beam() -> JuiceeHitSparkEffect:
+	var beam := JuiceeHitSparkEffect.new()
+	beam.amount = _config.fire_star_beam_amount
+	beam.speed = _config.fire_star_beam_speed
+	beam.cone = _config.fire_star_beam_cone
+	beam.lifetime = _config.fire_star_beam_lifetime
+	beam.color = _config.fire_star_beam_color
+	beam.gravity = Vector2.ZERO
+	beam.spark_scale = 1.0
+	return beam
+
+
+## Impact rings anchor to the muzzle in the turret's local frame; the temporary
+## anchor is freed once the ring has expanded.
+func _ring_anchor(turret: Node2D, offset: Vector2) -> Node2D:
+	var anchor := Node2D.new()
+	anchor.position = offset
+	turret.add_child(anchor)
+	var tree := get_tree()
+	if tree != null:
+		tree.create_timer(0.9, true).timeout.connect(func() -> void:
+			if is_instance_valid(anchor):
+				anchor.queue_free())
+	return anchor
+
+
+func _trail_ghosts_for(star_level: int) -> int:
+	var ghosts := _config.fire_trail_ghosts
+	if star_level >= _config.fire_trail_star_from:
+		ghosts += _config.fire_trail_ghosts_star_bonus
+	return clampi(ghosts, 2, 16)
 
 
 ## World-space direction of the recoil kick: straight back along the barrel.

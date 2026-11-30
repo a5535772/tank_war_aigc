@@ -807,7 +807,7 @@ func _on_gun_fired(aim: Vector2, muzzle: Vector2) -> void:
 	_crosshair_pulse = 1.0
 	# FEEL-01 (ADR-0022 fire channel): turret recoil + muzzle burst + small
 	# shake + light rumble. Values live in config/feel.tres — tune with F1.
-	Feel.fire(_tank, aim, muzzle)
+	Feel.fire(_tank, aim, muzzle, PowerupDirector.get_star_level())
 
 
 func _on_turret_fired(_muzzle: Vector2) -> void:
