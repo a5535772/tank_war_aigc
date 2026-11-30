@@ -38,6 +38,7 @@
 - [自爆卡车三种行为变种](enemies/01-self-destruct-truck.md) — M3，循环定稿后，一次一个变种灰盒
 - [敌人变种池（10 种 × 3 变种）](enemies/02-enemy-variant-pool.md) — 内容制作期
 - [Break 系统：打爆防御点 → Boss/精英宕机 + 伤害翻倍](enemies/03-break-system.md) — M3 Boss 设计时，木桩关灰盒先验
+- [携宝敌：普通敌 / 掉宝敌二分，掉宝改敌种绑定](enemies/04-treasure-carrier.md) — 与敌人变种一起做；循环 v2 定稿后先验 1 个变种
 
 ### 玩家能力（远期）
 - [大招（必中不可读的保底资源）](player/01-big-move.md) — MVP 后穿越期，与特殊键一起设计

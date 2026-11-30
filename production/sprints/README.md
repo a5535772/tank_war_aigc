@@ -69,4 +69,5 @@
 
 | Sprint | 主题 | 状态 |
 |---|---|---|
-| Sprint-01 | 主炮手感 + Juicee 落地 | 进行中（见 `sprint-01.md`） |
+| Sprint-01 | 主炮手感 + Juicee 落地 | ✅ 完成（tag `sprint-01-feel`） |
+| Sprint-02 | 战斗循环 v2（攒满 → 升阶 → 放招 + 自动索敌） | 待开工（见 `sprint-02.md`） |
