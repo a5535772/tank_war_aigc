@@ -56,6 +56,7 @@ MVP 涵盖 25 个系统，Alpha 推迟 2 个跨局系统（永久成长 + 存档
 | 25 | Input / Remapping (输入系统) (inferred) | Core | MVP | Revised (2026-07-20 — Rule 6 pause-suppression contradiction with AC-Context-03 corrected) | [input-remapping.md](input-remapping.md) | Config |
 | 26 | Config / Data-Driven (配置/数据驱动) (inferred) | Core | MVP | Approved | [config-data-driven.md](config-data-driven.md) | — |
 | 27 | Test Infrastructure (GUT) (inferred) | Meta | MVP | Needs Revision | [test-infrastructure.md](test-infrastructure.md) | — |
+| 28 | Combat Loop v2 (能量条/升阶/必杀技) | Gameplay | MVP | Draft（2026-11-30 讨论定稿；Sprint-02 实现规格） | [combat-loop-v2.md](combat-loop-v2.md) | Primary Weapon, Power-ups, Input, HUD, VFX/Audio |
 
 > "(inferred)" marks systems not explicitly named in `game-concept.md` but required
 > for the concept's stated mechanics, pillars, or coding standards (e.g., the
