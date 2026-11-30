@@ -6,13 +6,22 @@
 only game code that calls Juicee. This ADR changes *what* `Feel` fires per
 intent, not *who* fires it.)
 
+> **Implementation note — 2026-11-30 (FEEL-03 pass):** T2 shipped with
+> `kill_impact_ring_radius = 0` and `kill_zoom_factor = 1.0`, i.e. impact ring
+> and zoom punch **default-off**. Both were removed during the 2026-11-27
+> playtest: the ring overlays the same-orange burst and muddies readability,
+> and zoom punch costs target tracking. Fields remain in `FeelConfig` and can be
+> re-enabled from the F1 panel. Every other part of this ADR stands; T2 in
+> practice lights five channels (particle / camera / time / audio / haptic).
+> Evidence: `production/qa/evidence/feel-03-t2.md`.
+
 ## Date
 
 2026-11-05
 
 ## Last Verified
 
-2026-11-05
+2026-11-30 (T2 implementation note added after FEEL-03 playtest pass)
 
 ## Decision Makers
 

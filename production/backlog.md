@@ -88,7 +88,7 @@
 | [x] | FEEL-00 | Juicee 落地 + 旧手感系统拆除 | 入库 `addons/juicee/` 并启用;新增 `Feel` 接线层;删除 HitStopManager 的 time_scale 写入、arena trauma 与 `_camera.offset` 写入;`battle_vfx` 只留弹孔/履带印;换 hitstop 测试。ADR-0021。**阻塞 FEEL-01～03** |
 | [x] | FEEL-01 | 开炮:后坐 + 炮口焰 + 小震屏 | `arena.gd:687` → `Juicee.recoil` + 炮口 `burst` + `shake_camera`;数值进 `FeelConfig`。2026-11-07 实机判停通过;同日修复两 bug(后坐恒朝屏幕左、移动开炮炮口焰悬在原地)并经用户复验确认 |
 | [x] | FEEL-02 | 命中:完整 T1 套件 | `hit_spark` + 有色 `flash` + `jelly_wobble` + `hit_stop` 60ms + 震屏 + 音高;弱点升档;激光豁免。ADR-0022。**2026-11-16 实机判停通过**;闪白 0.12→0.18 固化;弱点系统未实装免测;随机音高由 FEEL-09 取代。见 `qa/evidence/feel-02-t1.md` |
-| [ ] | FEEL-03 | 击毁:完整 T2 套件 | `burst` + `impact_ring` + 震屏 + `zoom_camera` 推拉 + 顿帧 + 音乐 duck;统一接管敌亡/油桶/坦克亡;同 `action_id` 只放一次。ADR-0022 |
+| [x] | FEEL-03 | 击毁:完整 T2 套件 | `burst` + `impact_ring` + 震屏 + `zoom_camera` 推拉 + 顿帧 + 音乐 duck;统一接管敌亡/油桶/坦克亡;同 `action_id` 只放一次。ADR-0022。**2026-11-30 实机判停通过**;冲击环与推拉于 11-27 判停中关闭(默认半径 0 / 倍率 1.0,字段保留可 F1 重开);见 `qa/evidence/feel-03-t2.md` |
 | [x] | FEEL-07 | 子弹拖尾 | `Juicee.trail(bullet, …)` 挂子弹生成;让「高速」读得出来,又不遮挡瞄准线。**2026-11-07 实机判停通过**;残影数 8→2(默认值同步),见 `feel-tune-guide.md` |
 | [x] | FEEL-04 | 调参 | `FeelConfig` + F1 面板(或 Remote Inspector 导出值);旋钮范围见 sprint-01。**2026-11-07 实机判停通过**;面板字段已改中英双行 |
 | [ ] | FEEL-05 | 手柄震动 | 开炮/命中/击毁接 `Juicee.rumble`;手柄是本项目主输入 |
