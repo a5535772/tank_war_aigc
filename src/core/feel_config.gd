@@ -117,12 +117,14 @@ extends BaseConfig
 @export_range(0.02, 0.5, 0.01) var sfx_heat_per_hit: float = 0.16
 ## Heat units cooled per second once hits stop (1.0 -> 0 in ~2.9 s at 0.35).
 @export_range(0.0, 2.0, 0.01) var sfx_heat_decay_per_sec: float = 0.35
-## Pitch multiplier at full heat. Above ~1.3 the clang starts to shrill.
-@export_range(1.0, 2.0, 0.01) var sfx_pitch_ceiling: float = 1.25
+## Pitch multiplier at full heat. Playtested to 2.0: the top of the boil is
+## meant to feel like a kettle screaming, not merely "higher".
+@export_range(1.0, 2.0, 0.01) var sfx_pitch_ceiling: float = 2.0
 ## Random wobble added on top of the heat-mapped pitch (trend must stay readable).
-@export_range(0.0, 0.1, 0.005) var sfx_heat_jitter: float = 0.02
+@export_range(0.0, 0.1, 0.005) var sfx_heat_jitter: float = 0.01
 ## Which pitch model the game starts with: false = random jitter, true = boiling heat.
-@export var sfx_boiling_default: bool = false
+## Read once by Feel._ready; changing it at runtime needs a restart.
+@export var sfx_boiling_default: bool = true
 ## Peak volume of the tonal "ding" layered on solid hits in boiling mode. The
 ## base hit sample is a pitch-sweeping thud, so the rising pitch is only audible
 ## through this layer. Actual volume = this × heat before the hit, so a cold

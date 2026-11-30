@@ -9,20 +9,16 @@ extends CanvasLayer
 ## re-attached). Debug builds with a real window only; headless and exported
 ## release builds never spawn it (see Arena._spawn_bench_panel).
 ##
+## The 烧水参数 sliders are the `boiling` [TuningScope]: session-only scratch
+## values for the FEEL-SPIKE-01 pitch model. They never touch a file — saving is
+## F1's job, and F1 actively scrubs these fields back to defaults so nothing
+## dragged here can leak into config/feel.tres.
+##
 ## F3 toggles the panel. It stays responsive during a hit-stop
 ## (PROCESS_MODE_ALWAYS), the same guarantee the F1 / F2 panels make.
 
 const PANEL_WIDTH := 320.0
-
-const TITLE_COLOR := Color(0.78, 0.88, 1.0)
-const LABEL_COLOR := Color(0.86, 0.88, 0.92)
 const EMPTY_TEXT := "—"
-
-## CJK-capable system font; same list as FeelTuner / HUD / AudioTuner.
-const CJK_FONTS := [
-	"Microsoft YaHei", "SimHei", "DengXian",
-	"Noto Sans CJK SC", "Noto Sans SC",
-]
 
 var _font: SystemFont = null
 var _mode_button: Button = null
@@ -35,19 +31,9 @@ var _pitch_label: Label = null
 var _star_level_label: Label = null
 var _star_values_label: Label = null
 
-# Boiling knobs (moved from F1 to F3).
-var _feel_config: FeelConfig = null
-var _heat_per_hit_slider: HSlider = null
-var _heat_per_hit_value: Label = null
-var _heat_decay_slider: HSlider = null
-var _heat_decay_value: Label = null
-var _pitch_ceiling_slider: HSlider = null
-var _pitch_ceiling_value: Label = null
-var _heat_jitter_slider: HSlider = null
-var _heat_jitter_value: Label = null
-var _boiling_default_button: CheckButton = null
-var _ding_volume_slider: HSlider = null
-var _ding_volume_value: Label = null
+## Boiling scratch knobs. Rows keyed by field name for in-place readout updates.
+var _boiling: TuningScope = null
+var _boiling_rows: Dictionary = {}
 
 # Keyed by instance id (never a Node reference) so a freed dummy is never touched.
 var _tracked_id: int = 0
@@ -58,10 +44,12 @@ var _total_damage: int = 0
 func _ready() -> void:
 	layer = 128
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_font = _make_cjk_font()
-	_feel_config = ConfigCatalog.get_typed(&"feel", FeelConfig) as FeelConfig
-	if _feel_config == null:
-		_feel_config = FeelConfig.new()
+	_font = DevUi.cjk_font()
+	var config := ConfigCatalog.get_typed(&"feel", FeelConfig) as FeelConfig
+	if config == null:
+		push_warning("BenchPanel: 'feel' config missing; using script defaults")
+		config = FeelConfig.new()
+	_boiling = TuningScopes.boiling(config)
 	_build_ui()
 	set_visible(false)
 
@@ -87,15 +75,6 @@ func toggle() -> void:
 # ---------------------------------------------------------------------------
 # UI construction
 
-func _make_cjk_font() -> SystemFont:
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(CJK_FONTS)
-	font.antialiasing = TextServer.FONT_ANTIALIASING_LCD
-	font.hinting = TextServer.HINTING_LIGHT
-	font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
-	return font
-
-
 func _build_ui() -> void:
 	var panel := PanelContainer.new()
 	panel.name = "BenchPanel"
@@ -106,7 +85,7 @@ func _build_ui() -> void:
 	panel.offset_left = -PANEL_WIDTH
 	panel.offset_right = 0.0
 	panel.offset_top = 300.0
-	panel.offset_bottom = 660.0
+	panel.offset_bottom = 700.0
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(panel)
 
@@ -137,11 +116,7 @@ func _build_ui() -> void:
 	# FEEL-08: star-level preview. Lets the playtest judge Lv0-Lv3 muzzle
 	# feel without collecting pickups; debug builds only (this whole panel is).
 	column.add_child(HSeparator.new())
-	var star_title := Label.new()
-	star_title.text = "星级预览（FEEL-08）"
-	star_title.add_theme_font_override("font", _font)
-	star_title.add_theme_color_override("font_color", TITLE_COLOR)
-	column.add_child(star_title)
+	column.add_child(_make_section_title("星级预览（FEEL-08）"))
 	var star_row := HBoxContainer.new()
 	for level in range(0, 4):
 		var star_button := Button.new()
@@ -169,55 +144,25 @@ func _build_ui() -> void:
 	_pitch_label = _make_readout()
 	column.add_child(_pitch_label)
 
-	# Boiling knobs (moved from F1).
 	column.add_child(HSeparator.new())
-	var boiling_title := Label.new()
-	boiling_title.text = "烧水参数"
-	boiling_title.add_theme_font_override("font", _font)
-	boiling_title.add_theme_color_override("font_color", TITLE_COLOR)
-	column.add_child(boiling_title)
+	_add_boiling_section(column)
 
-	# 每发热量
-	var r1 := HBoxContainer.new()
-	var l1 := Label.new(); l1.text = "每发热量"; l1.add_theme_font_override("font", _font); l1.add_theme_color_override("font_color", LABEL_COLOR); l1.custom_minimum_size.x = 90; r1.add_child(l1)
-	_heat_per_hit_slider = HSlider.new(); _heat_per_hit_slider.min_value = 0.02; _heat_per_hit_slider.max_value = 0.5; _heat_per_hit_slider.step = 0.01; _heat_per_hit_slider.value = _feel_config.sfx_heat_per_hit; _heat_per_hit_slider.custom_minimum_size.x = 130; _heat_per_hit_slider.value_changed.connect(func(v): _on_heat_per_hit_changed(v)); r1.add_child(_heat_per_hit_slider)
-	_heat_per_hit_value = Label.new(); _heat_per_hit_value.text = "%.2f" % _feel_config.sfx_heat_per_hit; _heat_per_hit_value.add_theme_font_override("font", _font); _heat_per_hit_value.add_theme_color_override("font_color", LABEL_COLOR); _heat_per_hit_value.custom_minimum_size.x = 40; r1.add_child(_heat_per_hit_value)
-	column.add_child(r1)
 
-	# 冷却速率
-	var r2 := HBoxContainer.new()
-	var l2 := Label.new(); l2.text = "冷却速率"; l2.add_theme_font_override("font", _font); l2.add_theme_color_override("font_color", LABEL_COLOR); l2.custom_minimum_size.x = 90; r2.add_child(l2)
-	_heat_decay_slider = HSlider.new(); _heat_decay_slider.min_value = 0.0; _heat_decay_slider.max_value = 2.0; _heat_decay_slider.step = 0.01; _heat_decay_slider.value = _feel_config.sfx_heat_decay_per_sec; _heat_decay_slider.custom_minimum_size.x = 130; _heat_decay_slider.value_changed.connect(func(v): _on_heat_decay_changed(v)); r2.add_child(_heat_decay_slider)
-	_heat_decay_value = Label.new(); _heat_decay_value.text = "%.2f" % _feel_config.sfx_heat_decay_per_sec; _heat_decay_value.add_theme_font_override("font", _font); _heat_decay_value.add_theme_color_override("font_color", LABEL_COLOR); _heat_decay_value.custom_minimum_size.x = 40; r2.add_child(_heat_decay_value)
-	column.add_child(r2)
-
-	# 音高天花板
-	var r3 := HBoxContainer.new()
-	var l3 := Label.new(); l3.text = "音高天花板"; l3.add_theme_font_override("font", _font); l3.add_theme_color_override("font_color", LABEL_COLOR); l3.custom_minimum_size.x = 90; r3.add_child(l3)
-	_pitch_ceiling_slider = HSlider.new(); _pitch_ceiling_slider.min_value = 1.0; _pitch_ceiling_slider.max_value = 2.0; _pitch_ceiling_slider.step = 0.01; _pitch_ceiling_slider.value = _feel_config.sfx_pitch_ceiling; _pitch_ceiling_slider.custom_minimum_size.x = 130; _pitch_ceiling_slider.value_changed.connect(func(v): _on_pitch_ceiling_changed(v)); r3.add_child(_pitch_ceiling_slider)
-	_pitch_ceiling_value = Label.new(); _pitch_ceiling_value.text = "%.2f" % _feel_config.sfx_pitch_ceiling; _pitch_ceiling_value.add_theme_font_override("font", _font); _pitch_ceiling_value.add_theme_color_override("font_color", LABEL_COLOR); _pitch_ceiling_value.custom_minimum_size.x = 40; r3.add_child(_pitch_ceiling_value)
-	column.add_child(r3)
-
-	# 热度抖动
-	var r4 := HBoxContainer.new()
-	var l4 := Label.new(); l4.text = "热度抖动"; l4.add_theme_font_override("font", _font); l4.add_theme_color_override("font_color", LABEL_COLOR); l4.custom_minimum_size.x = 90; r4.add_child(l4)
-	_heat_jitter_slider = HSlider.new(); _heat_jitter_slider.min_value = 0.0; _heat_jitter_slider.max_value = 0.1; _heat_jitter_slider.step = 0.005; _heat_jitter_slider.value = _feel_config.sfx_heat_jitter; _heat_jitter_slider.custom_minimum_size.x = 130; _heat_jitter_slider.value_changed.connect(func(v): _on_heat_jitter_changed(v)); r4.add_child(_heat_jitter_slider)
-	_heat_jitter_value = Label.new(); _heat_jitter_value.text = "%.3f" % _feel_config.sfx_heat_jitter; _heat_jitter_value.add_theme_font_override("font", _font); _heat_jitter_value.add_theme_color_override("font_color", LABEL_COLOR); _heat_jitter_value.custom_minimum_size.x = 40; r4.add_child(_heat_jitter_value)
-	column.add_child(r4)
-
-	# 叮声音量
-	var r5 := HBoxContainer.new()
-	var l5 := Label.new(); l5.text = "叮声音量"; l5.add_theme_font_override("font", _font); l5.add_theme_color_override("font_color", LABEL_COLOR); l5.custom_minimum_size.x = 90; r5.add_child(l5)
-	_ding_volume_slider = HSlider.new(); _ding_volume_slider.min_value = 0.0; _ding_volume_slider.max_value = 1.0; _ding_volume_slider.step = 0.05; _ding_volume_slider.value = _feel_config.sfx_ding_volume; _ding_volume_slider.custom_minimum_size.x = 130; _ding_volume_slider.value_changed.connect(func(v): _on_ding_volume_changed(v)); r5.add_child(_ding_volume_slider)
-	_ding_volume_value = Label.new(); _ding_volume_value.text = "%.2f" % _feel_config.sfx_ding_volume; _ding_volume_value.add_theme_font_override("font", _font); _ding_volume_value.add_theme_color_override("font_color", LABEL_COLOR); _ding_volume_value.custom_minimum_size.x = 40; r5.add_child(_ding_volume_value)
-	column.add_child(r5)
-
-	_boiling_default_button = CheckButton.new()
-	_boiling_default_button.text = "默认烧水模式"
-	_boiling_default_button.button_pressed = _feel_config.sfx_boiling_default
-	_boiling_default_button.add_theme_font_override("font", _font)
-	_boiling_default_button.toggled.connect(_on_boiling_default_toggled)
-	column.add_child(_boiling_default_button)
+## Boiling scratch knobs, one shared row per knob (ranges come from the config's
+## @export_range, so this panel can no longer drift from FeelConfig).
+func _add_boiling_section(column: VBoxContainer) -> void:
+	column.add_child(_make_section_title("烧水参数（本次运行，不存盘）"))
+	for knob in _boiling.knobs():
+		var field_name := String(knob.name)
+		# Startup default: only read when Feel boots, so a mid-session toggle
+		# would silently do nothing. Fixed in FeelConfig instead.
+		if field_name == "sfx_boiling_default":
+			continue
+		var built := DevUi.make_knob_row(knob, _font,
+			func(value: Variant) -> void: _on_boiling_edited(field_name, value),
+			func() -> void: _on_boiling_reset(field_name))
+		column.add_child(built.row)
+		_boiling_rows[field_name] = built
 
 
 func _make_header() -> Control:
@@ -225,7 +170,7 @@ func _make_header() -> Control:
 	var title := Label.new()
 	title.text = "BENCH  ·  F3 关闭"
 	title.add_theme_font_override("font", _font)
-	title.add_theme_color_override("font_color", TITLE_COLOR)
+	title.add_theme_color_override("font_color", DevUi.TITLE_COLOR)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
 
@@ -238,10 +183,18 @@ func _make_header() -> Control:
 	return header
 
 
+func _make_section_title(text: String) -> Label:
+	var title := Label.new()
+	title.text = text
+	title.add_theme_font_override("font", _font)
+	title.add_theme_color_override("font_color", DevUi.TITLE_COLOR)
+	return title
+
+
 func _make_readout() -> Label:
 	var label := Label.new()
 	label.add_theme_font_override("font", _font)
-	label.add_theme_color_override("font_color", LABEL_COLOR)
+	label.add_theme_color_override("font_color", DevUi.LABEL_COLOR)
 	label.add_theme_font_size_override("font_size", 14)
 	return label
 
@@ -337,33 +290,24 @@ func _on_pitch_model_pressed() -> void:
 	Feel.reset_hit_heat()
 
 
-func _on_heat_per_hit_changed(value: float) -> void:
-	_feel_config.sfx_heat_per_hit = value
-	_heat_per_hit_value.text = "%.2f" % value
+func _on_boiling_edited(field_name: String, value: Variant) -> void:
+	_boiling.apply(field_name, value)
+	_refresh_boiling_row(field_name)
 
 
-func _on_heat_decay_changed(value: float) -> void:
-	_feel_config.sfx_heat_decay_per_sec = value
-	_heat_decay_value.text = "%.2f" % value
+func _on_boiling_reset(field_name: String) -> void:
+	_boiling.reset_one(field_name)
+	var entry: Dictionary = _boiling_rows.get(field_name, {})
+	if not entry.is_empty():
+		DevUi.sync_control(entry.control, _boiling.config.get(field_name))
+	_refresh_boiling_row(field_name)
 
 
-func _on_pitch_ceiling_changed(value: float) -> void:
-	_feel_config.sfx_pitch_ceiling = value
-	_pitch_ceiling_value.text = "%.2f" % value
-
-
-func _on_heat_jitter_changed(value: float) -> void:
-	_feel_config.sfx_heat_jitter = value
-	_heat_jitter_value.text = "%.3f" % value
-
-
-func _on_ding_volume_changed(value: float) -> void:
-	_feel_config.sfx_ding_volume = value
-	_ding_volume_value.text = "%.2f" % value
-
-
-func _on_boiling_default_toggled(pressed: bool) -> void:
-	_feel_config.sfx_boiling_default = pressed
+func _refresh_boiling_row(field_name: String) -> void:
+	var entry: Dictionary = _boiling_rows.get(field_name, {})
+	if entry.is_empty():
+		return
+	(entry.value_label as Label).text = TuningKnob.format(_boiling.config.get(field_name))
 
 
 func _on_reset_pressed() -> void:
