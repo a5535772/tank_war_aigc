@@ -93,7 +93,8 @@ func _target(pos: Vector2, health: int = 100) -> Dictionary:
 	return {"body": body, "comp": comp, "events": events}
 
 
-## A player-owned Lv2 shell round (damage = 18 x 1.25 = 22.5).
+## A player-owned Lv2 shell round. The damage value is arbitrary for this blast
+## test; the 2026-11-30 star table uses 24, but blasting does not depend on it.
 func _bullet(instigator: Node, player_id: int, reflected := false) -> Bullet:
 	var b := BULLET_SCENE.instantiate() as Bullet
 	_root.add_child(b)

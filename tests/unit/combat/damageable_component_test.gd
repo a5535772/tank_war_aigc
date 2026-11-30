@@ -70,6 +70,20 @@ func _damage(amount: float, weakpoint := false) -> void:
 	pass  # placeholder to keep syntax highlighters calm; calls inline below.
 
 
+## Regression (buglist/done/combat/01): a caller that raises or lowers the entity's
+## configured health after the component's _ready() must get BOTH the cap and
+## the current HP moved; writing max_health alone leaves spawn HP at the old
+## value (the original bug).
+func test_apply_max_health_moves_cap_and_current_health():
+	var comp := await _make_damageable(100)
+	comp.apply_max_health(250)
+	assert_eq(comp.max_health, 250, "apply_max_health must raise the cap")
+	assert_eq(comp.current_health, 250, "apply_max_health must refill the pool")
+	# Clamp behaviour after the change still uses the new cap.
+	comp.take_damage(100.0, null, null, DamageEvent.DamageType.DIRECT, Vector2.ZERO)
+	assert_eq(comp.current_health, 150, "damage must draw from the new pool")
+
+
 func test_direct_hit_deals_floor_damage_and_reduces_health():
 	var comp := await _make_damageable(100)
 	comp.take_damage(18.0, null, null, DamageEvent.DamageType.DIRECT, Vector2.ZERO)
@@ -248,3 +262,16 @@ func test_test_reset_restores_health():
 	comp._test_reset()
 	assert_eq(comp.current_health, 100, "_test_reset must restore max health")
 	assert_false(comp.is_dead, "_test_reset must clear dead state")
+
+
+func test_immortal_never_dies_and_refills_after_each_hit():
+	var comp := await _make_damageable(100)
+	comp.immortal = true
+	var deaths: Array[int] = [0]
+	comp.entity_died.connect(func(_e, _k, _t, _p) -> void: deaths[0] += 1)
+	comp.take_damage(500.0, null, null, DamageEvent.DamageType.DIRECT, Vector2.ZERO)
+	assert_eq(comp.current_health, comp.max_health, "immortal must refill after the first hit")
+	comp.take_damage(500.0, null, null, DamageEvent.DamageType.DIRECT, Vector2.ZERO)
+	assert_eq(deaths[0], 0, "immortal must never emit entity_died")
+	assert_false(comp.is_dead, "immortal must never be marked dead")
+	assert_eq(comp.current_health, comp.max_health, "immortal must refill after the second hit")

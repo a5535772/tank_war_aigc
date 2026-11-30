@@ -103,6 +103,18 @@ func test_enemy_tank_test_set_config_overrides_loaded_config() -> void:
 	assert_eq(dmg.max_health, 37, "test_set_config must propagate to damageable")
 
 
+## Regression (buglist/done/combat/01): config health must drive spawn HP, not the
+## scene's baked value snapshotted by the child component's earlier _ready().
+func test_enemy_tank_test_set_config_also_resets_current_health() -> void:
+	var t := _tank_in_tree()
+	var cfg := EnemyTankConfig.new()
+	cfg.max_health = 37
+	t.test_set_config(cfg)
+	var dmg: DamageableComponent2D = t.get_node("DamageableComponent2D")
+	assert_eq(dmg.current_health, 37,
+		"current_health must follow the config health, not the scene snapshot")
+
+
 func test_enemy_tank_on_death_emits_died_once_and_marks_dead() -> void:
 	var t := _tank_in_tree()
 	watch_signals(t)

@@ -15,10 +15,16 @@ const P2 := 1
 
 var _next_target_id: int = 1000
 
+# Every kill event here also reaches PowerupDirector's drop roll; pin it.
+const DROP_RNG_SEED := 20261117
+
 
 func before_each():
 	super()
 	_next_target_id = 1000
+	var rng := RandomNumberGenerator.new()
+	rng.seed = DROP_RNG_SEED
+	PowerupDirector.test_set_rng(rng)
 	# IsolatedGutTest already reset Resources; re-register the test player.
 	Resources.register_player(P1)
 

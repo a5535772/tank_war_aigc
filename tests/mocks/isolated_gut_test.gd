@@ -16,9 +16,11 @@ func before_each() -> void:
 	_reset_if_present("ConfigCatalog")
 	_reset_if_present("CombatEventBus")
 	_reset_if_present("InputReader")
-	_reset_if_present("HitStopManager")
+	_reset_if_present("ExplosionSystem")
 	_reset_if_present("Resources")
 	_reset_if_present("PowerupDirector")
+	_reset_if_present("AudioRack")
+	_reset_if_present("Feel")
 
 
 func after_each() -> void:

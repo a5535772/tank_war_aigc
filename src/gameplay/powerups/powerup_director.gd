@@ -293,6 +293,9 @@ func on_wave_cleared(level_index_0based: int, wave_index_0based: int) -> void:
 
 
 func _on_combat_entity_died(event: DamageEvent) -> void:
+	# Practice benches must never roll drops: the dummy would litter the field.
+	if GameDirector.is_bench_mode():
+		return
 	if event.is_player_target:
 		# Player death routes to the star penalty (rule 10); never a pickup.
 		notify_player_died()
@@ -331,13 +334,19 @@ func _on_player_lifecycle_changed(_player_id: int, state: int) -> void:
 
 ## Resolve a drop position from a death event: hit position first, then the
 ## dead node's transform if the hit point wasn't populated.
+##
+## The target is often already freed by the time the death event reaches us
+## (kill → queue_free → deferred signal); the id guard sends a freed target to
+## the zero sentinel. The guard itself prints `Condition "slot >= slot_max" is
+## true` for an id whose ObjectDB slot was never allocated — real ids never do,
+## so fabricated events must use -1 (no target), never a made-up number.
 func _death_position(event: DamageEvent) -> Vector2:
 	if event.hit_position.length_squared() > 0.0001:
 		return event.hit_position
-	if event.target_id >= 0:
-		var node = instance_from_id(event.target_id)
-		if node is Node2D and is_instance_valid(node):
-			return (node as Node2D).global_position
+	if event.target_id >= 0 and is_instance_id_valid(event.target_id):
+		var node := instance_from_id(event.target_id) as Node2D
+		if node != null:
+			return node.global_position
 	return Vector2.ZERO
 
 

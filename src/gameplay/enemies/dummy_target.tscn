@@ -1,0 +1,18 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://src/gameplay/enemies/dummy_target.gd" id="1"]
+[ext_resource type="Script" path="res://src/combat/damageable_component_2d.gd" id="2"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_dummy"]
+radius = 24.0
+
+[node name="DummyTarget" type="StaticBody2D"]
+script = ExtResource("1")
+collision_layer = 4
+collision_mask = 1
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_dummy")
+
+[node name="DamageableComponent2D" type="Node" parent="."]
+script = ExtResource("2")

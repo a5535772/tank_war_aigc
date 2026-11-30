@@ -17,7 +17,7 @@ extends Node
 ## DIRECT / RAM damage leaves these at their 0.0 defaults and skips F-7.
 ##
 ## Deviation from ADR-0008 (validated-feel, flagged for ADR amendment):
-## global hit-stop (Engine.time_scale via HitStopManager) is reserved for
+## global hit-stop (Engine.time_scale via Feel -> Juicee) is reserved for
 ## weakpoint hits and explosions — NOT every killing blow. The vertical slice
 ## felt snappy precisely because routine main-gun kills never stutter time.
 ## Killing blows still emit hitstop_started as LOCAL so VFX can react.
@@ -34,6 +34,10 @@ const INVUL_SOURCE_FRIENDLY := &"friendly"
 
 # --- Per-entity config (exported; a DamageConfig can be injected for tests) ---
 @export var max_health: int = 100
+## When true the entity takes and reports damage but never dies: health is
+## refilled right after the hit resolves. Used by the practice dummy (and
+## reusable for tutorial / cinematic invulnerable targets).
+@export var immortal: bool = false
 @export var hitstop_merge_window_ms: int = 50
 @export var ram_dedup_ttl_ms: int = 500
 @export var max_ram_entries: int = 64
@@ -109,6 +113,23 @@ func _exit_tree() -> void:
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
+
+## Set the entity's configured health after this component's _ready().
+##
+## Godot runs child _ready() before the parent's, so a mounted component has
+## already snapshotted `current_health = max_health` from the SCENE value by the
+## time the owning enemy script reads its config. Writing `max_health` alone
+## then caps the bar but leaves the spawn pool at the scene number (buglist/
+## combat/01). Callers that derive health from config must come through here,
+## which moves the cap AND the pool together.
+##
+## Birth/override seam only: call before the entity has taken any damage. A
+## combat-time health change (heal/damage) belongs to take_damage or a future
+## dedicated API, not here.
+func apply_max_health(health: int) -> void:
+	max_health = maxi(health, 1)
+	current_health = max_health
+
 
 ## Main damage entry point (CR-3). For EXPLOSION damage, Explosions (#5) passes
 ## raw geometry ([explosion_distance], [explosion_radius]); this component owns
@@ -224,6 +245,11 @@ func take_damage(
 	# --- Fixed emission order (CR-7 / TR-dam-005) ---
 	health_changed.emit(_entity_id, old_health, current_health, max_health)
 	damage_taken.emit(_entity_id, event)
+
+	# Immortal targets report the hit (feedback/VFX/audio all play with the real
+	# final_damage) but the pool is restored before any death evaluation runs.
+	if immortal:
+		current_health = max_health
 
 	if feedback_tier == FeedbackTier.TIER_A:
 		CombatEventBus.combat_damage_resolved.emit(event)
@@ -447,10 +473,11 @@ func _apply_hitstop(event: DamageEvent, is_weakpoint: bool, damage_type: int) ->
 		_current_max_hitstop = base_duration
 		hitstop_started.emit(_entity_id, base_duration, is_global)
 		if is_global and Engine.is_editor_hint() == false:
-			# HitStopManager is the sole writer of Engine.time_scale (ADR-0014).
-			# Routine explosions use GLOBAL_SLOW (0.8x); Duang FULL_FREEZE is
-			# requested by the Duang component directly in phase 3.
-			HitStopManager.request_hitstop(HitStopManager.Tier.GLOBAL_SLOW, base_duration, event.batch_id)
+			# Feel is the only game-code time-scale entry point (ADR-0021);
+			# Juicee owns the actual Engine.time_scale write. Routine
+			# explosions use GLOBAL_SLOW (0.8x); Duang FULL_FREEZE is
+			# requested by the Duang component directly.
+			Feel.slow(base_duration, Feel.Tier.GLOBAL_SLOW)
 			# Frame-scoped hitstop_triggering for VFX frame-1 join (ADR-0013 §Key Interfaces).
 			CombatEventBus.add_hitstop_triggering(event.batch_id)
 	else:

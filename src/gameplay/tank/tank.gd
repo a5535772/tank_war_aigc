@@ -51,6 +51,13 @@ func _ready() -> void:
 	_load_config()
 
 
+## The turret pivot (ADR-0009). Feel uses it as the recoil target so the kick
+## travels backward along the barrel without fighting the CharacterBody2D's
+## physics-driven position.
+func get_turret_pivot() -> Node2D:
+	return _turret
+
+
 func _physics_process(delta: float) -> void:
 	var aim_dir: Vector2 = turret_dir
 	# Resolve aim from the input frame (mouse aim in world space).

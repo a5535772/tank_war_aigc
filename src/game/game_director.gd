@@ -35,6 +35,7 @@ const CAMPAIGN := preload("res://config/levels/campaign_ch1.tres")
 var state: int = GameState.MENU
 
 var _progression: RunProgression = RunProgression.new()
+var _bench: TestBenchDefinition = null
 
 
 func _ready() -> void:
@@ -47,6 +48,7 @@ func _ready() -> void:
 func start_game() -> void:
 	if state == GameState.PLAYING:
 		return
+	_bench = null
 	_progression.start(CAMPAIGN)
 	state = GameState.PLAYING
 	state_changed.emit(state)
@@ -56,7 +58,7 @@ func start_game() -> void:
 ## Reload the arena scene for a fresh attempt at the CURRENT level (R on the
 ## win/lose screen). Does not advance the level index.
 func restart_arena() -> void:
-	Engine.time_scale = 1.0
+	Feel.reset_time()
 	get_tree().reload_current_scene()
 
 
@@ -71,7 +73,7 @@ func advance_to_next_level() -> void:
 	_progression.advance()
 	var level := _progression.get_current_level()
 	level_changed.emit(_progression.get_current_index(), level)
-	Engine.time_scale = 1.0
+	Feel.reset_time()
 	get_tree().reload_current_scene()
 
 
@@ -79,7 +81,7 @@ func advance_to_next_level() -> void:
 func return_to_menu() -> void:
 	state = GameState.MENU
 	state_changed.emit(state)
-	Engine.time_scale = 1.0
+	Feel.reset_time()
 	# Release the arena's captured mouse so the menu cursor is usable.
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().change_scene_to_file(MENU_SCENE)
@@ -105,3 +107,34 @@ func get_total_levels() -> int:
 ## chapter-complete instead of advancing).
 func is_current_level_final() -> bool:
 	return _progression.is_final_level()
+
+
+## True while a test bench is loaded instead of a campaign level.
+func is_bench_mode() -> bool:
+	return _bench != null
+
+
+## The bench currently loaded (null in campaign mode).
+func get_current_bench() -> TestBenchDefinition:
+	return _bench
+
+
+## Select a bench and enter PLAYING without touching the campaign progression.
+## Split from start_test_bench so tests can select without a scene change.
+func select_bench(bench: TestBenchDefinition) -> void:
+	_bench = bench
+	state = GameState.PLAYING
+	state_changed.emit(state)
+
+
+## Load the arena for [bench]. Campaign indexing is untouched, so returning to
+## the menu or restarting never corrupts a real run.
+func start_test_bench(bench: TestBenchDefinition) -> void:
+	select_bench(bench)
+	Feel.reset_time()
+	get_tree().change_scene_to_file(ARENA_SCENE)
+
+
+## Test seam (TR-test-004): force or clear bench mode without a scene change.
+func test_set_bench(bench: TestBenchDefinition) -> void:
+	_bench = bench

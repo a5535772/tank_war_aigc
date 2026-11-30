@@ -54,7 +54,9 @@ func _ready() -> void:
 		_config = BomberConfig.new()
 
 	if _damageable != null:
-		_damageable.max_health = _config.max_health
+		# Component _ready() ran first with the scene value; this moves cap AND
+		# pool so config health drives spawn HP (buglist/done/combat/01).
+		_damageable.apply_max_health(_config.max_health)
 		_damageable.entity_died.connect(_on_entity_died)
 
 	add_to_group("enemy")
@@ -130,7 +132,7 @@ func apply_external_force(direction: Vector2, force: float, _duration_ms: int,
 func test_set_config(config: BomberConfig) -> void:
 	_config = config
 	if _damageable != null:
-		_damageable.max_health = config.max_health
+		_damageable.apply_max_health(config.max_health)
 
 
 # ---------------------------------------------------------------------------

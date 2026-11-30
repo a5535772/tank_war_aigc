@@ -26,6 +26,8 @@ func before_each() -> void:
 
 
 func after_each() -> void:
+	# Bench mode lives on the GameDirector autoload — never let it leak.
+	GameDirector.test_set_bench(null)
 	if is_instance_valid(_d):
 		_d._test_reset()
 		_d.free()
@@ -115,10 +117,10 @@ func test_star_level_changed_signal_emits_on_level_up() -> void:
 func test_get_star_multiplier_matches_f1_table_for_every_axis_and_level() -> void:
 	# Arrange: (axis, F-1 Vector4 x=Lv0 … w=Lv3)
 	var cases := [
-		[PickupConfigScript.Axis.BULLET_DAMAGE, Vector4(1.00, 1.12, 1.25, 1.40)],
-		[PickupConfigScript.Axis.FIRE_COOLDOWN, Vector4(1.00, 0.92, 0.85, 0.78)],
-		[PickupConfigScript.Axis.AMMO_REGEN_PER_SEC, Vector4(1.00, 1.12, 1.25, 1.40)],
-		[PickupConfigScript.Axis.BULLET_SPEED, Vector4(1.00, 1.05, 1.10, 1.15)],
+		[PickupConfigScript.Axis.BULLET_DAMAGE, Vector4(1.00, 1.111111, 1.333333, 1.666667)],
+		[PickupConfigScript.Axis.FIRE_COOLDOWN, Vector4(1.00, 0.90, 0.80, 0.70)],
+		[PickupConfigScript.Axis.AMMO_REGEN_PER_SEC, Vector4(1.00, 1.00, 1.00, 1.00)],
+		[PickupConfigScript.Axis.BULLET_SPEED, Vector4(1.00, 1.052632, 1.105263, 1.157895)],
 		[PickupConfigScript.Axis.LASER_BEAM_DAMAGE, Vector4(1.00, 1.15, 1.30, 1.45)],
 		[PickupConfigScript.Axis.ENERGY_GAIN, Vector4(1.00, 1.10, 1.20, 1.30)],
 	]
@@ -139,7 +141,7 @@ func test_get_star_multiplier_level_zero_is_identity_on_every_axis() -> void:
 func test_get_star_multiplier_clamps_out_of_range_levels() -> void:
 	# Arrange / Act / Assert: level 4 clamps to Lv3, -1 clamps to Lv0.
 	assert_almost_eq(
-		_d.get_star_multiplier(PickupConfigScript.Axis.BULLET_DAMAGE, 4), 1.40, 0.0001)
+		_d.get_star_multiplier(PickupConfigScript.Axis.BULLET_DAMAGE, 4), 1.666667, 0.0001)
 	assert_almost_eq(
 		_d.get_star_multiplier(PickupConfigScript.Axis.BULLET_DAMAGE, -1), 1.00, 0.0001)
 
@@ -149,7 +151,7 @@ func test_get_star_multiplier_without_level_uses_current_star_level() -> void:
 	_d.test_set_star_level(2)
 	# Act / Assert
 	assert_almost_eq(
-		_d.get_star_multiplier(PickupConfigScript.Axis.BULLET_DAMAGE), 1.25, 0.0001)
+		_d.get_star_multiplier(PickupConfigScript.Axis.BULLET_DAMAGE), 1.333333, 0.0001)
 
 
 # --- AC-4: death penalty -----------------------------------------------------
@@ -237,6 +239,67 @@ func test_should_drop_chance_one_always_drops() -> void:
 	assert_true(_d._should_drop(1.0))
 
 
+# --- Drop position resolution (regression) --------------------------------
+
+## Regression: a killing blow whose target node is already freed used to call
+## instance_from_id() on a dead id, printing `Condition "slot >= slot_max" is
+## true` from the engine. GUT records that as an Unexpected Error, which made
+## laser_weapon_component_test._test_laser_kills_grant_zero_energy fail
+## intermittently depending on run order. A dead target must fall back to the
+## zero sentinel without touching the id.
+func test_death_position_with_freed_target_returns_zero_sentinel() -> void:
+	# Arrange: the victim is gone before the death event is handled. It never
+	# enters the tree, so it leaves no unfreed child behind.
+	var corpse := Node2D.new()
+	corpse.global_position = Vector2(700, 400)
+	var dead_id: int = corpse.get_instance_id()
+	corpse.free()
+	_d.test_set_rng(_rng([0.0, 0.0]))
+	var event := DamageEvent.new()
+	event.is_killing_blow = true
+	event.hit_position = Vector2.ZERO
+	event.target_id = dead_id
+	# Act
+	_d._on_combat_entity_died(event)
+	# Assert: one drop at the sentinel, and no engine error was raised.
+	assert_signal_emit_count(_d, "pickup_spawn_requested", 1)
+	var params: Array = get_signal_parameters(_d, "pickup_spawn_requested", 0)
+	assert_eq(params[1], Vector2.ZERO, "freed target falls back to the zero sentinel")
+
+
+func test_death_position_with_live_target_uses_node_position() -> void:
+	# Arrange: hit_position not populated, victim still alive.
+	var victim: Node2D = autofree(Node2D.new())
+	victim.global_position = Vector2(120, -45)
+	_d.test_set_rng(_rng([0.0, 0.0]))
+	var event := DamageEvent.new()
+	event.is_killing_blow = true
+	event.hit_position = Vector2.ZERO
+	event.target_id = victim.get_instance_id()
+	# Act
+	_d._on_combat_entity_died(event)
+	# Assert
+	assert_signal_emit_count(_d, "pickup_spawn_requested", 1)
+	var params: Array = get_signal_parameters(_d, "pickup_spawn_requested", 0)
+	assert_eq(params[1], Vector2(120, -45), "falls back to the dead node's transform")
+
+
+func test_death_position_prefers_hit_position_over_node() -> void:
+	# Arrange
+	var victim: Node2D = autofree(Node2D.new())
+	victim.global_position = Vector2(120, -45)
+	_d.test_set_rng(_rng([0.0, 0.0]))
+	var event := DamageEvent.new()
+	event.is_killing_blow = true
+	event.hit_position = Vector2(300, 200)
+	event.target_id = victim.get_instance_id()
+	# Act
+	_d._on_combat_entity_died(event)
+	# Assert
+	var params: Array = get_signal_parameters(_d, "pickup_spawn_requested", 0)
+	assert_eq(params[1], Vector2(300, 200), "hit position wins over the node transform")
+
+
 # --- AC-13 (clock half): delta freeze clock via test seams --------------------
 
 func test_freeze_pickup_starts_frozen_clock() -> void:
@@ -306,3 +369,44 @@ func test_injected_config_drives_freeze_duration() -> void:
 	assert_true(_d.is_world_frozen())
 	_d.test_advance_time(1.0)
 	assert_false(_d.is_world_frozen())
+
+
+# --- BENCH-01: practice benches never roll drops ------------------------------
+
+func _bench_killing_blow() -> DamageEvent:
+	var event := DamageEvent.new()
+	event.is_killing_blow = true
+	event.hit_position = Vector2(40, 40)
+	return event
+
+
+func _bench() -> TestBenchDefinition:
+	var bench := TestBenchDefinition.new()
+	bench.bench_id = "unit_bench"
+	bench.display_name = "Unit Bench"
+	return bench
+
+
+func test_bench_mode_suppresses_kill_drops() -> void:
+	# Arrange: scripted rolls that would always drop outside bench mode.
+	_d.test_set_rng(_rng([0.0, 0.0]))
+	GameDirector.test_set_bench(_bench())
+	# Act
+	CombatEventBus.combat_entity_died.emit(_bench_killing_blow())
+	# Assert
+	assert_signal_emit_count(_d, "pickup_spawn_requested", 0,
+		"a bench kill must never request a pickup")
+	GameDirector.test_set_bench(null)
+
+
+func test_leaving_bench_mode_restores_kill_drops() -> void:
+	# Arrange
+	_d.test_set_rng(_rng([0.0, 0.0]))
+	GameDirector.test_set_bench(_bench())
+	GameDirector.test_set_bench(null)
+	# Act
+	CombatEventBus.combat_entity_died.emit(_bench_killing_blow())
+	# Assert
+	assert_signal_emit_count(_d, "pickup_spawn_requested", 1,
+		"campaign kills must drop again once bench mode is cleared")
+	GameDirector.test_set_bench(null)

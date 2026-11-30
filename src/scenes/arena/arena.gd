@@ -38,9 +38,8 @@ const FIRE_SFX := preload("res://assets/audio/fire.mp3")
 # changes); scenes must not create their own music players.
 
 # --- Feedback tuning (carried verbatim from the validated vertical slice) ---
-const SHAKE_PARRY := 16.0
-const SHAKE_HIT := 8.0
-const SHAKE_EXPL := 22.0
+# Camera shake / hit-stop / transient particles are owned by Feel -> Juicee
+# (ADR-0021). Only the arena's own screen tint and parry ring stay native.
 # Tank-blue parry flash (matches tankBody_blue / bulletBlue1), so the clang
 # reads as the player's own color reflecting fire instead of gold-on-sand.
 const C_PARRY := Color("#5BB8FF")
@@ -57,6 +56,7 @@ const END_DELAY_SEC := 1.3
 
 var _tank: Node2D
 var _damageable: DamageableComponent2D
+var _damage_config: DamageConfig
 var _weapon: MainWeapon
 var _duang: DuangParryComponent
 var _laser: LaserWeaponComponent
@@ -72,6 +72,8 @@ var _engine_sfx: AudioStreamPlayer
 var _boom_stream: AudioStreamWAV
 var _hit_sfx: AudioStreamPlayer
 var _hit_stream: AudioStreamWAV
+var _ding_sfx: AudioStreamPlayer
+var _feel_config: FeelConfig
 
 var _player_slot: int = 0
 var _kill_count: int = 0
@@ -97,9 +99,9 @@ var _won: bool = false
 # beat, then GameDirector.advance_to_next_level() reloads into the next level.
 var _advancing: bool = false
 
-# Impact feedback.
+# Impact feedback. Camera offset (shake) is owned by Juicee; the arena only
+# follows the tank and owns the screen tint / parry ring.
 var _camera: Camera2D
-var _shake_trauma: float = 0.0
 var _flash_rect: ColorRect
 var _flash_color: Color = Color(1, 1, 1, 0)
 # Crosshair (world-space reticle). Pulse decays in _process.
@@ -114,7 +116,17 @@ var _parry_rings: Array = []
 const FLOOR_HALF := Vector2(1216, 832)
 const CAM_ZOOM := 1.1
 
+## F1 live tuning panel (FEEL-04). Debug builds with a window only.
+const FEEL_TUNER_SCENE := preload("res://src/tools/feel_tuner.tscn")
+## F2 audio bus panel (Music / SFX volume + mute). Same debug-only gating.
+const AUDIO_TUNER_SCENE := preload("res://src/tools/audio_tuner.tscn")
+const DUMMY_SCENE := preload("res://src/gameplay/enemies/dummy_target.tscn")
+## F3 bench panel (BENCH-01). Same debug-only gating; bench mode only.
+const BENCH_PANEL_SCENE := preload("res://src/tools/bench_panel.tscn")
+const BENCH_RESPAWN_SEC := 0.6
+
 var _floor: ArenaFloor
+var _bench_dummy: DummyTarget = null
 
 func _ready() -> void:
 	randomize()
@@ -164,21 +176,31 @@ func _ready() -> void:
 	_camera.make_current()
 
 	_build_feedback()
+	_damage_config = ConfigCatalog.get_typed(&"damage", DamageConfig) as DamageConfig
+	if _damage_config == null:
+		push_warning("[arena] 'damage' config missing; laser hit feedback not exempted")
 
-	# Which level this arena plays, injected by GameDirector (M1 campaign).
-	_level = GameDirector.get_current_level()
-	if _level == null:
-		push_error("[arena] GameDirector has no current level; falling back to menu")
-		GameDirector.return_to_menu()
-		return
+	_spawn_feel_tuner()
+	_spawn_audio_tuner()
 
 	# Fresh-run economy (Resources is an autoload and survives scene reloads).
 	Resources.register_player(_player_slot)
 	Resources.reset_player(_player_slot)
 
 	_wire_signals()
-	_sync_hud()
-	_start_waves()
+
+	if GameDirector.is_bench_mode():
+		# Practice benches reuse the whole arena (camera, HUD, F1/F2, feel layer)
+		# but skip campaign waves and win/lose progression.
+		_start_bench(GameDirector.get_current_bench())
+	else:
+		_level = GameDirector.get_current_level()
+		if _level == null:
+			push_error("[arena] GameDirector has no current level; falling back to menu")
+			GameDirector.return_to_menu()
+			return
+		_sync_hud()
+		_start_waves()
 
 	InputReader.register_aim_source(_tank)
 	print("[arena] ready — WASD move, mouse aim, LMB fire, RMB laser, SPACE duang, R restart, Esc menu")
@@ -239,7 +261,9 @@ func _spawn_from_markers() -> void:
 				if child.name.begins_with("WaveSpawn"):
 					_wave_spawn_points.append(node.global_position)
 				elif child.name.begins_with("BarrelSpawn"):
-					_spawn_barrel(node.global_position)
+					# Benches keep the field clear: only the dummy is a target.
+					if not GameDirector.is_bench_mode():
+						_spawn_barrel(node.global_position)
 
 
 func _spawn_turret(pos: Vector2) -> void:
@@ -386,6 +410,25 @@ func _on_spawn_requested(enemy_type: StringName, pos: Vector2) -> void:
 # ---------------------------------------------------------------------------
 # Build / wire
 
+## FEEL-04: spawn the F1 tuning panel in debug builds with a real window.
+## Headless (GUT) runs and exported release builds skip it entirely.
+func _spawn_feel_tuner() -> void:
+	if not OS.is_debug_build():
+		return
+	if DisplayServer.get_name() == "headless":
+		return
+	add_child(FEEL_TUNER_SCENE.instantiate())
+
+
+## F2 panel: same debug/headless gate as the F1 panel.
+func _spawn_audio_tuner() -> void:
+	if not OS.is_debug_build():
+		return
+	if DisplayServer.get_name() == "headless":
+		return
+	add_child(AUDIO_TUNER_SCENE.instantiate())
+
+
 func _build_feedback() -> void:
 	# HUD (its own CanvasLayer).
 	_hud = HUD_SCENE.instantiate() as HUD
@@ -402,25 +445,25 @@ func _build_feedback() -> void:
 
 	_sfx = AudioStreamPlayer.new()
 	_sfx.stream = DUANG_SFX
-	_sfx.bus = "Master"
+	_sfx.bus = String(AudioRack.SFX_BUS)
 	_sfx.volume_db = linear_to_db(0.6)
 	add_child(_sfx)
 
 	_laser_sfx = AudioStreamPlayer.new()
 	_laser_sfx.stream = LASER_SFX
-	_laser_sfx.bus = "Master"
+	_laser_sfx.bus = String(AudioRack.SFX_BUS)
 	add_child(_laser_sfx)
 
 	_gun_sfx = AudioStreamPlayer.new()
 	_gun_sfx.stream = FIRE_SFX
-	_gun_sfx.bus = "Master"
+	_gun_sfx.bus = String(AudioRack.SFX_BUS)
 	add_child(_gun_sfx)
 
 	# Enemy turret fire: same sample, pitched down so it sounds lower/heavier
 	# than the player's gun and is easy to distinguish by ear.
 	_enemy_gun_sfx = AudioStreamPlayer.new()
 	_enemy_gun_sfx.stream = FIRE_SFX
-	_enemy_gun_sfx.bus = "Master"
+	_enemy_gun_sfx.bus = String(AudioRack.SFX_BUS)
 	_enemy_gun_sfx.pitch_scale = 0.7
 	_enemy_gun_sfx.volume_db = linear_to_db(0.85)
 	add_child(_enemy_gun_sfx)
@@ -432,14 +475,20 @@ func _build_feedback() -> void:
 	_hit_stream = _make_hit()
 	_hit_sfx = AudioStreamPlayer.new()
 	_hit_sfx.stream = _hit_stream
-	_hit_sfx.bus = "Master"
+	_hit_sfx.bus = String(AudioRack.SFX_BUS)
 	_hit_sfx.volume_db = linear_to_db(0.85)
 	add_child(_hit_sfx)
+
+	_feel_config = ConfigCatalog.get_typed(&"feel", FeelConfig) as FeelConfig
+	_ding_sfx = AudioStreamPlayer.new()
+	_ding_sfx.stream = _make_ding()
+	_ding_sfx.bus = String(AudioRack.SFX_BUS)
+	add_child(_ding_sfx)
 
 	# Looping tank engine; pitch/volume track speed in _process. Starts at idle.
 	_engine_sfx = AudioStreamPlayer.new()
 	_engine_sfx.stream = _make_engine()
-	_engine_sfx.bus = "Master"
+	_engine_sfx.bus = String(AudioRack.SFX_BUS)
 	_engine_sfx.volume_db = linear_to_db(0.0)  # silence until moving
 	add_child(_engine_sfx)
 	_engine_sfx.play()
@@ -528,6 +577,9 @@ func _begin_end(won: bool) -> void:
 
 
 func _update_run_state(delta: float) -> void:
+	# Benches have no win/lose progression; R / Esc are the only exits.
+	if GameDirector.is_bench_mode():
+		return
 	if not _ending:
 		return
 	_end_timer -= delta
@@ -559,17 +611,21 @@ func _on_enemy_damage_taken(_entity: int, event: DamageEvent, target: Node2D) ->
 	if event.final_damage <= 0:
 		return
 	_play_hit_sfx()
-	if is_instance_valid(target):
-		_hit_flash(target)
+	if not is_instance_valid(target):
+		return
+	var normal: Vector2 = event.hit_normal
+	if normal.length_squared() <= 0.001:
+		normal = target.global_position - event.instigator_position
+	var is_laser: bool = _damage_config != null \
+		and event.feedback_profile == _damage_config.feedback_profile_laser_beam
+	Feel.hit(target, normal, event.is_weakpoint, is_laser)
 
 
 func _on_damage_taken(_entity: int, event: DamageEvent) -> void:
-	_add_trauma(SHAKE_HIT)
 	_flash(Color(1.0, 0.3, 0.25), 0.28)
+	Feel.player_hurt(_tank)
 	if event.final_damage > 0:
 		_play_hit_sfx()
-		if _tank != null and is_instance_valid(_tank):
-			_hit_flash(_tank)
 	if _tank != null and event.block_type != DamageEvent.BlockType.DUANG_COUNTER \
 			and event.block_type != DamageEvent.BlockType.DASH_INVULN:
 		var dir: Vector2 = event.hit_normal
@@ -611,6 +667,61 @@ func _on_bomber_died(bomber: Bomber) -> void:
 	_register_enemy_killed(bomber.global_position, 170.0)
 
 
+# ---------------------------------------------------------------------------
+# Test bench (BENCH-01)
+
+func _start_bench(bench: TestBenchDefinition) -> void:
+	if bench == null:
+		push_error("[arena] bench mode with no bench definition; returning to menu")
+		GameDirector.return_to_menu()
+		return
+	_spawn_bench_dummy(bench)
+	_hud.show_wave_banner(bench.display_name, bench.subtitle, 2.5)
+	_hud.set_enemies_remaining(0)
+	_spawn_bench_panel()
+	InputReader.register_aim_source(_tank)
+	print("[arena] bench '%s' ready — shoot the dummy, F3 panel, Esc menu" % bench.bench_id)
+
+
+func _spawn_bench_dummy(bench: TestBenchDefinition) -> void:
+	var dummy: DummyTarget = DUMMY_SCENE.instantiate() as DummyTarget
+	_enemy_parent.add_child(dummy)
+	dummy.global_position = bench.dummy_position
+	dummy.configure(bench)
+	var dmg := dummy.get_damageable()
+	if dmg != null:
+		dmg.damage_taken.connect(_on_enemy_damage_taken.bind(dummy))
+	dummy.died.connect(_on_bench_dummy_died)
+	_bench_dummy = dummy
+
+
+func _on_bench_dummy_died(dummy: DummyTarget) -> void:
+	# Reuse the T2 kill feedback but never the campaign bookkeeping or drop rolls.
+	Feel.kill(dummy.global_position, 155.0)
+	_play_sfx(_boom_stream, 1.0)
+	_bench_dummy = null
+	dummy.queue_free()
+	# entity_died fires inside a physics query flush, so the new body must be
+	# mounted after the physics step finishes.
+	get_tree().create_timer(BENCH_RESPAWN_SEC).timeout.connect(_respawn_bench_dummy)
+
+
+func _respawn_bench_dummy() -> void:
+	if not GameDirector.is_bench_mode():
+		return
+	var bench := GameDirector.get_current_bench()
+	if bench != null:
+		_spawn_bench_dummy(bench)
+
+
+func _spawn_bench_panel() -> void:
+	if not OS.is_debug_build():
+		return
+	if DisplayServer.get_name() == "headless":
+		return
+	add_child(BENCH_PANEL_SCENE.instantiate())
+
+
 ## Shared enemy-death bookkeeping for turrets and tanks. Advances the wave
 ## manager and, only when the last wave is fully spawned AND the field is
 ## empty, triggers the win. VFX-only burst (not the production ExplosionSystem).
@@ -621,9 +732,9 @@ func _register_enemy_killed(pos: Vector2, vfx_radius: float) -> void:
 	_hud.set_enemies_remaining(_enemies_remaining)
 	if _wave_manager != null:
 		_wave_manager.notify_enemy_killed()
-	if _vfx != null:
-		_vfx.spawn_explosion(pos, vfx_radius)
+	Feel.kill(pos, vfx_radius)
 	_play_sfx(_boom_stream, 1.0)
+	_duck_music_kill()
 	if _enemies_remaining == 0 and _wave_manager != null \
 			and _wave_manager.is_all_waves_spawned():
 		_begin_end(true)
@@ -633,20 +744,26 @@ func _on_tank_died(_entity: int, _killer: int, _dtype: int, pos: Vector2) -> voi
 	# Big death explosion on the tank. Same VFX as a turret kill but larger,
 	# plus heavy shake + boom.
 	var at: Vector2 = pos if pos.length_squared() > 0.001 else _tank.global_position
-	if _vfx != null:
-		_vfx.spawn_explosion(at, 200.0)
-	_add_trauma(SHAKE_EXPL * 1.3)
+	Feel.kill(at, 200.0)
 	_flash(C_FAIL, 0.45)
 	_play_sfx(_boom_stream, 0.85)
+	_duck_music_kill()
 	_begin_end(false)
+
+
+## Duck the Music bus on any kill (enemy or player) so the boom lands on a short
+## dip. Reads depth/duration from FeelConfig; a 0 dB duck is a no-op.
+func _duck_music_kill() -> void:
+	if _feel_config != null:
+		AudioRack.duck_music(_feel_config.kill_duck_db, _feel_config.kill_duck_duration)
 
 
 func _on_parry_succeeded(ids: Array, pos: Vector2, _action: int) -> void:
 	if _sfx != null:
 		_sfx.play()
-	_add_trauma(SHAKE_PARRY)
 	_flash(C_PARRY, 0.2)
 	var at: Vector2 = _tank.global_position if _tank != null else pos
+	Feel.parry(at)
 	# Duang keeps the original gold ring flash (the particle explosion is
 	# reserved for real explosions, so the parry reads as a distinct "clang").
 	_spawn_explosion(at, 110.0, C_PARRY, C_PARRY, C_PARRY, true)
@@ -684,10 +801,13 @@ func _on_laser_ready_changed(_pid: int, is_ready: bool) -> void:
 		_hud.show_banner("LASER READY — RMB to fire!")
 
 
-func _on_gun_fired(_aim: Vector2, _muzzle: Vector2) -> void:
+func _on_gun_fired(aim: Vector2, muzzle: Vector2) -> void:
 	if _gun_sfx != null:
 		_gun_sfx.play()
 	_crosshair_pulse = 1.0
+	# FEEL-01 (ADR-0022 fire channel): turret recoil + muzzle burst + small
+	# shake + light rumble. Values live in config/feel.tres — tune with F1.
+	Feel.fire(_tank, aim, muzzle, PowerupDirector.get_star_level())
 
 
 func _on_turret_fired(_muzzle: Vector2) -> void:
@@ -790,11 +910,9 @@ func _draw() -> void:
 
 func _update_vfx(delta: float) -> void:
 	_crosshair_pulse = max(0.0, _crosshair_pulse - delta * 4.0)
-	_shake_trauma = max(0.0, _shake_trauma - delta * 1.5)
-	var amt: float = _shake_trauma * _shake_trauma * 26.0
+	# Camera shake (offset) is Juicee's; the arena only follows the tank.
 	if _camera != null and _tank != null:
 		_camera.global_position = _camera.global_position.lerp(_tank.global_position, 0.12)
-		_camera.offset = Vector2(randf_range(-amt, amt), randf_range(-amt, amt))
 	_flash_color.a = move_toward(_flash_color.a, 0.0, delta * 4.0)
 	if _flash_rect != null:
 		_flash_rect.color = _flash_color
@@ -803,10 +921,6 @@ func _update_vfx(delta: float) -> void:
 	_update_barrel_bullet_collision()
 	_update_parry_rings(delta)
 	queue_redraw()
-
-
-func _add_trauma(amount: float) -> void:
-	_shake_trauma = min(1.0, _shake_trauma + amount / 24.0)
 
 
 func _flash(color: Color, alpha: float) -> void:
@@ -904,6 +1018,7 @@ func _play_sfx(stream: AudioStream, pitch: float = 1.0) -> void:
 	var p := AudioStreamPlayer.new()
 	p.stream = stream
 	p.pitch_scale = pitch
+	p.bus = String(AudioRack.SFX_BUS)
 	add_child(p)
 	p.finished.connect(p.queue_free)
 	p.play()
@@ -911,29 +1026,59 @@ func _play_sfx(stream: AudioStream, pitch: float = 1.0) -> void:
 
 ## Play the short hit "clang" on a solid impact. Reuses one player so the
 ## sample restarts cleanly on rapid multi-hits (no per-hit allocation).
+## Pitch comes from `Feel.hit_pitch()`: the random model (±`sfx_pitch_min/max`,
+## ADR-0022 §4) or the boiling heat model (FEEL-SPIKE-01). This is the only
+## place allowed to call it — every call counts as one heating hit.
 func _play_hit_sfx() -> void:
-	if _hit_sfx != null:
-		_hit_sfx.play()
+	if _hit_sfx == null:
+		return
+	# Heat before this hit: the first hit from cold is the plain thud, and the
+	# ding fades in only as the pool builds. Random mode never dings.
+	var heat_before := Feel.get_hit_heat() if Feel.is_boiling_enabled() else 0.0
+	var pitch := Feel.hit_pitch()
+	_hit_sfx.pitch_scale = pitch
+	_hit_sfx.play()
+	# Volume is read per hit so the F1 knob is live.
+	var max_ding := _feel_config.sfx_ding_volume if _feel_config != null else 0.0
+	var ding_volume := max_ding * heat_before
+	if _ding_sfx != null and ding_volume > 0.0:
+		_ding_sfx.pitch_scale = pitch
+		_ding_sfx.volume_db = linear_to_db(ding_volume)
+		_ding_sfx.play()
 
 
-## White-flash every Sprite2D under [node] for a beat (hit feedback), then
-## tween back to normal. Used for both enemies and the player tank.
-func _hit_flash(node: Node2D) -> void:
-	var sprites: Array[Sprite2D] = []
-	_collect_sprites(node, sprites)
-	for s in sprites:
-		s.modulate = Color(2.4, 2.4, 2.4)
-		var tw := create_tween()
-		tw.tween_property(s, "modulate", Color.WHITE, 0.14)
-
-
-func _collect_sprites(node: Node, out: Array[Sprite2D]) -> void:
-	if node is Sprite2D:
-		out.append(node as Sprite2D)
-	for child in node.get_children():
-		_collect_sprites(child, out)
-
-
+## Steady-pitch metallic ping: 1300 Hz main tone + 3240 Hz inharmonic partial
+## that outlives it, plus a 3 ms noise transient. Recipe measured from a real
+## bullet-on-metal sample. A pitch_scale change reads as a clear note change.
+func _make_ding() -> AudioStreamWAV:
+	var rate := 44100
+	var dur_ms := 200
+	var count := int(rate * dur_ms / 1000.0)
+	var f0 := 1300.0
+	var bytes := PackedByteArray()
+	bytes.resize(count * 2)
+	for i in count:
+		var t := float(i) / rate
+		# 基音：快衰减；金属泛音：慢衰减，撑住余韵。
+		var tone: float = sin(t * TAU * f0) * 0.7 * exp(-t * 22.0) \
+			+ sin(t * TAU * f0 * 2.49) * 0.4 * exp(-t * 6.0)
+		# 前 3 ms 的宽带噪声瞬态，模拟撞击的那一下「啪」。
+		if t < 0.003:
+			tone += randf_range(-1.0, 1.0) * exp(-t * 400.0) * 0.5
+		var attack: float = minf(t / 0.002, 1.0)
+		var release: float = minf(float(count - i) / (rate * 0.01), 1.0)
+		var s: float = tone * attack * release * 0.8
+		var v := int(clamp(s, -1.0, 1.0) * 32767.0)
+		if v < 0:
+			v += 65536
+		bytes[i * 2] = v & 0xFF
+		bytes[i * 2 + 1] = (v >> 8) & 0xFF
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = rate
+	stream.stereo = false
+	stream.data = bytes
+	return stream
 func _make_hit() -> AudioStreamWAV:
 	var rate := 44100
 	var dur_ms := 110
@@ -1030,15 +1175,15 @@ func _spawn_explosion(pos: Vector2, radius: float, core: Color, mid: Color,
 		edge: Color, ring: bool = false) -> void:
 	_explosions.append({"pos": pos, "t": 0.0, "dur": 0.4, "r_max": radius,
 		"core": core, "mid": mid, "edge": edge, "ring": ring})
-	_add_trauma(SHAKE_EXPL)
 	queue_redraw()
 
 
 func _spawn_explosion_vfx(pos: Vector2, radius: float, _core: Color, _mid: Color,
 		_edge: Color) -> void:
-	if _vfx != null:
-		_vfx.spawn_explosion(pos, radius)
+	Feel.kill(pos, radius)
 	_play_sfx(_boom_stream, 1.0)
+	# Barrels / chain blasts are T2 events too: same music duck as a direct kill.
+	_duck_music_kill()
 
 
 func _on_explosion_detonated(event: ExplosionEvent) -> void:
@@ -1073,6 +1218,17 @@ func _on_pickup_spawn_requested(kind: int, pos: Vector2, is_wave_clear: bool) ->
 	# BEFORE adding the new node so it never collides with itself.
 	spawn_pos = _pickup_planner.nudge_off_pickups(
 		spawn_pos, get_tree().get_nodes_in_group("pickups"), _pickup_rng)
+	# Drops are triggered by a kill, so this handler runs inside a physics
+	# query flush (bullet body_entered -> damage -> death -> wave cleared).
+	# Adding an Area2D now registers its collision shape mid-flush and Godot
+	# rejects it: "Can't change this state while flushing queries" (2026-11-16).
+	# Defer the mount until the physics step is over.
+	_mount_pickup_deferred.call_deferred(kind, spawn_pos)
+
+
+## Deferred half of [_on_pickup_spawn_requested]: runs after the physics query
+## flush so the pickup's Area2D shape can legally enter the space.
+func _mount_pickup_deferred(kind: int, spawn_pos: Vector2) -> void:
 	var pickup: Area2D = PICKUP_SCENE.instantiate()
 	add_child(pickup)
 	pickup.global_position = spawn_pos
@@ -1115,9 +1271,9 @@ func _on_airstrike_requested() -> void:
 		lethal_amount, pickup_cfg.airstrike_heavy_damage)
 
 
-func _on_projectile_impacted(pos: Vector2, normal: Vector2, from_player: bool) -> void:
+func _on_projectile_impacted(pos: Vector2, normal: Vector2, _from_player: bool) -> void:
+	Feel.impact(pos, normal)
 	if _vfx != null:
-		_vfx.spawn_spark(pos, normal, false)
 		_vfx.spawn_bullet_hole(pos)
 
 

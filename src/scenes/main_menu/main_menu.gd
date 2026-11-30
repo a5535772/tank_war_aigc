@@ -46,12 +46,20 @@ var _glow: Label
 const HOP_SEC := 0.55
 const FLASH_SEC := 0.18
 
+## Debug-only test-bench entry (BENCH-01): one button per manifest entry.
+const BENCH_MANIFEST := "res://config/levels/benches/bench_manifest.tres"
+const BENCH_MARGIN := 32.0
+
+var _bench_buttons: Array[Button] = []
+
 
 func _ready() -> void:
 	_build_font()
 	_build_background()
 	_build_text()
 	_spawn_embers()
+	if OS.is_debug_build() and DisplayServer.get_name() != "headless":
+		_build_bench_entry()
 	set_process(true)
 
 
@@ -63,6 +71,8 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _focus_bench_on_navigation(event):
+		return
 	var accept: bool = event.is_action_pressed("ui_accept") and not event.is_echo()
 	var click: bool = event is InputEventMouseButton \
 		and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT \
@@ -136,6 +146,71 @@ func _build_text() -> void:
 		"WASD 移动      鼠标瞄准      左键 主炮      右键 充能激光      空格 Duang 弹反      R 重开      Esc 返回菜单",
 		18, Color(0.5, 0.56, 0.68, 0.85), 1000)
 	add_child(controls)
+
+
+## Bottom-right column of test-bench buttons. Called only in debug builds with a
+## real window; a missing / malformed manifest or entry warns and is skipped.
+func _build_bench_entry() -> void:
+	var manifest: BenchManifest = null
+	if ResourceLoader.exists(BENCH_MANIFEST):
+		manifest = load(BENCH_MANIFEST) as BenchManifest
+	if manifest == null:
+		push_warning("[main_menu] bench manifest missing or invalid: %s" % BENCH_MANIFEST)
+		return
+
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	var column := VBoxContainer.new()
+	column.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE)
+	column.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	column.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	column.offset_left = -BENCH_MARGIN
+	column.offset_right = -BENCH_MARGIN
+	column.offset_top = -BENCH_MARGIN
+	column.offset_bottom = -BENCH_MARGIN
+	column.add_theme_constant_override("separation", 6)
+	layer.add_child(column)
+
+	var header := Label.new()
+	header.text = "测试场"
+	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	header.add_theme_font_override("font", _font)
+	header.add_theme_font_size_override("font_size", 16)
+	header.add_theme_color_override("font_color", Color(0.55, 0.62, 0.7))
+	column.add_child(header)
+
+	for entry in manifest.entries:
+		if entry == null or not ResourceLoader.exists(entry.path):
+			push_warning("[main_menu] bench entry has no loadable path; skipped")
+			continue
+		var bench := load(entry.path) as TestBenchDefinition
+		if bench == null:
+			push_warning("[main_menu] bench '%s' is not a TestBenchDefinition; skipped" % entry.key)
+			continue
+		var errors := bench.validate()
+		if not errors.is_empty():
+			push_warning("[main_menu] bench '%s' invalid: %s" % [entry.key, ", ".join(errors)])
+			continue
+		var button := Button.new()
+		button.text = bench.display_name
+		button.add_theme_font_override("font", _font)
+		button.add_theme_font_size_override("font_size", 18)
+		button.pressed.connect(GameDirector.start_test_bench.bind(bench))
+		column.add_child(button)
+		_bench_buttons.append(button)
+
+
+## Nothing is focused by default (Enter / A must still start the campaign), so
+## the first navigation press moves keyboard / gamepad focus onto the benches.
+func _focus_bench_on_navigation(event: InputEvent) -> bool:
+	if _bench_buttons.is_empty() or get_viewport().gui_get_focus_owner() != null:
+		return false
+	for action: StringName in [&"ui_up", &"ui_down", &"ui_focus_next", &"ui_focus_prev"]:
+		if event.is_action_pressed(action):
+			_bench_buttons[0].grab_focus()
+			get_viewport().set_input_as_handled()
+			return true
+	return false
 
 
 func _spawn_embers() -> void:

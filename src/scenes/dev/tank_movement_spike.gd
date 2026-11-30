@@ -6,12 +6,16 @@ extends Node2D
 ## arena with bounds the tank is clamped to. Confirms: chassis turns toward
 ## travel, turret points at the mouse, accel/brake feel matches the validated
 ## vertical slice, and input is read through InputReader (not direct Input).
+##
+## Also the empty room for FEEL-01: fire 10 shots and judge the weight of the
+## gun without any enemy noise.
 
 const TANK_SCENE := preload("res://src/gameplay/tank/tank.tscn")
 
 const ARENA_HALF := Vector2(620.0, 340.0)
 
 var _tank: Tank
+var _weapon: MainWeapon
 
 
 func _ready() -> void:
@@ -29,6 +33,11 @@ func _ready() -> void:
 	# Register the tank as the mouse-aim origin AFTER it is in the tree.
 	InputReader.register_aim_source(_tank)
 
+	# FEEL-01: the main gun's feel, same call the arena makes.
+	_weapon = _tank.get_node_or_null("MainWeapon") as MainWeapon
+	if _weapon != null:
+		_weapon.fired.connect(_on_gun_fired)
+
 	var cam := Camera2D.new()
 	cam.enabled = true
 	_tank.add_child(cam)
@@ -38,8 +47,12 @@ func _ready() -> void:
 	hint.position = Vector2(-620, -360)
 	hint.add_theme_font_size_override("font_size", 20)
 	hint.add_theme_color_override("font_color", Color(0.8, 0.85, 0.8))
-	hint.text = "WASD move - mouse aim (turret independent of chassis)\nEsc to quit"
+	hint.text = "WASD move - mouse aim - LMB fire (turret independent of chassis)\nEsc to quit"
 	add_child(hint)
+
+
+func _on_gun_fired(aim: Vector2, muzzle: Vector2) -> void:
+	Feel.fire(_tank, aim, muzzle)
 
 
 func _physics_process(_delta: float) -> void:

@@ -140,6 +140,8 @@ func _try_fire(aim_dir: Vector2) -> void:
 	# Apply inherited shooter velocity (tangential; matches prototype feel).
 	bullet.set_meta("inherit_velocity", inherited)
 	bullet._velocity += inherited
+	# FEEL-07 (ADR-0022 fire channel): speed reads through a short ghost trail.
+	Feel.bullet_trail(bullet, PowerupDirector.get_star_level())
 	fired.emit(dir, muzzle)
 
 

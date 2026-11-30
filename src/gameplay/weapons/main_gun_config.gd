@@ -7,10 +7,11 @@ extends BaseConfig
 ## The main gun is the constant-pressure baseline: 6-round magazine that
 ## regenerates, short fire cooldown, fast straight bullets.
 
-@export var ammo_max: int = 6
+## Ranges below drive the F1 panel sliders and its clamping.
+@export_range(1, 30, 1) var ammo_max: int = 6
 ## Rounds regenerated per second.
-@export var ammo_regen_per_sec: float = 1.4
-@export var fire_cooldown: float = 0.16
+@export_range(0.1, 10.0, 0.05) var ammo_regen_per_sec: float = 1.4
+@export_range(0.0, 1.0, 0.01) var fire_cooldown: float = 0.16
 @export var bullet_speed: float = 950.0
 @export var bullet_damage: float = 18.0
 @export var bullet_lifetime: float = 1.6

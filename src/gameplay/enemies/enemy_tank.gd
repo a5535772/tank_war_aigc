@@ -70,7 +70,9 @@ func _ready() -> void:
 		_config = EnemyTankConfig.new()
 
 	if _damageable != null:
-		_damageable.max_health = _config.max_health
+		# Component _ready() ran first with the scene value; this moves cap AND
+		# pool so config health drives spawn HP (buglist/done/combat/01).
+		_damageable.apply_max_health(_config.max_health)
 		_damageable.entity_died.connect(_on_entity_died)
 
 	add_to_group("enemy")
@@ -104,7 +106,7 @@ func _physics_process(delta: float) -> void:
 func test_set_config(config: EnemyTankConfig) -> void:
 	_config = config
 	if _damageable != null:
-		_damageable.max_health = config.max_health
+		_damageable.apply_max_health(config.max_health)
 
 
 ## Enemies are not players; -1 keeps friendly-fire rules off.
