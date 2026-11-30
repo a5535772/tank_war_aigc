@@ -50,31 +50,51 @@ func _rng(values: Array) -> _ScriptedRng:
 	return r
 
 
-# --- AC-1: star level state machine + level-cap conversion -------------------
+# --- AC-1: star level state machine (Combat Loop v2, LOOP-01) ----------------
 
-func test_apply_star_three_times_levels_up_to_max() -> void:
-	# Arrange (default config: max_star_level = 3)
-	# Act / Assert
-	_d.apply_pickup(PickupConfigScript.PickupKind.STAR)
-	assert_eq(_d.get_star_level(), 1)
-	_d.apply_pickup(PickupConfigScript.PickupKind.STAR)
-	assert_eq(_d.get_star_level(), 2)
-	_d.apply_pickup(PickupConfigScript.PickupKind.STAR)
-	assert_eq(_d.get_star_level(), 3)
+func test_apply_star_emits_pickup_signal_without_leveling() -> void:
+	# Combat Loop v2: ⭐ fills the player's energy bar (Arena → CombatLoop);
+	# the Director no longer touches the level.
+	# Act
+	_d.apply_pickup(PickupConfigScript.PickupKind.STAR, 0)
+	# Assert
+	assert_eq(_d.get_star_level(), 0, "STAR no longer auto-levels")
+	assert_signal_emitted_with_parameters(_d, "star_pickup_collected", [0])
+	assert_signal_not_emitted(_d, "star_level_changed")
 
 
-func test_apply_star_at_cap_keeps_level_and_requests_cap_shield() -> void:
+func test_apply_star_at_max_level_still_emits_pickup_and_no_shield() -> void:
+	# Edge case 1: LV3 ⭐ only refreshes the CombatLoop hold — the old
+	# powerup_star_cap shield conversion is gone.
 	# Arrange
 	_d.test_set_star_level(3)
 	# Act
-	_d.apply_pickup(PickupConfigScript.PickupKind.STAR)
-	# Assert: level stays at max …
+	_d.apply_pickup(PickupConfigScript.PickupKind.STAR, 0)
+	# Assert
 	assert_eq(_d.get_star_level(), 3)
-	# … and the ⭐→🛡 conversion fires shield_granted with the INDEPENDENT source
-	# and the configured star_cap_shield_sec duration (Arena wires it to the
-	# player DamageableComponent2D, ADR-0017).
-	assert_signal_emitted_with_parameters(_d, "shield_granted",
-		[&"powerup_star_cap", 3000.0])
+	assert_signal_emitted(_d, "star_pickup_collected")
+	assert_signal_not_emitted(_d, "shield_granted")
+
+
+func test_set_star_level_moves_level_and_emits_change() -> void:
+	# Act
+	_d.set_star_level(2)
+	# Assert
+	assert_eq(_d.get_star_level(), 2)
+	assert_signal_emitted_with_parameters(_d, "star_level_changed", [2])
+
+
+func test_set_star_level_clamps_and_skips_noop_emits() -> void:
+	# Act: 9 clamps to max 3; re-setting 3 is a no-op.
+	_d.set_star_level(9)
+	assert_eq(_d.get_star_level(), 3)
+	_d.set_star_level(3)
+	# Assert
+	assert_signal_emit_count(_d, "star_level_changed", 1,
+		"no signal when the clamped level is unchanged")
+	# reset_star_level() (death / level change) drops back to LV0.
+	_d.reset_star_level()
+	assert_eq(_d.get_star_level(), 0)
 
 
 func test_apply_shield_requests_shield_window_with_shield_source() -> void:
@@ -97,19 +117,12 @@ func test_apply_airstrike_emits_airstrike_requested() -> void:
 
 func test_reset_all_emits_shields_cleared() -> void:
 	# AC-5/edge 13: return-to-menu / campaign restart must also strip the
-	# player's two shield sources (Arena tears them down on the signal).
+	# player's shield sources (Arena tears them down on the signal).
 	# Act
 	watch_signals(_d)
 	_d.reset_all()
 	# Assert
 	assert_signal_emitted(_d, "shields_cleared")
-
-
-func test_star_level_changed_signal_emits_on_level_up() -> void:
-	# Act
-	_d.apply_pickup(PickupConfigScript.PickupKind.STAR)
-	# Assert
-	assert_signal_emitted_with_parameters(_d, "star_level_changed", [1])
 
 
 # --- AC-3: multiplier lookup --------------------------------------------------
@@ -154,15 +167,15 @@ func test_get_star_multiplier_without_level_uses_current_star_level() -> void:
 		_d.get_star_multiplier(PickupConfigScript.Axis.BULLET_DAMAGE), 1.333333, 0.0001)
 
 
-# --- AC-4: death penalty -----------------------------------------------------
+# --- AC-4: death penalty (Combat Loop v2: LV0) --------------------------------
 
-func test_player_death_drops_star_level_by_one() -> void:
+func test_player_death_resets_level_to_zero() -> void:
 	# Arrange
 	_d.test_set_star_level(3)
 	# Act
 	_d.notify_player_died()
 	# Assert
-	assert_eq(_d.get_star_level(), 2)
+	assert_eq(_d.get_star_level(), 0, "GDD §3.1: death is LV0, not a -1 level penalty")
 
 
 func test_player_death_at_level_zero_stays_zero() -> void:
@@ -181,11 +194,15 @@ func test_two_death_events_same_life_only_penalize_once() -> void:
 	_d.notify_player_died()
 	_d.notify_player_died()
 	# Assert
-	assert_eq(_d.get_star_level(), 2, "same-life death events must be idempotent")
-	# A respawn re-arms the penalty for the next life.
+	assert_eq(_d.get_star_level(), 0, "same-life death events must be idempotent")
+	# A manual/skill level gained after the latched event survives it …
+	_d.set_star_level(2)
+	_d.notify_player_died()
+	assert_eq(_d.get_star_level(), 2, "the latch keeps later same-life events inert")
+	# … and a respawn re-arms the penalty for the next life.
 	_d.notify_player_respawned()
 	_d.notify_player_died()
-	assert_eq(_d.get_star_level(), 1)
+	assert_eq(_d.get_star_level(), 0)
 
 
 # --- AC-19: weight-table boundaries ------------------------------------------

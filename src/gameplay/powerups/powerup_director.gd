@@ -15,17 +15,21 @@ extends Node
 signal star_level_changed(new_level: int)
 ## Emitted when an invulnerability window is REQUESTED (Director decides; the
 ## Arena applies it to the player DamageableComponent2D via add_invulnerability
-## with refresh=true — ADR-0017). Two independent sources: &"powerup_shield"
-## (SHIELD pickup, rule 14) and &"powerup_star_cap" (STAR at max level, rule 11
-## ⭐→🛡 conversion). They time independently and coexist; any one active = safe.
+## with refresh=true — ADR-0017). SHIELD pickup uses &"powerup_shield" (rule 14).
+## &"powerup_star_cap" is kept as a known source so reset teardown can strip it,
+## but Combat Loop v2 no longer produces it (⭐ fills energy instead).
 signal shield_granted(source: StringName, duration_ms: float)
-## Emitted by reset_all(): the Arena must tear down both player shield sources
+## Emitted by reset_all(): the Arena must tear down the player's shield sources
 ## (return-to-menu / campaign restart, AC-5 / edge case 13).
 signal shields_cleared()
 ## Emitted when the world freeze starts (duration in ms).
 signal freeze_started(duration_ms: float)
 ## Emitted once when the freeze clock reaches zero.
 signal freeze_ended()
+## Emitted when a STAR pickup is collected (Combat Loop v2, LOOP-01). The ⭐ no
+## longer auto-levels: it fills the picking player's energy bar to 100% (Arena
+## wires this to the CombatLoop). player_id is the collecting player slot.
+signal star_pickup_collected(player_id: int)
 ## Emitted when a drop is DECIDED (kind + position). Arena instantiates and
 ## owns the Pickup node; is_wave_clear marks the center-of-field safe-position
 ## drop (rule 17 — Arena runs the rejection-sample placement for those).
@@ -35,8 +39,10 @@ signal pickup_spawn_requested(kind: int, position: Vector2, is_wave_clear: bool)
 ## allocates the action_id and runs AirstrikeExecutor (ADR-0018).
 signal airstrike_requested()
 
-## Invulnerability source names (rule 14 / edge case 2).
+## Invulnerability source names (rule 14 / AC-5 teardown).
 const SOURCE_POWERUP_SHIELD := &"powerup_shield"
+## Legacy cap-shield source; no longer granted in Combat Loop v2, but reset_all
+## still strips it so a stale window from an older build can't survive a restart.
 const SOURCE_STAR_CAP := &"powerup_star_cap"
 
 ## Feedback profile for airstrike kills (GDD rule 15; story 6 canonicalizes it
@@ -115,6 +121,22 @@ func test_set_star_level(level: int) -> void:
 	_star_level = clampi(level, 0, _config.max_star_level)
 
 
+## Production API (Combat Loop v2, LOOP-01): move the star/LV level to [level],
+## clamped to [0, max_star_level]. Emits star_level_changed only on real change.
+## The level drives the F-1 multiplier table exactly as before.
+func set_star_level(level: int) -> void:
+	var clamped := clampi(level, 0, _config.max_star_level)
+	if clamped == _star_level:
+		return
+	_star_level = clamped
+	star_level_changed.emit(_star_level)
+
+
+## Production API: reset to LV0 (death / level change — GDD §3.1).
+func reset_star_level() -> void:
+	set_star_level(0)
+
+
 ## Multiplier for [axis] at star [level] (F-1 table). level = null means the
 ## current star level. Out-of-range levels clamp to 0 / max_star_level.
 func get_star_multiplier(axis: int, level: Variant = null) -> float:
@@ -138,12 +160,12 @@ func get_star_multiplier(axis: int, level: Variant = null) -> float:
 			return 1.0
 
 
-## Apply a picked-up kind. player_id is reserved for co-op (#7); single-player
-## only in the MVP.
-func apply_pickup(kind: int, _player_id: int = 0) -> void:
+## Apply a picked-up kind. player_id routes the ⭐ energy fill to the collecting
+## player's CombatLoop (single-player in the MVP; co-op arrives with #7).
+func apply_pickup(kind: int, player_id: int = 0) -> void:
 	match kind:
 		PickupConfig.PickupKind.STAR:
-			_apply_star()
+			_apply_star(player_id)
 		PickupConfig.PickupKind.FREEZE:
 			_apply_freeze()
 		PickupConfig.PickupKind.SHIELD:
@@ -156,25 +178,22 @@ func apply_pickup(kind: int, _player_id: int = 0) -> void:
 			push_warning("PowerupDirector: unknown pickup kind %d" % kind)
 
 
-func _apply_star() -> void:
-	if _star_level < _config.max_star_level:
-		_star_level += 1
-		star_level_changed.emit(_star_level)
-	else:
-		# Rule 11: no reroll at cap — convert to a short independent shield.
-		shield_granted.emit(SOURCE_STAR_CAP, _config.star_cap_shield_sec * 1000.0)
+## Combat Loop v2 (LOOP-01): a STAR fills the player's energy bar instead of
+## auto-leveling. Applies at every level including LV3 (fills / refreshes hold).
+func _apply_star(player_id: int) -> void:
+	star_pickup_collected.emit(player_id)
 
 
-## Player death hook (rule 10). Idempotent per life: multiple lethal damage
-## sources in the same frame penalize exactly once.
+## Player death hook (Combat Loop v2, GDD §3.1): LV resets to 0 (the old
+## "lose one level" penalty is replaced). Idempotent per life: multiple lethal
+## damage sources in the same frame penalize exactly once.
 func notify_player_died() -> void:
 	if _death_penalty_latched:
 		return
 	_death_penalty_latched = true
-	var before := _star_level
-	_star_level = maxi(0, _star_level - _config.star_death_penalty_levels)
-	if _star_level != before:
-		star_level_changed.emit(_star_level)
+	if _star_level != 0:
+		_star_level = 0
+		star_level_changed.emit(0)
 
 
 ## Re-arm the death-penalty latch (called on player respawn).
@@ -354,8 +373,8 @@ func _death_position(event: DamageEvent) -> Vector2:
 
 ## Full reset: return-to-menu / campaign restart (rule A.7, edge case 13).
 ## Frees every field pickup (Arena teardown covers level transitions; this is
-## the return-to-menu path where no scene change happens). Story 5 also clears
-## player shield sources here.
+## the return-to-menu path where no scene change happens). Also strips the
+## player's powerup shield sources.
 func reset_all() -> void:
 	_star_level = 0
 	_frozen_remaining_ms = 0.0

@@ -64,6 +64,9 @@ var _enemy_parent: Node2D
 var _wave_manager: WaveManager
 var _vfx: BattleVfx
 var _hud: HUD
+## Combat Loop v2 (LOOP-01): per-player energy/level driver + its graybox HUD.
+var _combat_loop: CombatLoop
+var _combat_hud: CombatLoopHUD
 var _sfx: AudioStreamPlayer
 var _laser_sfx: AudioStreamPlayer
 var _gun_sfx: AudioStreamPlayer
@@ -176,6 +179,7 @@ func _ready() -> void:
 	_camera.make_current()
 
 	_build_feedback()
+	_setup_combat_loop()
 	_damage_config = ConfigCatalog.get_typed(&"damage", DamageConfig) as DamageConfig
 	if _damage_config == null:
 		push_warning("[arena] 'damage' config missing; laser hit feedback not exempted")
@@ -203,7 +207,7 @@ func _ready() -> void:
 		_start_waves()
 
 	InputReader.register_aim_source(_tank)
-	print("[arena] ready — WASD move, mouse aim, LMB fire, RMB laser, SPACE duang, R restart, Esc menu")
+	print("[arena] ready — WASD move, mouse aim, LMB fire, RMB laser, SPACE duang, Q charge, W+Q level up, R restart, Esc menu")
 
 
 func _process(delta: float) -> void:
@@ -518,6 +522,31 @@ func _wire_signals() -> void:
 	PowerupDirector.shield_granted.connect(_on_shield_granted)
 	PowerupDirector.shields_cleared.connect(_on_shields_cleared)
 	PowerupDirector.airstrike_requested.connect(_on_airstrike_requested)
+	PowerupDirector.star_pickup_collected.connect(_on_star_pickup_collected)
+
+
+## Combat Loop v2 (LOOP-01): one CombatLoop per player (P1 only this sprint).
+## The level starts fresh at LV0 with an empty bar every level (GDD §3.1), so
+## the persistent PowerupDirector.star_level is reset here rather than carried
+## across level loads.
+func _setup_combat_loop() -> void:
+	_combat_loop = CombatLoop.new()
+	_combat_loop.name = "CombatLoop"
+	add_child(_combat_loop)
+	var cfg := ConfigCatalog.get_typed(&"combat_loop", CombatLoopConfig) as CombatLoopConfig
+	if cfg != null:
+		_combat_loop.set_config(cfg)
+	_combat_loop.bind_player(_tank, _player_slot)
+
+	_combat_hud = CombatLoopHUD.new()
+	_combat_hud.name = "CombatLoopHUD"
+	add_child(_combat_hud)
+	_combat_hud.set_max_level(cfg.max_level if cfg != null else 3)
+
+	_combat_loop.energy_changed.connect(_on_combat_energy_changed)
+	_combat_loop.level_up_started.connect(_on_level_up_started)
+	PowerupDirector.reset_star_level()
+	_combat_loop.reset_for_level()
 
 
 func _sync_hud() -> void:
@@ -653,6 +682,32 @@ func _on_combo_updated(_player: int, count: int, mult: float) -> void:
 	_hud.set_combo(count, mult)
 
 
+# --- Combat Loop v2 (LOOP-01) -------------------------------------------------
+
+func _on_combat_energy_changed(percent: float, level: int, phase: int) -> void:
+	if _combat_hud != null:
+		_combat_hud.set_state(percent, level, phase)
+
+
+## Level-up beat: 0.6s invulnerable action lock (GDD §3.1). Damage immunity uses
+## the existing source-based DamageableComponent2D API, so it coexists with
+## powerup shields and duang i-frames instead of overwriting them (ADR-0017).
+func _on_level_up_started(duration_sec: float) -> void:
+	if _damageable != null:
+		_damageable.add_invulnerability(
+			int(round(duration_sec * 1000.0)), CombatLoop.SOURCE_LEVEL_UP_INVULN)
+	_hud.show_banner("LEVEL UP!  LV%d" % PowerupDirector.get_star_level())
+
+
+## ⭐ pickup (LOOP-01): fills the collecting player's energy bar; it no longer
+## raises the level directly (the manual W+Q level-up owns that).
+func _on_star_pickup_collected(player_id: int) -> void:
+	if player_id != _player_slot or _combat_loop == null:
+		return
+	_combat_loop.notify_star_pickup()
+	_hud.show_banner("STAR  -  energy full")
+
+
 func _on_turret_died(turret: RedTurret) -> void:
 	_register_enemy_killed(turret.global_position, 155.0)
 
@@ -741,6 +796,9 @@ func _register_enemy_killed(pos: Vector2, vfx_radius: float) -> void:
 
 
 func _on_tank_died(_entity: int, _killer: int, _dtype: int, pos: Vector2) -> void:
+	# Combat Loop v2 (GDD §3.1): death → LV0 + energy 0 immediately.
+	if _combat_loop != null:
+		_combat_loop.on_death()
 	# Big death explosion on the tank. Same VFX as a turret kill but larger,
 	# plus heavy shake + boom.
 	var at: Vector2 = pos if pos.length_squared() > 0.001 else _tank.global_position
@@ -759,6 +817,9 @@ func _duck_music_kill() -> void:
 
 
 func _on_parry_succeeded(ids: Array, pos: Vector2, _action: int) -> void:
+	# Successful parry feeds the Combat Loop bar (+25%, GDD §3.1).
+	if _combat_loop != null:
+		_combat_loop.notify_duang_success()
 	if _sfx != null:
 		_sfx.play()
 	_flash(C_PARRY, 0.2)

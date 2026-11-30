@@ -8,8 +8,8 @@ extends "res://tests/mocks/isolated_gut_test.gd"
 ## Timers forward. Covers: SHIELD pickup invulnerability + damage immunity
 ## (DIRECT/EXPLOSION/RAM) while knockback STILL applies (rule 14), window
 ## expiry, refresh resetting the window to full (no stacking), independent
-## coexistence of powerup_shield / powerup_star_cap / duang sources, and
-## reset_all clearing the player's shields (AC-5).
+## coexistence of powerup_shield / duang sources, ⭐ no longer granting a shield
+## (Combat Loop v2), and reset_all clearing the player's shields (AC-5).
 
 const PickupConfigScript := preload("res://src/gameplay/powerups/pickup_config.gd")
 
@@ -146,33 +146,34 @@ func test_shield_and_duang_coexist_shield_expiry_keeps_duang() -> void:
 	assert_true(_comp.is_invulnerable(), "any active source still grants invulnerability")
 
 
-func test_star_cap_shield_coexists_with_powerup_shield_independently() -> void:
-	# Rule 11: STAR at cap grants the INDEPENDENT powerup_star_cap source; it
-	# must neither refresh nor shorten a running powerup_shield window.
+func test_star_pickup_no_longer_grants_cap_shield() -> void:
+	# Combat Loop v2 (edge case 1): LV3 ⭐ refreshes the energy hold instead of
+	# converting to a shield; it must not touch a running powerup_shield either.
 	_cfg_shield_sec(6.0)
 	PowerupDirector.apply_pickup(PickupConfigScript.PickupKind.SHIELD)
 	var shield_remaining: int = _comp.get_invulnerability_remaining_ms(&"powerup_shield")
 	# Act: pick up STAR at max level.
 	PowerupDirector.test_set_star_level(3)
+	watch_signals(PowerupDirector)
 	PowerupDirector.apply_pickup(PickupConfigScript.PickupKind.STAR)
 	# Assert
 	assert_true(_comp.has_invulnerability_source(&"powerup_shield"))
-	assert_true(_comp.has_invulnerability_source(&"powerup_star_cap"), "⭐→🛡 independent source granted")
+	assert_false(_comp.has_invulnerability_source(&"powerup_star_cap"),
+		"⭐ fills energy now — no powerup_star_cap window")
+	assert_signal_emitted(PowerupDirector, "star_pickup_collected",
+		"Arena forwards this to the CombatLoop energy fill")
 	assert_almost_eq(
 		float(_comp.get_invulnerability_remaining_ms(&"powerup_shield")), float(shield_remaining), 200.0,
-		"the running 6s shield is NOT reset/shortened by the star-cap grant")
-	assert_almost_eq(
-		float(_comp.get_invulnerability_remaining_ms(&"powerup_star_cap")), 6000.0, 200.0,
-		"star-cap window uses star_cap_shield_sec (6 here via the test cfg)")
+		"the running 6s shield is NOT reset/shortened by the star pickup")
 
 
 # --- AC-5: reset clears the player's shield sources ---------------------------
 
 func test_reset_all_clears_player_shield_sources() -> void:
-	# Arrange
+	# Arrange: SHIELD gives one live source; the legacy cap source has no
+	# producer in v2, so inject it directly to keep the teardown contract covered.
 	PowerupDirector.apply_pickup(PickupConfigScript.PickupKind.SHIELD)
-	PowerupDirector.test_set_star_level(3)
-	PowerupDirector.apply_pickup(PickupConfigScript.PickupKind.STAR)
+	_comp.add_invulnerability(3000, PowerupDirector.SOURCE_STAR_CAP)
 	assert_true(_comp.is_invulnerable())
 	# Act
 	PowerupDirector.reset_all()
@@ -180,5 +181,5 @@ func test_reset_all_clears_player_shield_sources() -> void:
 	assert_false(_comp.has_invulnerability_source(&"powerup_shield"),
 		"AC-5: powerup_shield stripped on reset/return-to-menu")
 	assert_false(_comp.has_invulnerability_source(&"powerup_star_cap"),
-		"AC-5: powerup_star_cap stripped on reset/return-to-menu")
+		"AC-5: legacy powerup_star_cap stripped on reset/return-to-menu")
 	assert_false(_comp.is_invulnerable())

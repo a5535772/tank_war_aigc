@@ -80,11 +80,13 @@ func test_player_body_entered_applies_effect_and_frees_node() -> void:
 	# Arrange
 	var p := _pickup()
 	var player := _player()
+	watch_signals(PowerupDirector)
 	# Act
 	p._on_body_entered(player)
 	await get_tree().process_frame
 	# Assert
-	assert_eq(PowerupDirector.get_star_level(), 1, "STAR applied on pickup")
+	assert_signal_emitted_with_parameters(PowerupDirector, "star_pickup_collected", [0])
+	assert_eq(PowerupDirector.get_star_level(), 0, "STAR no longer auto-levels")
 	assert_false(is_instance_valid(p), "pickup node freed after pickup")
 
 
@@ -199,12 +201,13 @@ func test_pickup_wins_when_expiry_and_pickup_land_same_frame() -> void:
 	# Arrange
 	var p := _pickup()
 	var player := _player()
+	watch_signals(PowerupDirector)
 	# Act: expiry tick lands, then body_entered in the same frame.
 	p._physics_process(10.0)
 	p._on_body_entered(player)
 	await get_tree().process_frame
 	# Assert
-	assert_eq(PowerupDirector.get_star_level(), 1,
+	assert_signal_emitted(PowerupDirector, "star_pickup_collected",
 		"edge case 9: pickup path wins over same-frame expiry")
 
 

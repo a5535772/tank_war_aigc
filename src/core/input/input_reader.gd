@@ -18,6 +18,9 @@ enum InputContext { GAMEPLAY, MENU }
 const ACT_FIRE := &"fire_primary"
 const ACT_CHARGE := &"charge_weapon"
 const ACT_DUANG := &"duang"
+## Combat Loop v2 energy charge (GDD §3.2): keyboard Q hold / gamepad LB hold.
+## Kept separate from ACT_CHARGE so the existing RMB laser mapping is untouched.
+const ACT_COMBAT_CHARGE := &"combat_charge"
 
 # Physical-key -> movement axis.
 const _MOVE_KEYS := {
@@ -91,7 +94,7 @@ func _physics_process(_delta: float) -> void:
 
 	# Build button snapshot, then clear edges for next tick.
 	_frame.buttons.clear()
-	for action in [ACT_FIRE, ACT_CHARGE, ACT_DUANG]:
+	for action in [ACT_FIRE, ACT_CHARGE, ACT_DUANG, ACT_COMBAT_CHARGE]:
 		var bs := ButtonState.new()
 		bs.pressed = bool(_held.get(action, false))
 		bs.just_pressed = _pressed_edges.has(action)
@@ -191,6 +194,11 @@ func _digest(event: InputEvent) -> void:
 				_press(ACT_DUANG)
 			elif not key_event.pressed:
 				_release(ACT_DUANG)
+		elif key_event.physical_keycode == KEY_Q:
+			if key_event.pressed and not key_event.echo:
+				_press(ACT_COMBAT_CHARGE)
+			elif not key_event.pressed:
+				_release(ACT_COMBAT_CHARGE)
 	elif event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event
 		match mb.button_index:
@@ -200,3 +208,13 @@ func _digest(event: InputEvent) -> void:
 			MOUSE_BUTTON_RIGHT:
 				if mb.pressed: _press(ACT_CHARGE)
 				else: _release(ACT_CHARGE)
+	elif event is InputEventJoypadButton:
+		# Combat Loop v2 charge (GDD §3.2): LB hold charges the energy bar. Only
+		# the charge action maps to a pad button in this phase; movement/aim pads
+		# land with CTRL-02.
+		var jb: InputEventJoypadButton = event
+		if jb.button_index == JOY_BUTTON_LEFT_SHOULDER:
+			if jb.pressed:
+				_press(ACT_COMBAT_CHARGE)
+			else:
+				_release(ACT_COMBAT_CHARGE)

@@ -20,6 +20,13 @@ func _mouse(button: int, pressed: bool) -> InputEventMouseButton:
 	return e
 
 
+func _joy(button: int, pressed: bool) -> InputEventJoypadButton:
+	var e := InputEventJoypadButton.new()
+	e.button_index = button
+	e.pressed = pressed
+	return e
+
+
 func _publish(delta: float = 1.0 / 60.0) -> void:
 	InputReader._physics_process(delta)
 
@@ -96,3 +103,48 @@ func test_unknown_slot_returns_neutral_frame():
 	var f: PlayerInputFrame = InputReader.get_frame(1)
 	assert_eq(f.player_slot, 1, "unknown slot returns a neutral frame, not null/crash")
 	assert_eq(f.move, Vector2.ZERO)
+
+
+# --- Combat Loop v2 charge mapping (GDD §3.2, LOOP-01) -----------------------
+
+func test_q_key_maps_to_combat_charge_action():
+	InputReader.inject_event(_key(KEY_Q, true))
+	_publish()
+	var bs: ButtonState = InputReader.get_frame(0).buttons[InputReader.ACT_COMBAT_CHARGE]
+	assert_true(bs.pressed, "Q must drive the Combat Loop charge action")
+	assert_true(bs.just_pressed)
+	InputReader.inject_event(_key(KEY_Q, false))
+	_publish()
+	var bs2: ButtonState = InputReader.get_frame(0).buttons[InputReader.ACT_COMBAT_CHARGE]
+	assert_false(bs2.pressed)
+	assert_true(bs2.just_released)
+
+
+func test_q_key_does_not_touch_move_or_laser_actions():
+	InputReader.inject_event(_key(KEY_Q, true))
+	_publish()
+	var f: PlayerInputFrame = InputReader.get_frame(0)
+	assert_eq(f.move, Vector2.ZERO, "Q is not a movement key")
+	assert_false((f.buttons[InputReader.ACT_CHARGE] as ButtonState).pressed,
+		"Q must not fire the RMB laser charge action")
+
+
+func test_right_mouse_button_still_maps_to_laser_not_combat_charge():
+	InputReader.inject_event(_mouse(MOUSE_BUTTON_RIGHT, true))
+	_publish()
+	var f: PlayerInputFrame = InputReader.get_frame(0)
+	assert_true((f.buttons[InputReader.ACT_CHARGE] as ButtonState).pressed,
+		"RMB laser mapping is unchanged")
+	assert_false((f.buttons[InputReader.ACT_COMBAT_CHARGE] as ButtonState).pressed,
+		"RMB must not charge the Combat Loop bar")
+
+
+func test_left_shoulder_maps_to_combat_charge_action():
+	InputReader.inject_event(_joy(JOY_BUTTON_LEFT_SHOULDER, true))
+	_publish()
+	var bs: ButtonState = InputReader.get_frame(0).buttons[InputReader.ACT_COMBAT_CHARGE]
+	assert_true(bs.pressed, "LB must drive the Combat Loop charge action (gamepad)")
+	InputReader.inject_event(_joy(JOY_BUTTON_LEFT_SHOULDER, false))
+	_publish()
+	var bs2: ButtonState = InputReader.get_frame(0).buttons[InputReader.ACT_COMBAT_CHARGE]
+	assert_false(bs2.pressed, "LB release must clear the charge action")

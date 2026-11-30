@@ -120,7 +120,7 @@ func test_player_death_drops_star_level_and_no_pickup() -> void:
 	# Act
 	CombatEventBus.combat_entity_died.emit(_player_death_event())
 	# Assert
-	assert_eq(PowerupDirector.get_star_level(), 1, "player death triggers star penalty")
+	assert_eq(PowerupDirector.get_star_level(), 0, "death now resets to LV0 (LOOP-01)")
 	assert_eq(_requests.size(), 0, "player death never spawns a pickup")
 
 
