@@ -49,7 +49,21 @@ func _ready() -> void:
 	get_tree().auto_accept_quit = false
 	get_tree().root.close_requested.connect(_on_close_requested)
 	GameDirector.state_changed.connect(_on_game_state_changed)
-	play_menu()
+	if _can_play_audio():
+		play_menu()
+
+
+## Headless runs (GUT, CI, dedicated) have no audible output. Starting an MP3
+## there leaves an `AudioStreamPlaybackMP3` alive at exit with no mixer frames
+## left to release it — the "ObjectDB instances leaked at exit" / "resources
+## still in use" warning that polluted every headless test run.
+func _can_play_audio() -> bool:
+	return DisplayServer.get_name() != "headless"
+
+
+## True while a track is actually playing. False in headless runs by design.
+func is_playing() -> bool:
+	return _player != null and _player.playing
 
 
 ## Start (or cross-fade to) the main-menu track.
@@ -114,6 +128,8 @@ func _on_game_state_changed(state: int) -> void:
 
 
 func _crossfade_to(stream: AudioStream) -> void:
+	if not _can_play_audio():
+		return
 	# Same track already live (e.g. arena restart) — leave it playing.
 	if stream == _current:
 		return
