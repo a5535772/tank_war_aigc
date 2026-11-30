@@ -8,6 +8,8 @@
 每张卡片只记：**这个想法是什么 + 它让玩家做什么 + 与现有项目的关系 + 验证时机**。
 个别"核心循环"卡片会附带**现状接触点**（落地时要改的现有系统，客观事实，不是坑）。
 
+> 已验证落地或被取代的卡片移入 `done/`，只作历史参考，不再出现在下面的待办索引里。
+
 ## 验证时间桶（优先级从高到低）
 
 | 桶 | 项目阶段 | 内容 |
@@ -27,10 +29,10 @@
 - [自动射击](combat-loop/02-auto-fire.md)
 - [手柄操作](combat-loop/03-gamepad-control.md)
 
-### 手感（Sprint-01 内插队验证）
-- [烧水音高：连续命中升温、停火冷却](feel/01-boiling-pitch.md) — FEEL-02 判停后插队，半天 spike，与随机音高二选一
-- [木桩测试关卡：独立手感试验场](feel/02-training-dummy-level.md) — 单木桩、不开火、打不死；烧水 spike 的试验台，灰盒约 0.5 天
-- [当前「叮」的合成实现（调整参考）](feel/03-ding-synthesis-current.md) — 波形参数、包络、播放层现状与 7 个可调方向
+### 手感（Sprint-01 已完成 → 归档 `done/feel/`）
+- [烧水音高：连续命中升温、停火冷却](done/feel/01-boiling-pitch.md) — ✅ FEEL-09 实机判停通过（2026-11-18），选烧水模型
+- [木桩测试关卡：独立手感试验场](done/feel/02-training-dummy-level.md) — ✅ BENCH-01 已落地（主菜单「测试场」）
+- [当前「叮」的合成实现（调整参考）](done/feel/03-ding-synthesis-current.md) — ✅ 已按卡片重配（1300 Hz 基音 / 200 ms），归档为历史参考
 
 ### 敌人（近期 · 远期）
 - [自爆卡车三种行为变种](enemies/01-self-destruct-truck.md) — M3，循环定稿后，一次一个变种灰盒
