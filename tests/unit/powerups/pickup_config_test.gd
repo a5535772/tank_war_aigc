@@ -35,10 +35,10 @@ func test_pickup_config_default_multipliers_match_f1_table() -> void:
 	# Arrange
 	var c := _valid()
 	# Act / Assert (F-1: one Vector4 per axis, x=Lv0 … w=Lv3)
-	assert_eq(c.mult_bullet_damage, Vector4(1.00, 1.12, 1.25, 1.40))
-	assert_eq(c.mult_fire_cooldown, Vector4(1.00, 0.92, 0.85, 0.78))
-	assert_eq(c.mult_ammo_regen_per_sec, Vector4(1.00, 1.12, 1.25, 1.40))
-	assert_eq(c.mult_bullet_speed, Vector4(1.00, 1.05, 1.10, 1.15))
+	assert_eq(c.mult_bullet_damage, Vector4(1.00, 1.111111, 1.333333, 1.666667))
+	assert_eq(c.mult_fire_cooldown, Vector4(1.00, 0.90, 0.80, 0.70))
+	assert_eq(c.mult_ammo_regen_per_sec, Vector4(1.00, 1.00, 1.00, 1.00))
+	assert_eq(c.mult_bullet_speed, Vector4(1.00, 1.052632, 1.105263, 1.157895))
 	assert_eq(c.mult_laser_beam_damage, Vector4(1.00, 1.15, 1.30, 1.45))
 	assert_eq(c.mult_energy_gain, Vector4(1.00, 1.10, 1.20, 1.30))
 

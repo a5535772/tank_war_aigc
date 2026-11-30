@@ -23,8 +23,12 @@ extends BaseConfig
 @export_range(4.0, 24.0, 0.5) var fire_recoil_distance: float = 12.0
 ## Seconds the turret takes to spring back to rest.
 @export_range(0.08, 0.35, 0.01) var fire_recoil_return_sec: float = 0.18
-## Muzzle burst particle count. Playtest-tuned 2026-11-07 (10 -> 12).
-@export_range(4, 24, 1) var fire_muzzle_particles: int = 12
+## Muzzle burst particle count per star level (FEEL-08, 2026-11-30 table):
+## 0 -> 4 -> 8 -> 12. Lv0 fires no flame; upgrades add it smoothly.
+@export_range(0, 24, 1) var fire_muzzle_particles_lv0: int = 0
+@export_range(0, 24, 1) var fire_muzzle_particles_lv1: int = 4
+@export_range(0, 24, 1) var fire_muzzle_particles_lv2: int = 8
+@export_range(0, 24, 1) var fire_muzzle_particles_lv3: int = 12
 ## Muzzle burst colour. Playtest-tuned 2026-11-07 (warm yellow -> deep orange).
 @export var fire_muzzle_color: Color = Color(0.94, 0.52, 0.07, 1.0)
 ## Muzzle flame speed in px/s (flame sprays along the barrel, unlike a kill burst).
@@ -41,54 +45,22 @@ extends BaseConfig
 ## Bullet trail ghost tint. Multiplies the bullet's own sprite texture, so a warm
 ## tint on a blue bullet reads grey — leave it white and tune alpha only.
 @export var fire_trail_color: Color = Color(1.0, 1.0, 1.0, 0.35)
-## Simultaneous ghosts in the bullet trail. More = longer, denser tail.
-## Playtest-tuned 2026-11-07 (8 -> 2: denser tails obscured the aim line).
-@export_range(2, 16, 1) var fire_trail_ghosts: int = 2
+## Simultaneous ghosts in the bullet trail, per star level (FEEL-08 table):
+## Lv0/Lv1 = none, Lv2 = 1, Lv3 = 2. 0 = no trail at all.
+@export_range(0, 16, 1) var fire_trail_ghosts_lv0: int = 0
+@export_range(0, 16, 1) var fire_trail_ghosts_lv1: int = 0
+@export_range(0, 16, 1) var fire_trail_ghosts_lv2: int = 1
+@export_range(0, 16, 1) var fire_trail_ghosts_lv3: int = 2
 ## Seconds between trail ghosts. Lower = denser; below ~0.02 they merge into a smear.
 @export_range(0.01, 0.1, 0.005) var fire_trail_interval_sec: float = 0.03
 ## Seconds the trail keeps laying ghosts. The tail then drains from the oldest.
 @export_range(0.1, 1.5, 0.05) var fire_trail_duration_sec: float = 0.5
 
-# --- Star presentation (FEEL-08) ---
-## Muzzle particle count grows this fraction per star level. Presentation only:
-## damage and fire-rate multipliers live in `PickupConfig`, never here.
-@export_range(0.0, 0.6, 0.01) var fire_star_particle_gain: float = 0.20
-## Recoil distance, fire shake and rumble grow this fraction per star level.
-@export_range(0.0, 0.5, 0.01) var fire_star_impact_gain: float = 0.15
-## Star level from which the muzzle throws extra sparks (4 = off; max star 3).
-@export_range(0, 4, 1) var fire_star_spark_from: int = 1
-## Spark count in the star muzzle layer (0 = off).
-@export_range(0, 24, 1) var fire_star_spark_amount: int = 6
-## Star spark speed in px/s.
-@export_range(50.0, 900.0, 10.0) var fire_star_spark_speed: float = 420.0
-## Star spark cone half-width in degrees.
-@export_range(2.0, 60.0, 1.0) var fire_star_spark_cone: float = 10.0
-## Star spark lifetime in seconds — outlives the flame so the sparks arc away.
-@export_range(0.05, 0.8, 0.05) var fire_star_spark_lifetime: float = 0.3
-## Star level from which a small impact ring pops at the muzzle (4 = off).
-@export_range(0, 4, 1) var fire_star_ring_from: int = 2
-## Muzzle ring radius in px (0 = off).
-@export_range(0.0, 60.0, 1.0) var fire_star_ring_radius: float = 18.0
-## Muzzle ring spike count.
-@export_range(4, 16, 1) var fire_star_ring_spikes: int = 8
-## Muzzle ring colour (hot family, stays under the kill burst's intensity).
-@export var fire_star_ring_color: Color = Color(1.0, 0.72, 0.28, 1.0)
-## Star level from which the muzzle fires a light lance (4 = off).
-@export_range(0, 4, 1) var fire_star_beam_from: int = 3
-## Light-lance particle count (0 = off).
-@export_range(0, 24, 1) var fire_star_beam_amount: int = 8
-## Light-lance speed in px/s (high speed + tiny cone reads as a straight beam).
-@export_range(200.0, 1200.0, 10.0) var fire_star_beam_speed: float = 700.0
-## Light-lance cone half-width in degrees (small = a line, not a puff).
-@export_range(0.0, 10.0, 0.5) var fire_star_beam_cone: float = 2.0
-## Light-lance lifetime in seconds.
-@export_range(0.04, 0.3, 0.01) var fire_star_beam_lifetime: float = 0.12
-## Light-lance colour.
-@export var fire_star_beam_color: Color = Color(1.0, 0.9, 0.6, 1.0)
-## Star level from which the player bullet trail gets extra ghosts (4 = off).
-@export_range(0, 4, 1) var fire_trail_star_from: int = 3
-## Extra trail ghosts at/above that star level (2 base + 3 = 5 at Lv3).
-@export_range(0, 12, 1) var fire_trail_ghosts_star_bonus: int = 3
+# --- Star fire scaling (FEEL-08) ---
+## Per-level values live on the knobs above (`fire_muzzle_particles_lv0..3`,
+## `fire_trail_ghosts_lv0..3`). Recoil / shake / rumble stay flat across levels
+## by design (2026-11-30 tuning table). Presentation only — damage and
+## fire-rate multipliers live in `PickupConfig`, never here.
 
 # --- Hit T1 (FEEL-02) ---
 ## Directional spark count on a solid hit.
@@ -264,22 +236,14 @@ func validate() -> Array[String]:
 		errors.append("fire_recoil_distance must be >= 0")
 	if fire_recoil_return_sec <= 0.0:
 		errors.append("fire_recoil_return_sec must be > 0")
-	if fire_muzzle_particles < 0:
-		errors.append("fire_muzzle_particles must be >= 0")
+	if fire_muzzle_particles_lv0 < 0 or fire_muzzle_particles_lv1 < 0 \
+			or fire_muzzle_particles_lv2 < 0 or fire_muzzle_particles_lv3 < 0:
+		errors.append("fire_muzzle_particles_lv0..3 must be >= 0")
+	if fire_trail_ghosts_lv0 < 0 or fire_trail_ghosts_lv1 < 0 \
+			or fire_trail_ghosts_lv2 < 0 or fire_trail_ghosts_lv3 < 0:
+		errors.append("fire_trail_ghosts_lv0..3 must be >= 0")
 	if fire_shake_duration < 0.0 or fire_shake_intensity < 0.0:
 		errors.append("fire shake values must be >= 0")
-	if fire_star_particle_gain < 0.0 or fire_star_impact_gain < 0.0:
-		errors.append("fire_star gains must be >= 0")
-	if fire_star_spark_amount < 0 or fire_star_beam_amount < 0:
-		errors.append("fire_star spark/beam amounts must be >= 0")
-	if fire_star_spark_speed < 0.0 or fire_star_beam_speed < 0.0:
-		errors.append("fire_star spark/beam speeds must be >= 0")
-	if fire_star_spark_cone < 0.0 or fire_star_beam_cone < 0.0:
-		errors.append("fire_star spark/beam cones must be >= 0")
-	if fire_star_ring_radius < 0.0:
-		errors.append("fire_star_ring_radius must be >= 0")
-	if fire_trail_ghosts_star_bonus < 0:
-		errors.append("fire_trail_ghosts_star_bonus must be >= 0")
 	if hit_spark_amount < 0 or hit_spark_speed < 0.0 or hit_spark_cone < 0.0:
 		errors.append("hit spark values must be >= 0")
 	if hit_flash_duration < 0.0:

@@ -33,6 +33,7 @@ var _pitch_model_button: Button = null
 var _heat_label: Label = null
 var _pitch_label: Label = null
 var _star_level_label: Label = null
+var _star_values_label: Label = null
 
 # Boiling knobs (moved from F1 to F3).
 var _feel_config: FeelConfig = null
@@ -104,8 +105,8 @@ func _build_ui() -> void:
 	panel.anchor_bottom = 0.0
 	panel.offset_left = -PANEL_WIDTH
 	panel.offset_right = 0.0
-	panel.offset_top = 320.0
-	panel.offset_bottom = 560.0
+	panel.offset_top = 300.0
+	panel.offset_bottom = 660.0
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(panel)
 
@@ -151,6 +152,10 @@ func _build_ui() -> void:
 	column.add_child(star_row)
 	_star_level_label = _make_readout()
 	column.add_child(_star_level_label)
+	# The recommended ladder, rendered from Feel so it matches the tuning table.
+	_star_values_label = _make_readout()
+	_star_values_label.add_theme_font_size_override("font_size", 12)
+	column.add_child(_star_values_label)
 
 	# Boiling-pitch A/B (FEEL-SPIKE-01). Readouts use the read-only Feel API so
 	# an open panel never heats the pool itself.
@@ -265,6 +270,7 @@ func _track(dummy: DummyTarget) -> void:
 func _refresh(dummy: DummyTarget) -> void:
 	_refresh_pitch()
 	_star_level_label.text = "当前星级 Lv%d" % PowerupDirector.get_star_level()
+	_star_values_label.text = _star_ladder_text()
 	var dmg: DamageableComponent2D = dummy.get_damageable() if dummy != null else null
 	if dmg == null:
 		_mode_button.text = "模式：%s" % EMPTY_TEXT
@@ -278,6 +284,18 @@ func _refresh(dummy: DummyTarget) -> void:
 	_health_label.text = "血量 %d/%d" % [dmg.current_health, dmg.max_health]
 	_hits_label.text = "命中 %d" % _hits
 	_damage_label.text = "累计伤害 %d" % _total_damage
+
+
+## FEEL-08 recommended ladder, rendered from Feel.fire_values_at so the panel
+## always shows what the current gains actually produce at each star level.
+func _star_ladder_text() -> String:
+	var lines := PackedStringArray()
+	for level in range(0, 4):
+		var v := Feel.fire_values_at(level)
+		lines.append("Lv%d 粒%d 后%.1f 震%.1f 弱%.2f/强%.2f" % [
+			level, int(v.particles), float(v.recoil), float(v.shake),
+			float(v.rumble_weak), float(v.rumble_strong)])
+	return "\n".join(lines)
 
 
 func _refresh_pitch() -> void:

@@ -67,9 +67,11 @@ func test_shared_config_instance_not_mutated_by_star_level() -> void:
 func test_effective_values_match_f1_at_each_star_level() -> void:
 	# Arrange: [level, damage, cooldown, regen, speed] per F-1.
 	var cases := [
-		[1, 18.0 * 1.12, 0.16 * 0.92, 1.4 * 1.12, 950.0 * 1.05],
-		[2, 18.0 * 1.25, 0.16 * 0.85, 1.4 * 1.25, 950.0 * 1.10],
-		[3, 18.0 * 1.40, 0.16 * 0.78, 1.4 * 1.40, 950.0 * 1.15],
+		# 2026-11-30 table: damage 20/24/30, cooldown 0.9/0.8/0.7×,
+		# regen flat, speed 1000/1050/1100.
+		[1, 20.0, 0.16 * 0.90, 1.4, 1000.0],
+		[2, 24.0, 0.16 * 0.80, 1.4, 1050.0],
+		[3, 30.0, 0.16 * 0.70, 1.4, 1100.0],
 	]
 	# Act / Assert
 	for c in cases:
@@ -82,20 +84,18 @@ func test_effective_values_match_f1_at_each_star_level() -> void:
 
 # --- AC-28 / edge case 16: live per-frame regen query ------------------------
 
-func test_ammo_regen_queries_star_level_live_every_frame() -> void:
-	# Arrange: one round missing.
+func test_ammo_regen_rate_is_flat_across_star_levels() -> void:
+	# Arrange: one round missing; flat regen interval = 1/1.4 ≈ 0.714 s.
 	_w._ammo = _w.get_ammo_max() - 1
-	# Lv0 regen interval = 1/1.4 ≈ 0.714s — 0.6s banked is not enough.
 	_w._physics_process(0.6)
-	assert_eq(_w.get_ammo(), _w.get_ammo_max() - 1, "no regen yet at Lv0 rate")
-	# Act: level to 3 mid-regen → interval = 1/(1.4×1.40) ≈ 0.510s. The 0.6s
-	# already banked now exceeds it; a single tiny tick must regen immediately,
-	# proving the rate is re-queried live and banked progress is not reset.
+	assert_eq(_w.get_ammo(), _w.get_ammo_max() - 1, "no regen yet at flat rate")
+	# Act: level to 3 — the 2026-11-30 table keeps the regen multiplier at 1.00×,
+	# so banking the remaining 0.12 s must complete the round.
 	PowerupDirector.test_set_star_level(3)
-	_w._physics_process(0.01)
+	_w._physics_process(0.12)
 	# Assert
 	assert_eq(_w.get_ammo(), _w.get_ammo_max(),
-		"regen uses the new star rate live; banked progress kept")
+		"regen uses the base rate at every star level; banked progress kept")
 
 
 func test_fire_cooldown_at_star_zero_uses_base_interval() -> void:

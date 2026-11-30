@@ -117,10 +117,10 @@ func test_star_level_changed_signal_emits_on_level_up() -> void:
 func test_get_star_multiplier_matches_f1_table_for_every_axis_and_level() -> void:
 	# Arrange: (axis, F-1 Vector4 x=Lv0 … w=Lv3)
 	var cases := [
-		[PickupConfigScript.Axis.BULLET_DAMAGE, Vector4(1.00, 1.12, 1.25, 1.40)],
-		[PickupConfigScript.Axis.FIRE_COOLDOWN, Vector4(1.00, 0.92, 0.85, 0.78)],
-		[PickupConfigScript.Axis.AMMO_REGEN_PER_SEC, Vector4(1.00, 1.12, 1.25, 1.40)],
-		[PickupConfigScript.Axis.BULLET_SPEED, Vector4(1.00, 1.05, 1.10, 1.15)],
+		[PickupConfigScript.Axis.BULLET_DAMAGE, Vector4(1.00, 1.111111, 1.333333, 1.666667)],
+		[PickupConfigScript.Axis.FIRE_COOLDOWN, Vector4(1.00, 0.90, 0.80, 0.70)],
+		[PickupConfigScript.Axis.AMMO_REGEN_PER_SEC, Vector4(1.00, 1.00, 1.00, 1.00)],
+		[PickupConfigScript.Axis.BULLET_SPEED, Vector4(1.00, 1.052632, 1.105263, 1.157895)],
 		[PickupConfigScript.Axis.LASER_BEAM_DAMAGE, Vector4(1.00, 1.15, 1.30, 1.45)],
 		[PickupConfigScript.Axis.ENERGY_GAIN, Vector4(1.00, 1.10, 1.20, 1.30)],
 	]
@@ -141,7 +141,7 @@ func test_get_star_multiplier_level_zero_is_identity_on_every_axis() -> void:
 func test_get_star_multiplier_clamps_out_of_range_levels() -> void:
 	# Arrange / Act / Assert: level 4 clamps to Lv3, -1 clamps to Lv0.
 	assert_almost_eq(
-		_d.get_star_multiplier(PickupConfigScript.Axis.BULLET_DAMAGE, 4), 1.40, 0.0001)
+		_d.get_star_multiplier(PickupConfigScript.Axis.BULLET_DAMAGE, 4), 1.666667, 0.0001)
 	assert_almost_eq(
 		_d.get_star_multiplier(PickupConfigScript.Axis.BULLET_DAMAGE, -1), 1.00, 0.0001)
 
@@ -151,7 +151,7 @@ func test_get_star_multiplier_without_level_uses_current_star_level() -> void:
 	_d.test_set_star_level(2)
 	# Act / Assert
 	assert_almost_eq(
-		_d.get_star_multiplier(PickupConfigScript.Axis.BULLET_DAMAGE), 1.25, 0.0001)
+		_d.get_star_multiplier(PickupConfigScript.Axis.BULLET_DAMAGE), 1.333333, 0.0001)
 
 
 # --- AC-4: death penalty -----------------------------------------------------

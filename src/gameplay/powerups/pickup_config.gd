@@ -27,15 +27,17 @@ enum Axis {
 ## Maximum star level (levels are 0..max). Vector4 tables hold levels 0..3, so
 ## max must stay <= 3. Safe range: 1-3.
 @export var max_star_level: int = 3
-## Main-gun damage multipliers per level.
-@export var mult_bullet_damage: Vector4 = Vector4(1.00, 1.12, 1.25, 1.40)
+## Main-gun damage multipliers per level. 2026-11-30 table: base 18 -> 20 / 24 / 30.
+@export var mult_bullet_damage: Vector4 = Vector4(1.00, 1.111111, 1.333333, 1.666667)
 ## Main-gun fire-interval multipliers (multiplies the cooldown; <1 = faster).
+## 2026-11-30 table: base 0.50 s -> 0.45 / 0.40 / 0.35.
 ## Every component MUST be > 0 or fire rate becomes infinite.
-@export var mult_fire_cooldown: Vector4 = Vector4(1.00, 0.92, 0.85, 0.78)
-## Main-gun ammo-regen-rate multipliers.
-@export var mult_ammo_regen_per_sec: Vector4 = Vector4(1.00, 1.12, 1.25, 1.40)
-## Main-gun bullet-speed multipliers.
-@export var mult_bullet_speed: Vector4 = Vector4(1.00, 1.05, 1.10, 1.15)
+@export var mult_fire_cooldown: Vector4 = Vector4(1.00, 0.90, 0.80, 0.70)
+## Main-gun ammo-regen-rate multipliers. Flat by design (2026-11-30): the
+## magazine never empties, so star scaling here would be invisible.
+@export var mult_ammo_regen_per_sec: Vector4 = Vector4(1.00, 1.00, 1.00, 1.00)
+## Main-gun bullet-speed multipliers. 2026-11-30 table: base 950 -> 1000 / 1050 / 1100.
+@export var mult_bullet_speed: Vector4 = Vector4(1.00, 1.052632, 1.105263, 1.157895)
 ## Charged-laser beam-damage multipliers.
 @export var mult_laser_beam_damage: Vector4 = Vector4(1.00, 1.15, 1.30, 1.45)
 ## Energy-gain multipliers (applies to ALL energy sources, F-1).

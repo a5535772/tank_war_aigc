@@ -150,11 +150,11 @@ func test_recoil_kick_dir_points_back_along_world_aim():
 
 # --- FEEL-08 star presentation ---------------------------------------------
 
-func test_star_mult_is_one_at_zero_and_clamps():
-	assert_eq(Feel._star_mult(0.2, 0), 1.0)
-	assert_almost_eq(Feel._star_mult(0.2, 3), 1.6, 0.0001)
-	assert_almost_eq(Feel._star_mult(0.2, 9), 1.6, 0.0001, "levels clamp at MAX")
-	assert_almost_eq(Feel._star_mult(0.2, -2), 1.0, 0.0001, "negative clamps to 0")
+func test_particles_ladder_clamps_out_of_range_levels():
+	var cfg: FeelConfig = Feel._config
+	assert_eq(Feel._particles_for(0), cfg.fire_muzzle_particles_lv0)
+	assert_eq(Feel._particles_for(9), cfg.fire_muzzle_particles_lv3, "clamps at MAX")
+	assert_eq(Feel._particles_for(-2), cfg.fire_muzzle_particles_lv0, "clamps at 0")
 
 
 func test_fire_intent_carries_clamped_star_level():
@@ -166,32 +166,35 @@ func test_fire_intent_carries_clamped_star_level():
 	assert_eq(fires[0][1][3], Feel.MAX_STAR_LEVEL, "star clamps before the intent")
 
 
-func test_star_layers_activate_at_configured_thresholds():
+func test_fire_values_at_uses_the_explicit_star_ladder():
+	# FEEL-08 2026-11-30 table: only the muzzle particle count varies per level;
+	# recoil / shake / rumble stay flat across all levels.
 	var cfg: FeelConfig = Feel._config
-	if cfg.fire_star_spark_from > 0:
-		assert_false(Feel._star_sparks_active(cfg.fire_star_spark_from - 1))
-	assert_true(Feel._star_sparks_active(cfg.fire_star_spark_from))
-	assert_false(Feel._star_ring_active(cfg.fire_star_ring_from - 1))
-	assert_true(Feel._star_ring_active(Feel.MAX_STAR_LEVEL))
-	assert_false(Feel._star_beam_active(cfg.fire_star_beam_from - 1))
-	assert_true(Feel._star_beam_active(Feel.MAX_STAR_LEVEL))
+	var v0 := Feel.fire_values_at(0)
+	assert_eq(v0.particles, cfg.fire_muzzle_particles_lv0, "Lv0 uses its own count")
+	assert_almost_eq(float(v0.recoil), cfg.fire_recoil_distance, 0.0001, "flat recoil")
+	assert_almost_eq(float(v0.shake), cfg.fire_shake_intensity, 0.0001, "flat shake")
+	var v3 := Feel.fire_values_at(3)
+	assert_eq(v3.particles, cfg.fire_muzzle_particles_lv3)
+	assert_almost_eq(float(v3.recoil), cfg.fire_recoil_distance, 0.0001)
+	assert_almost_eq(float(v3.shake), cfg.fire_shake_intensity, 0.0001)
 
 
-func test_trail_ghosts_carry_star_bonus_at_high_star():
+func test_trail_ghosts_follow_the_star_ladder():
 	var cfg: FeelConfig = Feel._config
-	assert_eq(Feel._trail_ghosts_for(0), cfg.fire_trail_ghosts)
-	var boosted := clampi(cfg.fire_trail_ghosts + cfg.fire_trail_ghosts_star_bonus, 2, 16)
-	assert_eq(Feel._trail_ghosts_for(Feel.MAX_STAR_LEVEL), boosted)
-	assert_eq(Feel._trail_ghosts_for(99), boosted, "levels clamp at MAX")
+	assert_eq(Feel._trail_ghosts_for(0), cfg.fire_trail_ghosts_lv0)
+	assert_eq(Feel._trail_ghosts_for(1), cfg.fire_trail_ghosts_lv1)
+	assert_eq(Feel._trail_ghosts_for(3), cfg.fire_trail_ghosts_lv3)
+	assert_eq(Feel._trail_ghosts_for(9), cfg.fire_trail_ghosts_lv3, "levels clamp at MAX")
 
 
 func test_bullet_trail_intent_carries_star_level():
 	var bullet: Node2D = autofree(Node2D.new())
 	add_child(bullet)
-	Feel.bullet_trail(bullet, 2)
+	Feel.bullet_trail(bullet, 3)
 	var trails := _calls.filter(func(c): return c[0] == &"bullet_trail")
 	assert_eq(trails.size(), 1)
-	assert_eq(trails[0][1][1], 2)
+	assert_eq(trails[0][1][1], 3)
 
 
 func test_recoil_kick_dir_zero_aim_uses_turret_barrel_axis():
@@ -228,7 +231,7 @@ func test_bullet_trail_ghosts_do_not_outlive_the_bullet():
 	Feel._set_sink(Callable())
 	Feel._set_clock(Callable())
 	var bullet := _spawn_trail_bullet()
-	Feel.bullet_trail(bullet)
+	Feel.bullet_trail(bullet, 3)  # Lv3 lays ghosts; Lv0/Lv1 are trail-less
 	assert_eq(Feel._trail_keepers.size(), 1, "the ad-hoc trail effect must be held")
 
 	# Let it lay at least one ghost before the bullet dies.
