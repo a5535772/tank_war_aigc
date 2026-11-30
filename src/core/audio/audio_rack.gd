@@ -31,11 +31,14 @@ const BASE_VOLUME_DB := {
 ## reject; -80 dB is effectively silence.
 const MIN_LINEAR := 0.0001
 
-const DEFAULT_VOLUME := 1.0
+## Default slider levels (linear 0..1). BGM opens at 50 % (playtest 2026-11-30:
+## the menu/battle tracks read too loud against SFX at 100 %); SFX stays full.
+const DEFAULT_BGM_VOLUME := 0.5
+const DEFAULT_SFX_VOLUME := 1.0
 const DEFAULT_MUTED := false
 
-var _bgm_volume: float = DEFAULT_VOLUME
-var _sfx_volume: float = DEFAULT_VOLUME
+var _bgm_volume: float = DEFAULT_BGM_VOLUME
+var _sfx_volume: float = DEFAULT_SFX_VOLUME
 var _bgm_muted: bool = DEFAULT_MUTED
 var _sfx_muted: bool = DEFAULT_MUTED
 ## Transient music duck (dB, negative). Orthogonal to [_bgm_volume]: it adds on
@@ -157,8 +160,8 @@ func _apply_bus(bus_name: StringName, linear: float, muted: bool) -> void:
 
 ## Test seam: restore the panel's opening state (isolated_gut_test.gd).
 func _test_reset() -> void:
-	_bgm_volume = DEFAULT_VOLUME
-	_sfx_volume = DEFAULT_VOLUME
+	_bgm_volume = DEFAULT_BGM_VOLUME
+	_sfx_volume = DEFAULT_SFX_VOLUME
 	_bgm_muted = DEFAULT_MUTED
 	_sfx_muted = DEFAULT_MUTED
 	_duck_db = 0.0

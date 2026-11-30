@@ -110,7 +110,7 @@ func _make_header() -> Control:
 
 	var reset := Button.new()
 	reset.text = "还原"
-	reset.tooltip_text = "恢复 100% 音量并取消静音"
+	reset.tooltip_text = "恢复默认音量（BGM 50% / 音效 100%）并取消静音"
 	reset.pressed.connect(_on_reset_pressed)
 	header.add_child(reset)
 	return header
@@ -188,8 +188,8 @@ func _on_sfx_volume_changed(percent: float) -> void:
 
 
 func _on_reset_pressed() -> void:
-	AudioRack.set_bgm_volume(1.0)
-	AudioRack.set_sfx_volume(1.0)
+	AudioRack.set_bgm_volume(AudioRack.DEFAULT_BGM_VOLUME)
+	AudioRack.set_sfx_volume(AudioRack.DEFAULT_SFX_VOLUME)
 	AudioRack.set_bgm_muted(false)
 	AudioRack.set_sfx_muted(false)
 	_sync_from_rack()

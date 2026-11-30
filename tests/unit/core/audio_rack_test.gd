@@ -18,15 +18,17 @@ func test_audio_rack_buses_exist_and_send_to_master():
 	assert_eq(AudioServer.get_bus_send(AudioServer.get_bus_index(SFX)), "Master")
 
 
-func test_audio_rack_defaults_are_full_volume_and_unmuted():
-	assert_eq(AudioRack.get_bgm_volume(), 1.0)
+func test_bgm_defaults_to_half_volume_and_sfx_to_full():
+	assert_eq(AudioRack.get_bgm_volume(), AudioRack.DEFAULT_BGM_VOLUME)
+	assert_eq(AudioRack.get_bgm_volume(), 0.5, "BGM opens at 50 % (2026-11-30)")
+	assert_eq(AudioRack.get_sfx_volume(), AudioRack.DEFAULT_SFX_VOLUME)
 	assert_eq(AudioRack.get_sfx_volume(), 1.0)
 	assert_false(AudioRack.is_bgm_muted())
 	assert_false(AudioRack.is_sfx_muted())
 	assert_false(AudioServer.is_bus_mute(AudioServer.get_bus_index(SFX)))
-	# The validated mix keeps Music 6 dB under Master at the 100 % slider.
+	# Music keeps its -6 dB headroom under Master and the 50 % slider on top.
 	assert_almost_eq(AudioServer.get_bus_volume_db(AudioServer.get_bus_index(MUSIC)),
-		-6.0, 0.001)
+		-6.0 + linear_to_db(0.5), 0.001)
 
 
 func test_sfx_volume_writes_bus_db():
@@ -74,8 +76,8 @@ func test_test_reset_restores_defaults():
 	AudioRack.set_bgm_muted(true)
 	AudioRack.set_sfx_muted(true)
 	AudioRack._test_reset()
-	assert_eq(AudioRack.get_bgm_volume(), 1.0)
-	assert_eq(AudioRack.get_sfx_volume(), 1.0)
+	assert_eq(AudioRack.get_bgm_volume(), AudioRack.DEFAULT_BGM_VOLUME)
+	assert_eq(AudioRack.get_sfx_volume(), AudioRack.DEFAULT_SFX_VOLUME)
 	assert_false(AudioRack.is_bgm_muted())
 	assert_false(AudioRack.is_sfx_muted())
 	assert_false(AudioServer.is_bus_mute(AudioServer.get_bus_index(MUSIC)))
