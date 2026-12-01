@@ -32,6 +32,16 @@ const BEAM_QUERY_MASK := ENEMIES_MASK | PROJECTILES_MASK | EXPLOSIVES_MASK
 const EXPLOSION_INNER_RATIO := 0.8
 const FEEDBACK_PROFILE := 4  # LASER_BEAM
 
+# --- VFX art (flat-vector set, consistent with the Kenney top-down packs) ---
+# The beam texture has a perfectly constant cross-section, so Line2D TILE mode
+# repeats it seamlessly at any beam length. Source sheet + slice evidence live
+# in genmagic/ and production/qa/evidence/laser-vfx-slice-preview.png.
+const TEX_BEAM := preload("res://assets/art/vfx/laser_beam.png")
+const TEX_MUZZLE_FLARE := preload("res://assets/art/vfx/laser_muzzle_flare.png")
+const TEX_IMPACT_BURST := preload("res://assets/art/vfx/laser_impact_burst.png")
+const FLARE_DIAMETER := 34.0   # must stay under the 38 px hull, or it hides the tank
+const BURST_DIAMETER := 72.0
+
 @export var player_slot: int = 0
 
 var _config: ChargedWeaponConfig = null
@@ -54,6 +64,11 @@ var vfx_target_count: int = 0
 var last_beam_end: Vector2 = Vector2.ZERO
 var last_fire_origin: Vector2 = Vector2.ZERO
 
+# --- VFX nodes (created in _ready; hidden until a beam is fired) ---
+var _beam_line: Line2D = null
+var _flare: Sprite2D = null
+var _burst: Sprite2D = null
+
 
 func _ready() -> void:
 	process_physics_priority = 0
@@ -66,6 +81,7 @@ func _ready() -> void:
 	if not _beam_query.is_valid():
 		_beam_query = _production_beam_query
 	_load_config()
+	_build_vfx()
 
 
 func _physics_process(_delta: float) -> void:
@@ -75,7 +91,7 @@ func _physics_process(_delta: float) -> void:
 	# Visual beam countdown (physics-frame-based, not wall clock — AC-Charged-29).
 	if _beam_remaining_frames > 0:
 		_beam_remaining_frames -= 1
-		queue_redraw()
+		_update_vfx()
 
 	# Ready-state edge detection (energy crossing into ≥100 triggers the pulse once).
 	var is_ready: bool = Resources.get_current_energy(player_slot) >= _config.laser_fire_cost
@@ -158,6 +174,7 @@ func _test_reset() -> void:
 	_last_action_id = -1
 	_beam_remaining_frames = 0
 	_beam_total_frames = 0
+	_hide_vfx()
 	_ready_was = false
 	last_fire_frame = -1
 	endpoint_spawn_count = 0
@@ -305,7 +322,7 @@ func _try_fire(aim_dir: Vector2) -> void:
 	# Visual: the beam stays on screen for laser_beam_visual_duration (>0 physics frames).
 	_beam_total_frames = _visual_frames(_config.laser_beam_visual_duration)
 	_beam_remaining_frames = _beam_total_frames
-	queue_redraw()
+	_update_vfx()
 
 	emit_laser_fired(muzzle, beam_end)
 
@@ -313,22 +330,68 @@ func _try_fire(aim_dir: Vector2) -> void:
 	_state = LaserState.CHARGING
 
 
-func _draw() -> void:
-	if _beam_remaining_frames <= 0 or _beam_total_frames <= 0 or _config == null:
+## Creates the three textured VFX nodes once. They are plain children of this
+## component, which sits after turret_pivot in tank.tscn, so the beam draws on
+## top of the chassis and barrel without any z_index juggling.
+func _build_vfx() -> void:
+	if _beam_line != null:
 		return
-	# Linear fade-out (mirrors vertical-slice prototype main.gd:951-957).
+	_beam_line = Line2D.new()
+	_beam_line.name = "LaserBeam"
+	_beam_line.texture = TEX_BEAM
+	_beam_line.texture_mode = Line2D.LINE_TEXTURE_TILE
+	_beam_line.width = 26.0
+	_beam_line.visible = false
+	add_child(_beam_line)
+
+	_flare = Sprite2D.new()
+	_flare.name = "LaserMuzzleFlare"
+	_flare.texture = TEX_MUZZLE_FLARE
+	_flare.scale = Vector2.ONE * (FLARE_DIAMETER / float(TEX_MUZZLE_FLARE.get_width()))
+	_flare.visible = false
+	add_child(_flare)
+
+	_burst = Sprite2D.new()
+	_burst.name = "LaserImpactBurst"
+	_burst.texture = TEX_IMPACT_BURST
+	_burst.scale = Vector2.ONE * (BURST_DIAMETER / float(TEX_IMPACT_BURST.get_width()))
+	_burst.visible = false
+	add_child(_burst)
+
+
+## Syncs the VFX nodes to the current beam state. Linear fade-out over
+## laser_beam_visual_duration physics frames (mirrors vertical-slice
+## prototype main.gd:951-957); behaviour is unchanged from the old _draw().
+func _update_vfx() -> void:
+	if _beam_line == null:
+		return
+	if _beam_remaining_frames <= 0 or _beam_total_frames <= 0 or _config == null:
+		_hide_vfx()
+		return
 	var a: float = float(_beam_remaining_frames) / float(_beam_total_frames)
 	var o: Vector2 = to_local(last_fire_origin)
 	var e: Vector2 = to_local(last_beam_end)
-	var w: float = _config.laser_width
-	# Three-layer beam: outer glow, main body, white core.
-	draw_line(o, e, Color(0.4, 0.7, 1.0, a * 0.4), w * 2.2)
-	draw_line(o, e, Color(0.7, 0.88, 1.0, a * 0.85), w)
-	draw_line(o, e, Color(1.0, 1.0, 1.0, a), w * 0.35)
-	# Endpoint impact flash (placeholder; Explosions #5 replaces this).
-	draw_circle(e, 18.0, Color(1.0, 0.6, 0.2, a * 0.6))
-	draw_circle(e, 9.0, Color(1.0, 0.95, 0.7, a * 0.9))
-	draw_circle(e, 4.0, Color(1.0, 1.0, 1.0, a))
+	_beam_line.points = PackedVector2Array([o, e])
+	_beam_line.width = _config.laser_width
+	_beam_line.modulate = Color(1.0, 1.0, 1.0, a)
+	_beam_line.visible = true
+
+	_flare.position = o
+	_flare.modulate = Color(1.0, 1.0, 1.0, a)
+	_flare.visible = true
+
+	_burst.position = e
+	_burst.modulate = Color(1.0, 1.0, 1.0, a)
+	_burst.visible = true
+
+
+func _hide_vfx() -> void:
+	if _beam_line != null:
+		_beam_line.visible = false
+	if _flare != null:
+		_flare.visible = false
+	if _burst != null:
+		_burst.visible = false
 
 
 func emit_laser_fired(origin: Vector2, beam_end: Vector2) -> void:
