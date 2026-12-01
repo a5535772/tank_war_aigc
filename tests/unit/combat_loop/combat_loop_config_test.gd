@@ -55,6 +55,8 @@ func test_defaults_match_gdd_tuning_table() -> void:
 	assert_almost_eq(c.coop_charge_hold_sec, 1.0, 0.001)
 	assert_almost_eq(c.skill_damage_mult, 1.0, 0.001)
 	assert_almost_eq(c.charge_stationary_speed_px, 10.0, 0.001)
+	assert_almost_eq(c.charge_move_deadzone, 0.2, 0.001)
+	assert_almost_eq(c.level_up_up_threshold, 0.5, 0.001)
 
 
 # --- Range validation (GDD §7 min-max) --------------------------------------
@@ -138,6 +140,18 @@ func test_validate_rejects_non_positive_stationary_threshold() -> void:
 	_assert_invalid(c, "charge_stationary_speed_px")
 
 
+func test_validate_rejects_move_deadzone_out_of_range() -> void:
+	var c := _valid()
+	c.charge_move_deadzone = 1.0
+	_assert_invalid(c, "charge_move_deadzone")
+
+
+func test_validate_rejects_up_threshold_out_of_range() -> void:
+	var c := _valid()
+	c.level_up_up_threshold = 0.0
+	_assert_invalid(c, "level_up_up_threshold")
+
+
 # --- Catalog registration + shipped resource --------------------------------
 
 func test_catalog_registers_combat_loop_key() -> void:
@@ -156,3 +170,5 @@ func test_shipped_tres_validates_and_carries_defaults() -> void:
 	assert_almost_eq(cfg.charge_rate_per_sec, 20.0, 0.001)
 	assert_almost_eq(cfg.full_hold_sec, 5.0, 0.001)
 	assert_eq(cfg.max_level, 3)
+	assert_almost_eq(cfg.charge_move_deadzone, 0.2, 0.001)
+	assert_almost_eq(cfg.level_up_up_threshold, 0.5, 0.001)

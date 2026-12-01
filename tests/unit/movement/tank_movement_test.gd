@@ -26,6 +26,24 @@ func _tank() -> Tank:
 	return t
 
 
+func test_combat_loop_suppression_zeroes_move_input():
+	var t := _tank()
+	var loop := CombatLoop.new()
+	t.combat_loop = loop
+	assert_eq(t._effective_move(Vector2.RIGHT), Vector2.RIGHT,
+		"no suppression → movement passes through")
+	# Start charging (stationary + held key).
+	loop.update(1.0, true, Vector2.ZERO, 0.0)
+	assert_true(loop.is_charging())
+	assert_eq(t._effective_move(Vector2.RIGHT), Vector2.ZERO,
+		"charging → movement input suppressed")
+	# Release the charge key.
+	loop.update(1.0, false, Vector2.ZERO, 0.0)
+	assert_eq(t._effective_move(Vector2.RIGHT), Vector2.RIGHT)
+	t.combat_loop = null
+	loop.free()
+
+
 func test_no_input_decelerates_to_stop():
 	var t := _tank()
 	t.velocity = Vector2(200.0, 0.0)

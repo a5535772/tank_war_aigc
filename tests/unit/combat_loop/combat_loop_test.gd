@@ -14,6 +14,7 @@ const CombatLoopConfigScript := preload("res://src/gameplay/combat_loop/combat_l
 
 const NO_MOVE := Vector2.ZERO
 const UP := Vector2(0.0, -1.0)
+const RIGHT := Vector2(1.0, 0.0)
 
 var _loop: CombatLoop
 
@@ -72,6 +73,35 @@ func test_charge_requires_no_move_input_and_low_speed() -> void:
 		"GDD §3.1: charging needs stillness in both input and velocity")
 
 
+func test_charging_latches_and_ignores_move_input() -> void:
+	# Charge starts while stationary; once latched, movement input must NOT
+	# break it (the Tank suppresses movement while is_input_suppressed()).
+	_step(1.0, true, NO_MOVE)
+	assert_true(_loop.is_charging())
+	assert_true(_loop.is_input_suppressed())
+	_step(1.0, true, RIGHT)
+	assert_true(_loop.is_charging(), "movement input is ignored while charging")
+	assert_almost_eq(_loop.get_energy_percent(), 40.0, 0.001)
+	# Release the key: charging and suppression end.
+	_step(1.0, false, NO_MOVE)
+	assert_false(_loop.is_charging())
+	assert_false(_loop.is_input_suppressed())
+
+
+func test_external_displacement_breaks_the_charge() -> void:
+	_step(1.0, true, NO_MOVE)
+	assert_true(_loop.is_charging())
+	_step(0.1, true, NO_MOVE, 500.0)
+	assert_false(_loop.is_charging(), "knockback speed breaks the stationary charge")
+
+
+func test_action_lock_suppresses_input() -> void:
+	_fill_bar()
+	_step(1.0 / 60.0, true, UP)
+	assert_true(_loop.is_action_locked())
+	assert_true(_loop.is_input_suppressed(), "level-up lock blocks move/fire/Duang")
+
+
 func test_charge_rate_and_stationary_threshold_come_from_config() -> void:
 	# Arrange: a non-default config must change both numbers (AC-26 style).
 	var cfg := CombatLoopConfigScript.new()
@@ -82,6 +112,36 @@ func test_charge_rate_and_stationary_threshold_come_from_config() -> void:
 	_step(1.0, true, NO_MOVE, 50.0)
 	# Assert
 	assert_almost_eq(_loop.get_energy_percent(), 40.0, 0.001)
+
+
+func test_move_deadzone_knob_controls_charge_gating() -> void:
+	# Arrange: a gentle stick nudge (0.1) is normally "no movement input".
+	var nudge := Vector2(0.1, 0.0)
+	var cfg := CombatLoopConfigScript.new()
+	cfg.charge_move_deadzone = 0.05
+	_loop.test_set_config(cfg)
+	# Act / Assert: above the tight deadzone → counts as moving → no charge.
+	_step(1.0, true, nudge)
+	assert_almost_eq(_loop.get_energy_percent(), 0.0, 0.001)
+	# Widening the deadzone flips the SAME input to stationary.
+	cfg.charge_move_deadzone = 0.3
+	_step(1.0, true, nudge)
+	assert_almost_eq(_loop.get_energy_percent(), 20.0, 0.001)
+
+
+func test_up_threshold_knob_controls_level_up_combo() -> void:
+	# Arrange: a shallow diagonal (y = -0.31) misses the default 0.5 threshold.
+	var shallow := Vector2(0.95, -0.31)
+	_loop.notify_star_pickup()
+	_step(1.0 / 60.0, true, shallow)
+	assert_eq(_loop.get_level(), 0, "default threshold ignores the shallow push")
+	# Act: lowering the knob makes the same push count as "up".
+	var cfg := CombatLoopConfigScript.new()
+	cfg.level_up_up_threshold = 0.3
+	_loop.test_set_config(cfg)
+	_step(1.0 / 60.0, true, shallow)
+	# Assert
+	assert_eq(_loop.get_level(), 1, "lowered up threshold accepts the shallow push")
 
 
 func test_five_seconds_of_charge_fills_and_enters_holding() -> void:
@@ -166,9 +226,11 @@ func test_level_up_needs_a_full_bar() -> void:
 	_step(2.0, true)
 	# Act
 	_step(1.0 / 60.0, true, UP)
-	# Assert
+	# Assert: the charge latches while Q is held, so pressing UP does not stop
+	# it — the bar keeps filling but cannot level up below 100 %.
 	assert_eq(_loop.get_level(), 0)
-	assert_almost_eq(_loop.get_energy_percent(), 40.0, 0.01)
+	assert_almost_eq(_loop.get_energy_percent(),
+		40.0 + _config().charge_rate_per_sec / 60.0, 0.01)
 
 
 func test_level_up_at_max_level_is_inert_and_keeps_the_bar() -> void:

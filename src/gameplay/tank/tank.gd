@@ -28,6 +28,11 @@ var dash_cooldown_ratio: float = 0.0
 # Which player slot this tank reads input for.
 @export var player_slot: int = 0
 
+## Combat Loop v2 driver (Sprint-02). Assigned by Arena after spawning the
+## loop; while it reports suppressed input (charging / level-up action lock)
+## the tank ignores movement input. Aim is still read.
+var combat_loop: CombatLoop = null
+
 # --- Internal ---
 var _config: TankMovementConfig = null
 var _external_force: Vector2 = Vector2.ZERO
@@ -58,13 +63,22 @@ func get_turret_pivot() -> Node2D:
 	return _turret
 
 
+## Movement input after the combat-loop suppression gate: charging and the
+## level-up action lock forbid moving (GDD §3.1). Aim still passes through.
+func _effective_move(move_input: Vector2) -> Vector2:
+	if combat_loop != null and combat_loop.is_input_suppressed():
+		return Vector2.ZERO
+	return move_input
+
+
 func _physics_process(delta: float) -> void:
 	var aim_dir: Vector2 = turret_dir
 	# Resolve aim from the input frame (mouse aim in world space).
 	var frame: PlayerInputFrame = InputReader.get_frame(player_slot)
 	if frame != null and frame.has_aim:
 		aim_dir = frame.aim_direction
-	step_movement(frame.move if frame != null else Vector2.ZERO, aim_dir, delta)
+	step_movement(_effective_move(frame.move if frame != null else Vector2.ZERO),
+		aim_dir, delta)
 	integrate_external_forces(delta)
 
 	move_and_slide()

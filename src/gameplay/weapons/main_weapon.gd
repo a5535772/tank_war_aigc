@@ -57,8 +57,17 @@ func _physics_process(delta: float) -> void:
 	if frame == null:
 		return
 	var fire_btn: ButtonState = frame.buttons.get(InputReader.ACT_FIRE, null)
-	if fire_btn != null and fire_btn.pressed:
+	if fire_btn != null and fire_btn.pressed and not _input_suppressed():
 		_try_fire(frame.aim_direction if frame.has_aim else _tank_forward())
+
+
+## Combat Loop v2 (GDD §3.1): charging and the level-up action lock forbid
+## firing. The loop lives on the Tank; unit tests without a Tank never suppress.
+func _input_suppressed() -> bool:
+	if _tank is Tank:
+		var loop: CombatLoop = (_tank as Tank).combat_loop
+		return loop != null and loop.is_input_suppressed()
+	return false
 
 
 ## Current ammo (HUD/debug).

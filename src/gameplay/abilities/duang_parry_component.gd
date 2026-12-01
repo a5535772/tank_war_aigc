@@ -112,7 +112,7 @@ func _physics_process(delta: float) -> void:
 	var frame: PlayerInputFrame = InputReader.get_frame(player_slot)
 	if frame != null:
 		var btn: ButtonState = frame.buttons.get(InputReader.ACT_DUANG, null)
-		if btn != null and btn.just_pressed:
+		if btn != null and btn.just_pressed and not _input_suppressed():
 			_try_start_parry()
 
 	# Active window: detect parriable bullets, count down on a miss.
@@ -454,6 +454,13 @@ func _stock_progress() -> float:
 	if _config == null or _config.free_stock_recharge_sec <= 0.0:
 		return 0.0
 	return clamp(_recharge_accum / _config.free_stock_recharge_sec, 0.0, 1.0)
+
+
+## Combat Loop v2 (GDD §3.1): cannot Duang while charging or leveling up.
+func _input_suppressed() -> bool:
+	var tank := get_parent() as Tank
+	return tank != null and tank.combat_loop != null \
+		and tank.combat_loop.is_input_suppressed()
 
 
 func _load_config() -> void:

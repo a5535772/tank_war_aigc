@@ -30,14 +30,6 @@ signal level_up_finished(new_level: int)
 ## source-based API, so it coexists with powerup shields / duang).
 const SOURCE_LEVEL_UP_INVULN := &"combat_levelup"
 
-## Movement input below this magnitude counts as "no movement input" (GDD
-## §3.1 charge condition). Keyboard reports exactly 0 or 1; this guards the
-## analog sticks that arrive with CTRL-02.
-const MOVE_INPUT_DEADZONE := 0.2
-## Up-direction threshold for the W+Q / stick-up level-up combo (GDD §3.2
-## uses 0.6 for stick direction sequences).
-const UP_INPUT_THRESHOLD := 0.5
-
 var _config: CombatLoopConfig
 var _energy: EnergyModel
 var _tank: Node2D = null
@@ -127,6 +119,13 @@ func is_action_locked() -> bool:
 	return _action_lock_remaining > 0.0
 
 
+## True while the tank must ignore movement / fire / Duang input: charging or
+## inside the level-up action lock (GDD §3.1: 不能移动/射击/Duang). Tank,
+## MainWeapon and DuangParryComponent query this each tick.
+func is_input_suppressed() -> bool:
+	return _charging or is_action_locked()
+
+
 func get_action_lock_remaining() -> float:
 	return _action_lock_remaining
 
@@ -144,13 +143,21 @@ func update(delta: float, charge_held: bool, move_input: Vector2, speed: float) 
 		return
 	_tick_action_lock(delta)
 
-	var up_held: bool = move_input.y <= -UP_INPUT_THRESHOLD
+	var up_held: bool = move_input.y <= -_config.level_up_up_threshold
 	var up_edge: bool = up_held and not _up_held_prev
 	_up_held_prev = up_held
 
-	var stationary: bool = move_input.length() <= MOVE_INPUT_DEADZONE \
+	# Start charging requires being stationary; once charging, holding the key
+	# LATCHES it — movement input is ignored (Tank suppresses it), so the player
+	# cannot walk while charging. A strong external displacement (knockback)
+	# breaks the charge because the tank is no longer stationary.
+	var stationary: bool = move_input.length() <= _config.charge_move_deadzone \
 		and speed <= _config.charge_stationary_speed_px
-	_charging = charge_held and stationary and not is_action_locked()
+	if _charging:
+		_charging = charge_held and speed <= _config.charge_stationary_speed_px \
+			and not is_action_locked()
+	else:
+		_charging = charge_held and stationary and not is_action_locked()
 	_energy.tick(delta, _charging)
 
 	if up_edge and charge_held and not is_action_locked():

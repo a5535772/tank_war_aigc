@@ -537,11 +537,13 @@ func _setup_combat_loop() -> void:
 	if cfg != null:
 		_combat_loop.set_config(cfg)
 	_combat_loop.bind_player(_tank, _player_slot)
+	if _tank is Tank:
+		(_tank as Tank).combat_loop = _combat_loop
 
 	_combat_hud = CombatLoopHUD.new()
 	_combat_hud.name = "CombatLoopHUD"
 	add_child(_combat_hud)
-	_combat_hud.set_max_level(cfg.max_level if cfg != null else 3)
+	_combat_hud.set_max_level(_combat_loop.get_config().max_level)
 
 	_combat_loop.energy_changed.connect(_on_combat_energy_changed)
 	_combat_loop.level_up_started.connect(_on_level_up_started)

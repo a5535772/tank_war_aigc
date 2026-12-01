@@ -29,6 +29,12 @@ extends BaseConfig
 ## Movement speed (px/s) at or below which the tank counts as stationary and may
 ## charge (GDD §3.1: "speed < 10 px/s").
 @export_range(0.1, 200.0, 0.5) var charge_stationary_speed_px: float = 10.0
+## Movement-input magnitude at or below which the tank counts as having NO
+## movement input (analog-stick deadzone; keyboard reports exactly 0 or 1).
+@export_range(0.05, 0.9, 0.05) var charge_move_deadzone: float = 0.2
+## Up-direction input magnitude needed to trigger the W+Q / stick-up level-up
+## combo (GDD §3.2 uses 0.6 for stick direction sequences).
+@export_range(0.1, 1.0, 0.05) var level_up_up_threshold: float = 0.5
 
 # --- Skills (GDD §3.3 / §7; authored now, consumed by LOOP-02..04) ------------
 
@@ -66,6 +72,8 @@ func validate() -> Array[String]:
 	_check_range(errors, float(max_level), 2.0, 3.0, "max_level")
 	_check_range(errors, level_up_action_sec, 0.2, 1.5, "level_up_action_sec")
 	_check_range(errors, charge_stationary_speed_px, 0.1, 200.0, "charge_stationary_speed_px")
+	_check_range(errors, charge_move_deadzone, 0.05, 0.9, "charge_move_deadzone")
+	_check_range(errors, level_up_up_threshold, 0.1, 1.0, "level_up_up_threshold")
 
 	_check_range(errors, float(fan_fire_shots), 2.0, 5.0, "fan_fire_shots")
 	_check_range(errors, fan_fire_spread_deg, 10.0, 60.0, "fan_fire_spread_deg")
