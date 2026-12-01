@@ -24,6 +24,8 @@ const PANEL_WIDTH := 600.0
 
 var _feel: TuningScope = null
 var _magazine: TuningScope = null
+## Combat Loop v2 energy knobs (LOOP-01); null when its config is missing.
+var _combat_loop: TuningScope = null
 var _font: SystemFont = null
 
 var _panel: PanelContainer = null
@@ -46,6 +48,7 @@ var _tab_buttons: Dictionary = {}
 ## Values at the moment the panel opened (for 还原).
 var _open_snapshot: Dictionary = {}
 var _open_magazine_snapshot: Dictionary = {}
+var _open_loop_snapshot: Dictionary = {}
 
 
 func _ready() -> void:
@@ -60,6 +63,9 @@ func _ready() -> void:
 	var gun_config := ConfigCatalog.get_typed(&"main_gun", MainGunConfig) as MainGunConfig
 	if gun_config != null:
 		_magazine = TuningScopes.magazine(gun_config)
+	var loop_config := ConfigCatalog.get_typed(&"combat_loop", CombatLoopConfig) as CombatLoopConfig
+	if loop_config != null:
+		_combat_loop = TuningScopes.combat_loop(loop_config)
 	_page_id = _first_page_id()
 	_font = DevUi.cjk_font()
 	_build_ui()
@@ -253,6 +259,8 @@ func _rebuild_list() -> void:
 	var extra: StringName = entry.get("extra_scope", &"")
 	if extra == &"magazine" and _magazine != null:
 		_add_scope_section(_magazine)
+	elif extra == &"combat_loop" and _combat_loop != null:
+		_add_scope_section(_combat_loop)
 
 
 func _build_search_results() -> void:
@@ -488,6 +496,8 @@ func _on_revert_pressed() -> void:
 	_feel.restore(_open_snapshot)
 	if _magazine != null:
 		_magazine.restore(_open_magazine_snapshot)
+	if _combat_loop != null:
+		_combat_loop.restore(_open_loop_snapshot)
 	_rebuild_list()
 	_update_counts()
 	if _status != null:
@@ -498,6 +508,8 @@ func _take_open_snapshot() -> void:
 	_open_snapshot = _feel.snapshot()
 	if _magazine != null:
 		_open_magazine_snapshot = _magazine.snapshot()
+	if _combat_loop != null:
+		_open_loop_snapshot = _combat_loop.snapshot()
 
 
 # ---------------------------------------------------------------------------
@@ -620,6 +632,10 @@ func _count_dirty_in_page(entry: Dictionary) -> int:
 		for knob in _magazine.knobs():
 			if _magazine.is_dirty(String(knob.name)):
 				count += 1
+	if entry.get("extra_scope", &"") == &"combat_loop" and _combat_loop != null:
+		for knob in _combat_loop.knobs():
+			if _combat_loop.is_dirty(String(knob.name)):
+				count += 1
 	return count
 
 
@@ -628,6 +644,8 @@ func _all_errors() -> Array[String]:
 	errors.append_array(_feel.errors())
 	if _magazine != null:
 		errors.append_array(_magazine.errors())
+	if _combat_loop != null:
+		errors.append_array(_combat_loop.errors())
 	return errors
 
 
@@ -656,6 +674,8 @@ func _scopes() -> Array[TuningScope]:
 	var out: Array[TuningScope] = [_feel]
 	if _magazine != null:
 		out.append(_magazine)
+	if _combat_loop != null:
+		out.append(_combat_loop)
 	return out
 
 

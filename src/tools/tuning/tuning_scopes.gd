@@ -15,6 +15,7 @@ extends RefCounted
 
 const FEEL_PATH := "res://config/feel.tres"
 const GUN_PATH := "res://config/main_gun.tres"
+const LOOP_PATH := "res://config/combat_loop.tres"
 
 ## Fields owned by the F3 bench as ephemeral scratch values. The feel scope
 ## excludes them from its rows and scrubs them back to defaults on save, so a
@@ -32,6 +33,15 @@ const BOILING_FIELDS: Array[String] = [
 ## bullet speed stay out on purpose — that panel is for feel, not balance.
 const MAGAZINE_FIELDS: Array[String] = [
 	"ammo_max", "ammo_regen_per_sec", "fire_cooldown",
+]
+
+## LOOP-01 energy knobs shown on F1's 战斗循环 tab. Skill knobs land here when
+## LOOP-02..04 consume them.
+const COMBAT_LOOP_FIELDS: Array[String] = [
+	"charge_rate_per_sec", "duang_bonus_percent", "full_hold_sec",
+	"first_drop_ratio", "decay_rate_per_sec", "max_level",
+	"level_up_action_sec", "charge_stationary_speed_px",
+	"charge_move_deadzone", "level_up_up_threshold",
 ]
 
 ## The star ladder (FEEL-08), rendered as one 4-column table instead of eight
@@ -56,6 +66,8 @@ const PAGES := [
 		"groups": [&"parry", &"hurt", &"impact"], "star": false, "extra_scope": &""},
 	{"id": &"misc", "title": "音高 / 全局 / 弹药",
 		"groups": [&"sfx", &"global"], "star": false, "extra_scope": &"magazine"},
+	{"id": &"loop", "title": "战斗循环",
+		"groups": [], "star": false, "extra_scope": &"combat_loop"},
 ]
 
 
@@ -77,6 +89,13 @@ static func boiling(config: BaseConfig) -> TuningScope:
 static func magazine(config: BaseConfig) -> TuningScope:
 	var scope := TuningScope.new(&"magazine", "主炮弹药", config, GUN_PATH)
 	scope.only = MAGAZINE_FIELDS.duplicate()
+	return scope
+
+
+## Combat Loop v2 energy/level knobs. Persisted to config/combat_loop.tres.
+static func combat_loop(config: BaseConfig) -> TuningScope:
+	var scope := TuningScope.new(&"combat_loop", "战斗循环", config, LOOP_PATH)
+	scope.only = COMBAT_LOOP_FIELDS.duplicate()
 	return scope
 
 

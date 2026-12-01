@@ -137,6 +137,17 @@ const LABELS := {
 	"ammo_max": "弹匣容量",
 	"ammo_regen_per_sec": "每秒回弹数",
 	"fire_cooldown": "连发间隔(秒)",
+	# --- 战斗循环 LOOP-01 (CombatLoopConfig) ---
+	"charge_rate_per_sec": "充能速率(%/秒)",
+	"duang_bonus_percent": "弹反充能(%)",
+	"full_hold_sec": "满槽维持(秒)",
+	"first_drop_ratio": "满槽掉落比例",
+	"decay_rate_per_sec": "衰减速率(%/秒)",
+	"max_level": "等级上限",
+	"level_up_action_sec": "升阶动作时长",
+	"charge_stationary_speed_px": "充能静止速度阈值",
+	"charge_move_deadzone": "充能移动死区",
+	"level_up_up_threshold": "上推判定阈值",
 }
 
 ## Human title for each group, rendered as the panel's section header.
