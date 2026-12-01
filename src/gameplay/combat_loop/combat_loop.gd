@@ -328,7 +328,11 @@ func update(delta: float, charge_held: bool, move_input: Vector2, speed: float,
 			_charging = false
 		if charge_held:
 			_try_cast_overload(aim)
-	if fire_pressed:
+	# A skill may finish on the attack PRESS *or* while the attack is HELD. A
+	# twin-stick player usually holds fire through the whole motion input, so
+	# requiring a fresh press made every combo feel dead (2026-12-01 feedback).
+	# Repeats are gated by the per-skill action lock, not by the press edge.
+	if fire_pressed or fire_held:
 		_try_cast_skill(aim)
 	_emit_state()
 

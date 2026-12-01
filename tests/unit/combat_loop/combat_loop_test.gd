@@ -456,6 +456,34 @@ func test_ring_barrage_requires_lv2_and_fires_eight_shots() -> void:
 	assert_eq(fake.shots.size(), 8, "八方 = 8 发")
 
 
+func test_skill_fires_while_the_attack_is_held() -> void:
+	# 2026-12-01: holding fire through the motion input must still cast. Only
+	# the press edge was accepted before, so combos felt dead for stick players.
+	var fake := _bind_fake_weapon()
+	PowerupDirector.test_set_star_level(1)
+	_loop.notify_star_pickup()
+	# Hold fire the whole time; never release, never re-press.
+	_step(0.1, false, DOWN, 0.0, false, RIGHT, false, true)
+	_step(0.1, false, UP, 0.0, false, RIGHT, false, true)
+	_step(0.05, false, NO_MOVE, 0.0, false, RIGHT, false, true)
+	assert_eq(fake.shots.size(), 3, "held attack finishes the sequence")
+
+
+func test_skill_does_not_refire_every_tick_while_held() -> void:
+	# With the bar full and fire held, a correct sequence must not keep casting
+	# on every tick: the per-skill action lock gates repeats.
+	var fake := _bind_fake_weapon()
+	PowerupDirector.test_set_star_level(1)
+	_loop.notify_star_pickup()
+	_step(0.1, false, DOWN, 0.0, false, RIGHT, false, true)
+	_step(0.1, false, UP, 0.0, false, RIGHT, false, true)
+	assert_eq(fake.shots.size(), 3)
+	# Held fire, but the sequence is stale/consumed: no further casts.
+	for i in range(0, 10):
+		_step(0.02, false, NO_MOVE, 0.0, false, RIGHT, false, true)
+	assert_eq(fake.shots.size(), 3, "no repeat casts from the same sequence")
+
+
 func test_skill_requires_a_full_bar() -> void:
 	var fake := _bind_fake_weapon()
 	PowerupDirector.test_set_star_level(2)
