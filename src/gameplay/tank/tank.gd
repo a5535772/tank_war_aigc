@@ -33,6 +33,13 @@ var dash_cooldown_ratio: float = 0.0
 ## the tank ignores movement input. Aim is still read.
 var combat_loop: CombatLoop = null
 
+## Presentation lock (疾影 LOOP-02 演出). While non-zero the chassis and turret
+## hold this world direction and ignore both the input aim and the travel
+## heading, so a scripted flash beat reads as "aiming at the target from that
+## diagonal" instead of "teleported sideways". Set by CombatLoop per beat;
+## cleared when the performance ends.
+var aim_override: Vector2 = Vector2.ZERO
+
 # --- Internal ---
 var _config: TankMovementConfig = null
 var _external_force: Vector2 = Vector2.ZERO
@@ -63,6 +70,44 @@ func get_turret_pivot() -> Node2D:
 	return _turret
 
 
+## Hold the chassis + turret along [param dir] (world space) until
+## [method clear_forced_pose]. Used by 疾影's scripting beats so every flash
+## position reads as a stance aimed at the locked target. Snaps instantly:
+## each beat is already a teleport, so a body-turn tween would lag the pose.
+func set_forced_pose(dir: Vector2) -> void:
+	if dir.length_squared() < 0.0001:
+		return
+	var d: Vector2 = dir.normalized()
+	aim_override = d
+	facing = d
+	if _chassis != null:
+		_chassis.rotation = d.angle()
+	turret_dir = d
+	if _turret != null:
+		_turret.global_rotation = d.angle()
+
+
+## Release the scripted pose; the next physics tick resumes input aim and
+## travel-heading body turn.
+func clear_forced_pose() -> void:
+	aim_override = Vector2.ZERO
+
+
+## Sprites that make up the tank's silhouette (chassis + turret), for scripted
+## afterimages. Deliberately NOT every Sprite2D under the tank: the laser
+## component keeps hidden flare/beam sprites there, and copying those painted
+## blue starbursts along the trail (caught in the 2026-12-01 verification shot).
+func get_ghost_sprites() -> Array[Sprite2D]:
+	var out: Array[Sprite2D] = []
+	for pivot in [_chassis, _turret]:
+		if pivot == null:
+			continue
+		for child in pivot.get_children():
+			if child is Sprite2D:
+				out.append(child as Sprite2D)
+	return out
+
+
 ## Movement input after the combat-loop suppression gate: charging and the
 ## level-up action lock forbid moving (GDD §3.1). Aim still passes through.
 func _effective_move(move_input: Vector2) -> Vector2:
@@ -73,9 +118,13 @@ func _effective_move(move_input: Vector2) -> Vector2:
 
 func _physics_process(delta: float) -> void:
 	var aim_dir: Vector2 = turret_dir
-	# Resolve aim from the input frame (mouse aim in world space).
 	var frame: PlayerInputFrame = InputReader.get_frame(player_slot)
-	if frame != null and frame.has_aim:
+	if aim_override.length_squared() > 0.0001:
+		# Scripted skill beat: the input aim must not drag the barrel off the
+		# locked target while the tank is being teleported around it.
+		aim_dir = aim_override
+	elif frame != null and frame.has_aim:
+		# Resolve aim from the input frame (mouse aim in world space).
 		aim_dir = frame.aim_direction
 	step_movement(_effective_move(frame.move if frame != null else Vector2.ZERO),
 		aim_dir, delta)
@@ -124,8 +173,11 @@ func step_movement(move_input: Vector2, aim_dir: Vector2, delta: float) -> void:
 			current_state = MovementState.IDLE if velocity.length() < 1.0 else MovementState.NORMAL
 
 	# Chassis turns toward travel heading (not input) — preserves the validated feel.
+	# A scripted pose (疾影) holds the chassis on its own beat; the residual dash
+	# velocity must not spin it back toward the travel heading.
 	var chassis_rot: float = _chassis.rotation if _chassis != null else facing.angle()
-	if velocity.length() > _config.body_turn_min_speed:
+	if aim_override.length_squared() <= 0.0001 \
+			and velocity.length() > _config.body_turn_min_speed:
 		var target_heading: float = velocity.angle()
 		chassis_rot = lerp_angle(chassis_rot, target_heading,
 			clamp(_config.body_turn_rate * delta, 0.0, 1.0))
@@ -187,6 +239,7 @@ func _test_reset() -> void:
 	_external_timer = 0.0
 	facing = Vector2.RIGHT
 	turret_dir = Vector2.RIGHT
+	aim_override = Vector2.ZERO
 	drift_intensity = 0.0
 	speed = 0.0
 	current_state = MovementState.IDLE

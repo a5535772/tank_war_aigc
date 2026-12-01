@@ -32,6 +32,17 @@ const TIER_NONE := -1
 ## effects past the tuned tables.
 const MAX_STAR_LEVEL := 3
 
+## 疾影 art (LOOP-02), all from the shared art pools:
+## - blink_shot.png is Kenney Top-down Tanks Redux shotOrange (CC0), copied
+##   from leo_files/ source packs into assets/art/vfx at import time.
+## - The bullet and muzzle-flare textures are the ones the laser already uses.
+const TEX_BLINK_SHOT := preload("res://assets/art/vfx/blink_shot.png")
+const TEX_BLINK_BULLET := preload("res://assets/art/weapons/bulletBlue1.png")
+const TEX_BLINK_FLARE := preload("res://assets/art/vfx/laser_muzzle_flare.png")
+## Kenney's shot art points up (-Y) at rotation 0, so align it with aim by
+## adding a quarter turn.
+const BLINK_SHOT_ANGLE_OFFSET := PI * 0.5
+
 var _config: FeelConfig = null
 
 # Active tier window. Wall clock, not scaled time: a FULL_FREEZE stops
@@ -50,6 +61,8 @@ var _sink: Callable = Callable()
 var _anchor: Node2D = null
 # Reusable buffer for sprite collection (no per-hit allocation).
 var _sprite_buf: Array[CanvasItem] = []
+# Sprite2D-only buffer for 疾影 ghost copies (world-space Sprite2D snapshots).
+var _ghost_buf: Array[Sprite2D] = []
 
 # Strong refs to live bullet trails, effect -> release-at ms. See
 # `_trail_hold_ms()` for why these are needed at all.
@@ -296,6 +309,131 @@ func impact(pos: Vector2, normal: Vector2) -> void:
 		dir = Vector2.UP
 	Juicee.hit_spark(anchor, dir, _config.impact_spark_amount,
 		_config.impact_spark_speed, _config.impact_spark_cone)
+
+
+# ---------------------------------------------------------------------------
+# 疾影 Blink Strike performance (LOOP-02)
+#
+# The performance is a 3 s scripted beat owned by CombatLoop; this section only
+# turns its geometry into readable motion. All values come from FeelConfig's
+# blink_* block, and every Juicee call stays inside this adapter (ADR-0021).
+
+## Dash beat (t=0): a string of fading tank copies along the dash path plus an
+## arrival flash on the real tank at [param end]. The copies are plain Sprite2D
+## snapshots because the tank teleports (JuiceeAfterimageEffect needs continuous
+## motion, which a scripted teleport never produces).
+func blink_dash(tank: Node2D, start: Vector2, end: Vector2) -> void:
+	if _emit(&"blink_dash", [tank, start, end]):
+		return
+	if not is_instance_valid(tank):
+		return
+	var count: int = maxi(2, _config.blink_ghost_count)
+	for i in range(count - 1):
+		var t: float = float(i) / float(count - 1)
+		_spawn_tank_ghost(tank, start.lerp(end, t))
+	_flash_sprites(tank, Color(0.80, 0.94, 1.0, 1.0), 0.12)
+
+
+## One flash-shot beat (steps 1-3): ghost at the departure point, arrival
+## flash, muzzle flare, and a bullet visual that flies to [param target] and
+## lands with a spark + target flash. No damage here — CombatLoop settles all
+## four segments at the end of the performance (GDD §3.3).
+func blink_shot(tank: Node2D, target: Node2D, from_pos: Vector2,
+		to_pos: Vector2) -> void:
+	if _emit(&"blink_shot", [tank, target, from_pos, to_pos]):
+		return
+	if not is_instance_valid(tank):
+		return
+	_spawn_tank_ghost(tank, from_pos)
+	_flash_sprites(tank, Color(0.80, 0.94, 1.0, 1.0), 0.10)
+	if not is_instance_valid(target):
+		return
+	var dir: Vector2 = target.global_position - to_pos
+	if dir.length_squared() < 0.001:
+		return
+	dir = dir.normalized()
+	var muzzle := _muzzle_point(tank, dir)
+	_spawn_flare(muzzle, _config.blink_shot_flare_sec)
+	_spawn_shot_visual(muzzle, target, dir)
+
+
+## Charge beat (step 4, back beside the target): the muzzle flare swells for
+## [member FeelConfig.blink_charge_sec] and the target gets a short highlight.
+## Returns that duration so the Arena can schedule the finisher without
+## reaching into Feel's config.
+func blink_charge(tank: Node2D, target: Node2D) -> float:
+	var duration: float = maxf(0.05, _config.blink_charge_sec)
+	if _emit(&"blink_charge", [tank, target]):
+		return duration
+	if not is_instance_valid(tank) or not is_instance_valid(target):
+		return duration
+	var dir: Vector2 = target.global_position - tank.global_position
+	if dir.length_squared() < 0.001:
+		return duration
+	dir = dir.normalized()
+	_spawn_charge_flare(_muzzle_point(tank, dir), duration)
+	_flash_sprites(target, Color(0.70, 0.90, 1.0, 1.0), 0.20)
+	return duration
+
+
+## Finisher blast (scheduled by the Arena after the charge): a scaled-up
+## shotOrange at the muzzle, aimed at the target. No beam and no blast at the
+## target — the target reacts at the settlement instead (user decision
+## 2026-12-01).
+func blink_finisher(tank: Node2D, target: Node2D) -> void:
+	if _emit(&"blink_finisher", [tank, target]):
+		return
+	if not is_instance_valid(tank):
+		return
+	var dir: Vector2 = tank.turret_dir
+	if is_instance_valid(target):
+		dir = target.global_position - tank.global_position
+	if dir.length_squared() < 0.001:
+		dir = Vector2.RIGHT
+	dir = dir.normalized()
+	var scene := _scene_root()
+	if scene == null:
+		return
+	var blast := Sprite2D.new()
+	blast.name = "FeelBlinkFinisher"
+	blast.texture = TEX_BLINK_SHOT
+	blast.rotation = dir.angle() + BLINK_SHOT_ANGLE_OFFSET
+	blast.z_index = 20
+	scene.add_child(blast)
+	blast.global_position = _muzzle_point(tank, dir)
+	var scale_to: float = maxf(1.0, _config.blink_finisher_scale)
+	var life: float = maxf(0.05, _config.blink_finisher_sec)
+	var tween := create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(blast, "scale", Vector2(scale_to, scale_to), life * 0.45)
+	tween.tween_property(blast, "modulate:a", 0.0, life)
+	tween.chain().tween_callback(func() -> void:
+		if is_instance_valid(blast):
+			blast.queue_free())
+	Juicee.shake_camera(self, _config.blink_finisher_shake_intensity,
+		_config.hit_shake_duration, _config.hit_shake_frequency)
+
+
+## Settlement beat (t=3.0): one strong hit reaction when all four damage
+## segments land at once. The Arena calls this instead of the per-hit Feel
+## path so four same-frame hits do not stack four shakes / four flashes.
+func blink_settle(target: Node2D, dir: Vector2) -> void:
+	# Sink captures the intent but must not skip the time channel, same rule as
+	# hit(): the hit-stop wiring stays testable without spawning Juicee.
+	var sunk := _emit(&"blink_settle", [target, dir])
+	if not sunk:
+		if is_instance_valid(target):
+			var d: Vector2 = dir
+			if d.length_squared() < 0.001:
+				d = Vector2.RIGHT
+			d = d.normalized()
+			Juicee.hit_spark(target, d, _config.blink_settle_spark_amount,
+				_config.hit_spark_speed, _config.hit_spark_cone)
+			_flash_sprites(target, _config.hit_weakpoint_flash_color,
+				_config.hit_flash_duration)
+			Juicee.shake_camera(self, _config.blink_settle_shake_intensity,
+				_config.hit_shake_duration, _config.hit_shake_frequency)
+	slow(_config.blink_settle_stop_ms, Tier.GLOBAL_SLOW)
 
 
 # ---------------------------------------------------------------------------
@@ -666,6 +804,169 @@ func _anchor_at(pos: Vector2) -> Node2D:
 	return _anchor
 
 
+# --- 疾影 performance internals ----------------------------------------------
+
+## Current scene root (world-space parent for the transient sprites below).
+func _scene_root() -> Node:
+	var tree := get_tree()
+	if tree == null:
+		return null
+	return tree.current_scene
+
+
+## Barrel-tip world position for scripted shots.
+func _muzzle_point(tank: Node2D, dir: Vector2) -> Vector2:
+	var origin: Vector2 = tank.global_position
+	if tank.has_method("get_turret_pivot"):
+		var pivot := tank.get_turret_pivot() as Node2D
+		if pivot != null and is_instance_valid(pivot):
+			origin = pivot.global_position
+	return origin + dir * _config.blink_muzzle_offset_px
+
+
+## One fading copy of the tank's sprites at [param pos]. Copies the Sprite2D
+## children's world transforms, so the barrel's current angle is preserved.
+func _spawn_tank_ghost(tank: Node2D, pos: Vector2) -> void:
+	var scene := _scene_root()
+	if scene == null or not is_instance_valid(tank):
+		return
+	_ghost_buf.clear()
+	if tank.has_method("get_ghost_sprites"):
+		# Tank returns only chassis/turret sprites; generic Node2D fallbacks get
+		# every Sprite2D (tests / stand-ins).
+		for sprite in tank.call("get_ghost_sprites"):
+			if sprite is Sprite2D:
+				_ghost_buf.append(sprite as Sprite2D)
+	else:
+		_collect_sprite2d(tank, _ghost_buf)
+	if _ghost_buf.is_empty():
+		return
+	var offset: Vector2 = pos - tank.global_position
+	var ghosts: Array[Node2D] = []
+	var tint: Color = _config.blink_ghost_color
+	var alpha: float = _config.blink_ghost_alpha
+	for src in _ghost_buf:
+		if not is_instance_valid(src) or src.texture == null:
+			continue
+		var ghost := Sprite2D.new()
+		ghost.texture = src.texture
+		ghost.centered = src.centered
+		ghost.offset = src.offset
+		ghost.flip_h = src.flip_h
+		ghost.flip_v = src.flip_v
+		ghost.region_enabled = src.region_enabled
+		ghost.region_rect = src.region_rect
+		ghost.z_index = src.z_index
+		ghost.rotation = src.global_rotation
+		ghost.scale = src.global_scale
+		ghost.modulate = Color(tint.r, tint.g, tint.b, alpha)
+		scene.add_child(ghost)
+		ghost.global_position = src.global_position + offset
+		ghosts.append(ghost)
+	_ghost_buf.clear()
+	if ghosts.is_empty():
+		return
+	var life: float = maxf(0.05, _config.blink_ghost_lifetime_sec)
+	var tween := create_tween()
+	tween.set_parallel(true)
+	for g in ghosts:
+		tween.tween_property(g, "modulate:a", 0.0, life)
+	tween.chain().tween_callback(func() -> void:
+		for g in ghosts:
+			if is_instance_valid(g):
+				g.queue_free())
+
+
+## Short-lived muzzle flare at [param pos] (the laser's flare texture).
+func _spawn_flare(pos: Vector2, duration: float) -> void:
+	var scene := _scene_root()
+	if scene == null:
+		return
+	var flare := Sprite2D.new()
+	flare.name = "FeelBlinkFlare"
+	flare.texture = TEX_BLINK_FLARE
+	flare.z_index = 12
+	scene.add_child(flare)
+	flare.global_position = pos
+	var base: float = maxf(0.05, _config.blink_flare_scale)
+	var reach: float = base * 1.6
+	flare.scale = Vector2(base, base)
+	var life: float = maxf(0.05, duration)
+	var tween := create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(flare, "scale", Vector2(reach, reach), life)
+	tween.tween_property(flare, "modulate:a", 0.0, life)
+	tween.chain().tween_callback(func() -> void:
+		if is_instance_valid(flare):
+			flare.queue_free())
+
+
+## Swelling flare that holds through the charge window, then snaps out.
+func _spawn_charge_flare(pos: Vector2, duration: float) -> void:
+	var scene := _scene_root()
+	if scene == null:
+		return
+	var flare := Sprite2D.new()
+	flare.name = "FeelBlinkChargeFlare"
+	flare.texture = TEX_BLINK_FLARE
+	flare.z_index = 12
+	scene.add_child(flare)
+	flare.global_position = pos
+	var base: float = maxf(0.05, _config.blink_flare_scale) * 1.2
+	var reach: float = maxf(0.05, _config.blink_flare_scale) * 2.0
+	flare.scale = Vector2(base, base)
+	var life: float = maxf(0.05, duration)
+	var tween := create_tween()
+	tween.tween_property(flare, "scale", Vector2(reach, reach), life * 0.8)
+	tween.tween_interval(life * 0.1)
+	tween.tween_property(flare, "modulate:a", 0.0, life * 0.1)
+	tween.tween_callback(func() -> void:
+		if is_instance_valid(flare):
+			flare.queue_free())
+
+
+## Bullet visual flying from [param muzzle] to [param target]; lands with a
+## spark + target flash, but deals no damage (settlement is at t=3.0).
+func _spawn_shot_visual(muzzle: Vector2, target: Node2D, dir: Vector2) -> void:
+	var scene := _scene_root()
+	if scene == null:
+		return
+	var shot := Sprite2D.new()
+	shot.name = "FeelBlinkShot"
+	shot.texture = TEX_BLINK_BULLET
+	shot.rotation = dir.angle()
+	shot.z_index = 10
+	scene.add_child(shot)
+	shot.global_position = muzzle
+	var travel: float = maxf(0.01, _config.blink_shot_travel_sec)
+	var target_id: int = target.get_instance_id()
+	var landing: Vector2 = target.global_position
+	var tween := create_tween()
+	tween.tween_property(shot, "global_position", landing, travel)
+	tween.tween_callback(func() -> void:
+		if is_instance_valid(shot):
+			shot.queue_free()
+		_blink_shot_landing(target_id, dir))
+
+
+## A scripted shot connects: directional spark + short flash. No damage, no
+## shake — three of these play before the single settlement beat.
+func _blink_shot_landing(target_id: int, dir: Vector2) -> void:
+	var target := instance_from_id(target_id) as Node2D
+	if target == null or not is_instance_valid(target):
+		return
+	Juicee.hit_spark(target, dir, _config.blink_shot_spark_amount,
+		_config.hit_spark_speed, _config.hit_spark_cone)
+	_flash_sprites(target, _config.hit_flash_color, 0.12)
+
+
+func _collect_sprite2d(node: Node, out: Array[Sprite2D]) -> void:
+	if node is Sprite2D:
+		out.append(node as Sprite2D)
+	for child in node.get_children():
+		_collect_sprite2d(child, out)
+
+
 func _flash_sprites(node: Node, color: Color, duration: float) -> void:
 	if not is_instance_valid(node):
 		return
@@ -717,6 +1018,7 @@ func _test_reset() -> void:
 	_clock = func() -> int: return Time.get_ticks_msec()
 	_anchor = null
 	_sprite_buf.clear()
+	_ghost_buf.clear()
 	_trail_keepers.clear()
 	_wobble_targets.clear()
 	_heat = 0.0

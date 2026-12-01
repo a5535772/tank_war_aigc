@@ -181,6 +181,43 @@ extends BaseConfig
 ## Camera shake frequency in Hz on a successful Duang.
 @export_range(5.0, 60.0, 1.0) var parry_shake_frequency: float = 18.0
 
+# --- 疾影 Blink Strike performance (LOOP-02) ---
+## Fading tank copies painted along the dash (count includes the landing pose).
+## Presentation only: the dash distance/timing stay in CombatLoopConfig.
+@export_range(2, 8, 1) var blink_ghost_count: int = 5
+## Seconds each dash ghost takes to fade out.
+@export_range(0.15, 0.6, 0.01) var blink_ghost_lifetime_sec: float = 0.35
+## Starting opacity of each ghost (0 = invisible).
+@export_range(0.0, 1.0, 0.05) var blink_ghost_alpha: float = 0.6
+## Ghost tint. Multiplies the tank sprite, so keep it bright and blue-ish.
+@export var blink_ghost_color: Color = Color(0.62, 0.88, 1.0, 1.0)
+## Distance from the turret pivot to the barrel tip, where the muzzle flare sits.
+@export_range(20.0, 70.0, 1.0) var blink_muzzle_offset_px: float = 40.0
+## Base scale of the muzzle flare (laser_muzzle_flare is 64 px at 1.0).
+## Kept small: at 1.0+ the blue ring swelled over the tank and hid the shot.
+@export_range(0.2, 1.0, 0.05) var blink_flare_scale: float = 0.45
+## Seconds a scripted shot's visual travels from the muzzle to the target.
+@export_range(0.05, 0.3, 0.01) var blink_shot_travel_sec: float = 0.12
+## Seconds the muzzle flare lives on each scripted shot.
+@export_range(0.05, 0.3, 0.01) var blink_shot_flare_sec: float = 0.14
+## Spark count on the target when a scripted shot visually lands (no damage yet).
+@export_range(0, 16, 1) var blink_shot_spark_amount: int = 5
+## Charge window after the return flash: the muzzle flare swells for this long
+## before the finisher blast.
+@export_range(0.2, 1.0, 0.05) var blink_charge_sec: float = 0.5
+## Finisher blast scale (shotOrange is 16x28 px at 1.0).
+@export_range(2.0, 8.0, 0.1) var blink_finisher_scale: float = 4.5
+## Finisher blast lifetime in seconds.
+@export_range(0.1, 0.4, 0.01) var blink_finisher_sec: float = 0.22
+## Camera shake intensity in px on the finisher blast.
+@export_range(0.0, 20.0, 0.5) var blink_finisher_shake_intensity: float = 8.0
+## Spark count on the target when the four damage segments settle.
+@export_range(0, 24, 1) var blink_settle_spark_amount: int = 12
+## Camera shake intensity in px when the settlement lands.
+@export_range(0.0, 24.0, 0.5) var blink_settle_shake_intensity: float = 10.0
+## Global slow requested at the settlement (0 disables).
+@export_range(0, 300, 1) var blink_settle_stop_ms: int = 150
+
 # --- Player hurt T3 (FEEL-06 screen tint lives in Arena for now) ---
 ## Camera shake intensity in px when the player takes damage.
 @export_range(0.0, 20.0, 0.5) var hurt_shake_intensity: float = 8.0
@@ -280,6 +317,23 @@ func validate() -> Array[String]:
 		errors.append("kill duck db must be <= 0 and duration > 0")
 	if parry_burst_amount < 0 or parry_shake_duration < 0.0:
 		errors.append("parry values must be >= 0")
+	if blink_ghost_count < 0 or blink_ghost_lifetime_sec <= 0.0:
+		errors.append("blink ghost values must be >= 0 and lifetime > 0")
+	if blink_ghost_alpha < 0.0 or blink_ghost_alpha > 1.0:
+		errors.append("blink_ghost_alpha must be within 0..1")
+	if blink_muzzle_offset_px < 0.0 or blink_shot_travel_sec <= 0.0 \
+			or blink_shot_flare_sec < 0.0 or blink_shot_spark_amount < 0:
+		errors.append("blink shot values invalid")
+	if blink_flare_scale < 0.0:
+		errors.append("blink_flare_scale must be >= 0")
+	if blink_charge_sec < 0.0 or blink_finisher_sec <= 0.0 \
+			or blink_finisher_scale < 1.0:
+		errors.append("blink finisher values invalid")
+	if blink_finisher_shake_intensity < 0.0 \
+			or blink_settle_shake_intensity < 0.0 or blink_settle_stop_ms < 0:
+		errors.append("blink shake/stop values must be >= 0")
+	if blink_settle_spark_amount < 0:
+		errors.append("blink_settle_spark_amount must be >= 0")
 	if hurt_shake_duration < 0.0 or hurt_flash_duration < 0.0:
 		errors.append("hurt values must be >= 0")
 	if impact_spark_amount < 0 or impact_spark_speed < 0.0:

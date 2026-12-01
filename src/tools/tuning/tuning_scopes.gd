@@ -42,6 +42,15 @@ const COMBAT_LOOP_FIELDS: Array[String] = [
 	"first_drop_ratio", "decay_rate_per_sec", "max_level",
 	"level_up_action_sec", "charge_stationary_speed_px",
 	"charge_move_deadzone", "level_up_up_threshold",
+	"fan_fire_shots", "fan_fire_spread_deg", "fan_fire_cast_sec",
+	"ring_barrage_shots", "ring_barrage_range_px", "ring_barrage_cast_sec",
+	"skill_seq_threshold", "skill_seq_window_sec", "skill_seq_buffer_sec",
+	"skill_damage_mult",
+	"blink_strike_distance_px", "blink_strike_duration_sec", "blink_strike_hits",
+	"blink_strike_stop_px", "blink_strike_dash_sec",
+	"blink_flash_side_offset_px", "blink_flash_up_offset_px",
+	"overload_duration_sec", "overload_wave_interval_sec",
+	"overload_wave_range_px", "overload_wave_hit_radius_px",
 ]
 
 ## The star ladder (FEEL-08), rendered as one 4-column table instead of eight
@@ -60,6 +69,8 @@ const PAGES := [
 		"groups": [&"fire", &"trail"], "star": true, "extra_scope": &""},
 	{"id": &"hit", "title": "命中",
 		"groups": [&"hit"], "star": false, "extra_scope": &""},
+	{"id": &"blink", "title": "疾影 / 演出",
+		"groups": [&"blink"], "star": false, "extra_scope": &""},
 	{"id": &"kill", "title": "击毁",
 		"groups": [&"kill"], "star": false, "extra_scope": &""},
 	{"id": &"touch", "title": "弹反 / 受伤 / 擦碰",

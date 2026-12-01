@@ -161,14 +161,15 @@ func test_catalog_registers_combat_loop_key() -> void:
 	assert_true(cfg is CombatLoopConfigScript, "combat_loop must load as CombatLoopConfig")
 
 
-func test_shipped_tres_validates_and_carries_defaults() -> void:
+func test_shipped_tres_validates() -> void:
+	# The shipped file is the playtest-tuned one (values change as we tune),
+	# so this guards validity and invariants — never specific tuned numbers.
 	assert_true(ResourceLoader.exists(TRES_PATH), "config/combat_loop.tres must exist")
 	var cfg := load(TRES_PATH) as CombatLoopConfigScript
 	assert_not_null(cfg)
 	assert_eq(cfg.version, 1)
 	assert_eq(cfg.validate().size(), 0, "shipped combat_loop.tres must validate")
-	assert_almost_eq(cfg.charge_rate_per_sec, 20.0, 0.001)
-	assert_almost_eq(cfg.full_hold_sec, 5.0, 0.001)
-	assert_eq(cfg.max_level, 3)
-	assert_almost_eq(cfg.charge_move_deadzone, 0.2, 0.001)
-	assert_almost_eq(cfg.level_up_up_threshold, 0.5, 0.001)
+	assert_true(cfg.charge_rate_per_sec > 0.0)
+	assert_true(cfg.full_hold_sec > 0.0)
+	assert_true(cfg.max_level >= 2 and cfg.max_level <= 3)
+	assert_true(cfg.charge_move_deadzone > 0.0)

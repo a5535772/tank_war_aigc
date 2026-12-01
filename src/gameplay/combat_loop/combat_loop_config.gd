@@ -50,9 +50,21 @@ extends BaseConfig
 @export_range(2.0, 4.0, 0.1) var blink_strike_duration_sec: float = 3.0
 ## Number of damage segments (3 shots + 1 laser = 4).
 @export_range(2, 6, 1) var blink_strike_hits: int = 4
+## Distance kept from the target when the dash stops beside it.
+@export_range(10.0, 80.0, 1.0) var blink_strike_stop_px: float = 30.0
+## Dash displacement time (teleport/flash step length).
+@export_range(0.05, 0.5, 0.01) var blink_strike_dash_sec: float = 0.15
+## Flash-step offsets around the target: side (lower-left / lower-right).
+@export_range(20.0, 120.0, 5.0) var blink_flash_side_offset_px: float = 60.0
+## Flash-step offset above the target.
+@export_range(20.0, 140.0, 5.0) var blink_flash_up_offset_px: float = 80.0
 
 @export_range(3.0, 8.0, 0.1) var overload_duration_sec: float = 5.0
 @export_range(0.2, 1.0, 0.05) var overload_wave_interval_sec: float = 0.5
+## Piercing shockwave reach in px (clipped by walls).
+@export_range(100.0, 900.0, 10.0) var overload_wave_range_px: float = 600.0
+## Corridor radius around the wave line that damages enemies.
+@export_range(10.0, 80.0, 1.0) var overload_wave_hit_radius_px: float = 32.0
 
 @export_range(2.0, 5.0, 0.1) var coop_cannon_duration_sec: float = 3.0
 @export_range(0.5, 2.0, 0.05) var coop_cannon_tick_sec: float = 1.0
@@ -60,6 +72,15 @@ extends BaseConfig
 
 ## Skill damage = current effective bullet damage × this multiplier (default 1).
 @export_range(0.5, 2.0, 0.05) var skill_damage_mult: float = 1.0
+
+## Direction magnitude needed to count a stick/key input in a skill sequence.
+@export_range(0.2, 1.0, 0.05) var skill_seq_threshold: float = 0.6
+## Max gap between two sequence inputs (and before the finishing Duang).
+## 0.35 s is the human-feel default (2026-12-01 input probe: 5-step sequences
+## at 0.20-0.25 s/key fail at 0.2, and overlapping keys need the wider window).
+@export_range(0.05, 0.5, 0.01) var skill_seq_window_sec: float = 0.35
+## How long the 8-way direction history is kept for command matching.
+@export_range(0.5, 2.0, 0.1) var skill_seq_buffer_sec: float = 1.2
 
 
 func validate() -> Array[String]:
@@ -86,15 +107,24 @@ func validate() -> Array[String]:
 	_check_range(errors, blink_strike_distance_px, 120.0, 320.0, "blink_strike_distance_px")
 	_check_range(errors, blink_strike_duration_sec, 2.0, 4.0, "blink_strike_duration_sec")
 	_check_range(errors, float(blink_strike_hits), 2.0, 6.0, "blink_strike_hits")
+	_check_range(errors, blink_strike_stop_px, 10.0, 80.0, "blink_strike_stop_px")
+	_check_range(errors, blink_strike_dash_sec, 0.05, 0.5, "blink_strike_dash_sec")
+	_check_range(errors, blink_flash_side_offset_px, 20.0, 120.0, "blink_flash_side_offset_px")
+	_check_range(errors, blink_flash_up_offset_px, 20.0, 140.0, "blink_flash_up_offset_px")
 
 	_check_range(errors, overload_duration_sec, 3.0, 8.0, "overload_duration_sec")
 	_check_range(errors, overload_wave_interval_sec, 0.2, 1.0, "overload_wave_interval_sec")
+	_check_range(errors, overload_wave_range_px, 100.0, 900.0, "overload_wave_range_px")
+	_check_range(errors, overload_wave_hit_radius_px, 10.0, 80.0, "overload_wave_hit_radius_px")
 
 	_check_range(errors, coop_cannon_duration_sec, 2.0, 5.0, "coop_cannon_duration_sec")
 	_check_range(errors, coop_cannon_tick_sec, 0.5, 2.0, "coop_cannon_tick_sec")
 	_check_range(errors, coop_charge_hold_sec, 0.5, 2.0, "coop_charge_hold_sec")
 
 	_check_range(errors, skill_damage_mult, 0.5, 2.0, "skill_damage_mult")
+	_check_range(errors, skill_seq_threshold, 0.2, 1.0, "skill_seq_threshold")
+	_check_range(errors, skill_seq_window_sec, 0.05, 0.5, "skill_seq_window_sec")
+	_check_range(errors, skill_seq_buffer_sec, 0.5, 2.0, "skill_seq_buffer_sec")
 	return errors
 
 

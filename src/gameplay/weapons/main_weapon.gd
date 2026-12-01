@@ -57,7 +57,8 @@ func _physics_process(delta: float) -> void:
 	if frame == null:
 		return
 	var fire_btn: ButtonState = frame.buttons.get(InputReader.ACT_FIRE, null)
-	if fire_btn != null and fire_btn.pressed and not _input_suppressed():
+	if fire_btn != null and fire_btn.pressed and not _input_suppressed() \
+			and not _fire_claimed_by_skill():
 		_try_fire(frame.aim_direction if frame.has_aim else _tank_forward())
 
 
@@ -67,6 +68,14 @@ func _input_suppressed() -> bool:
 	if _tank is Tank:
 		var loop: CombatLoop = (_tank as Tank).combat_loop
 		return loop != null and loop.is_input_suppressed()
+	return false
+
+
+## A skill fired on this attack press; the normal shot must not also fire.
+func _fire_claimed_by_skill() -> bool:
+	if _tank is Tank:
+		var loop: CombatLoop = (_tank as Tank).combat_loop
+		return loop != null and loop.is_fire_claimed_for_skill()
 	return false
 
 
@@ -152,6 +161,37 @@ func _try_fire(aim_dir: Vector2) -> void:
 	# FEEL-07 (ADR-0022 fire channel): speed reads through a short ghost trail.
 	Feel.bullet_trail(bullet, PowerupDirector.get_star_level())
 	fired.emit(dir, muzzle)
+
+
+## Combat Loop v2 skill projectile (GDD §3.3): spawns through the normal Bullet
+## pipeline but consumes NO ammo and bypasses the main-gun cooldown. Lifetime is
+## caller-driven (八方 uses range/speed; 扇火 uses the main gun's lifetime).
+func fire_skill_shot(direction: Vector2, speed: float, lifetime: float,
+		damage: float) -> Bullet:
+	if _tank == null or not is_instance_valid(_tank) or _config == null:
+		return null
+	var tree := get_tree()
+	if tree == null or tree.current_scene == null:
+		return null
+	var dir: Vector2 = direction.normalized() if direction.length_squared() > 0.001 \
+		else Vector2.RIGHT
+	var muzzle: Vector2 = _tank.global_position + dir * _config.muzzle_offset
+	var firer_player_id: int = player_slot
+	if _tank.has_method("get_player_index"):
+		firer_player_id = int(_tank.get_player_index())
+	var bullet: Bullet = BULLET_SCENE.instantiate() as Bullet
+	tree.current_scene.add_child(bullet)
+	bullet.global_position = muzzle
+	bullet.configure(dir, speed, damage, _tank, firer_player_id,
+		CombatEventBus.allocate_action_id(), _config.weapon_type,
+		_config.feedback_profile, false, lifetime)
+	Feel.bullet_trail(bullet, PowerupDirector.get_star_level())
+	return bullet
+
+
+## Main-gun bullet lifetime (扇火 reuses it; GDD §3.3).
+func get_bullet_lifetime() -> float:
+	return _config.bullet_lifetime if _config != null else 1.6
 
 
 func _tank_forward() -> Vector2:

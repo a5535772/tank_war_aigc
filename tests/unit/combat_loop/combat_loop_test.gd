@@ -14,9 +14,40 @@ const CombatLoopConfigScript := preload("res://src/gameplay/combat_loop/combat_l
 
 const NO_MOVE := Vector2.ZERO
 const UP := Vector2(0.0, -1.0)
+const DOWN := Vector2(0.0, 1.0)
+const LEFT := Vector2(-1.0, 0.0)
 const RIGHT := Vector2(1.0, 0.0)
 
+## Records skill projectiles without touching the scene tree.
+class FakeWeapon:
+	extends Node
+	var shots: Array = []
+	var speed: float = 1000.0
+	var damage: float = 20.0
+	var lifetime: float = 1.6
+
+	func fire_skill_shot(direction: Vector2, spd: float, life: float,
+			dmg: float) -> Bullet:
+		shots.append({"dir": direction, "speed": spd, "life": life, "dmg": dmg})
+		return null
+
+	func get_effective_bullet_speed() -> float:
+		return speed
+
+	func get_effective_bullet_damage() -> float:
+		return damage
+
+	func get_bullet_lifetime() -> float:
+		return lifetime
+
+
+## Minimal enemy stand-in: lives in the "enemy" group, no damageable child.
+## 疾影 only needs a position; damage goes to the injected sink in tests.
+class FakeEnemy:
+	extends Node2D
+
 var _loop: CombatLoop
+var _fake: FakeWeapon = null
 
 
 func before_each() -> void:
@@ -33,6 +64,9 @@ func after_each() -> void:
 	if is_instance_valid(_loop):
 		_loop._test_reset()
 		_loop.free()
+	if _fake != null and is_instance_valid(_fake):
+		_fake.free()
+	_fake = null
 	super()
 
 
@@ -44,8 +78,10 @@ func _fill_bar() -> void:
 
 
 func _step(seconds: float, charge_held: bool = false, move: Vector2 = NO_MOVE,
-		speed: float = 0.0) -> void:
-	_loop.update(seconds, charge_held, move, speed)
+		speed: float = 0.0, duang: bool = false, aim: Vector2 = Vector2.RIGHT,
+		fire_pressed: bool = false, fire_held: bool = false) -> void:
+	_loop.update(seconds, charge_held, move, speed, duang, aim,
+		fire_pressed, fire_held)
 
 
 func _config() -> CombatLoopConfig:
@@ -73,19 +109,39 @@ func test_charge_requires_no_move_input_and_low_speed() -> void:
 		"GDD §3.1: charging needs stillness in both input and velocity")
 
 
-func test_charging_latches_and_ignores_move_input() -> void:
-	# Charge starts while stationary; once latched, movement input must NOT
-	# break it (the Tank suppresses movement while is_input_suppressed()).
+func test_combat_loop_runs_before_the_parry_in_physics() -> void:
+	# Regression (buglist/combat-loop/01): _physics_process order is governed by
+	# process_physics_priority, not process_priority. Without this the parry
+	# consumed the skill's finishing Duang first and played a failed parry.
+	assert_eq(_loop.process_physics_priority, -50)
+	assert_eq(_loop.process_priority, -50)
+
+
+func test_charging_is_cancelled_by_movement_not_by_input_lock() -> void:
+	# Charging is a hold-still state, not an input lock (2026-12-01): moving
+	# cancels it but the tank is never suppressed, and gained energy is kept.
 	_step(1.0, true, NO_MOVE)
 	assert_true(_loop.is_charging())
-	assert_true(_loop.is_input_suppressed())
+	assert_false(_loop.is_input_suppressed(), "charging must not freeze input")
 	_step(1.0, true, RIGHT)
-	assert_true(_loop.is_charging(), "movement input is ignored while charging")
-	assert_almost_eq(_loop.get_energy_percent(), 40.0, 0.001)
-	# Release the key: charging and suppression end.
-	_step(1.0, false, NO_MOVE)
-	assert_false(_loop.is_charging())
-	assert_false(_loop.is_input_suppressed())
+	assert_false(_loop.is_charging(), "movement cancels the charge")
+	assert_almost_eq(_loop.get_energy_percent(), 20.0, 0.001,
+		"energy gained before the cancel is kept")
+
+
+func test_charging_is_cancelled_by_held_fire() -> void:
+	_step(1.0, true, NO_MOVE)
+	assert_true(_loop.is_charging())
+	_step(1.0, true, NO_MOVE, 0.0, false, RIGHT, false, true)
+	assert_false(_loop.is_charging(), "holding fire cancels/prevents charging")
+	assert_almost_eq(_loop.get_energy_percent(), 20.0, 0.001)
+
+
+func test_charging_is_cancelled_by_duang() -> void:
+	_step(1.0, true, NO_MOVE)
+	assert_true(_loop.is_charging())
+	_step(1.0, true, NO_MOVE, 0.0, true, RIGHT)
+	assert_false(_loop.is_charging(), "Duang cancels the charge")
 
 
 func test_external_displacement_breaks_the_charge() -> void:
@@ -226,11 +282,10 @@ func test_level_up_needs_a_full_bar() -> void:
 	_step(2.0, true)
 	# Act
 	_step(1.0 / 60.0, true, UP)
-	# Assert: the charge latches while Q is held, so pressing UP does not stop
-	# it — the bar keeps filling but cannot level up below 100 %.
+	# Assert: pressing UP is movement, so it cancels the charge and the bar
+	# stays at 40 % (it cannot level up below 100 %).
 	assert_eq(_loop.get_level(), 0)
-	assert_almost_eq(_loop.get_energy_percent(),
-		40.0 + _config().charge_rate_per_sec / 60.0, 0.01)
+	assert_almost_eq(_loop.get_energy_percent(), 40.0, 0.01)
 
 
 func test_level_up_at_max_level_is_inert_and_keeps_the_bar() -> void:
@@ -345,3 +400,391 @@ func test_update_ignores_non_positive_delta() -> void:
 	# Assert
 	assert_almost_eq(_loop.get_energy_percent(), 0.0, 0.001)
 	assert_signal_emit_count(_loop, "energy_changed", 0)
+
+
+# --- LOOP-02: 扇火 / 八方 -----------------------------------------------------
+
+func _bind_fake_weapon() -> FakeWeapon:
+	var fake := FakeWeapon.new()
+	_fake = fake
+	_loop.test_set_weapon(fake)
+	return fake
+
+
+## Feed [seq] as cardinal direction steps (default 0.1 s apart), then press the
+## finishing Duang.
+func _run_sequence(seq: Array, step_sec: float = 0.1) -> void:
+	for v in seq:
+		_step(step_sec, false, v)
+	# Skills now finish on the ATTACK key (fire), not Duang (2026-12-01).
+	_step(0.05, false, NO_MOVE, 0.0, false, RIGHT, true, true)
+
+
+func test_fan_fire_sequence_casts_three_shots_at_lv1() -> void:
+	var fake := _bind_fake_weapon()
+	PowerupDirector.test_set_star_level(1)
+	_loop.notify_star_pickup()
+	# Act
+	_run_sequence([DOWN, UP])
+	# Assert
+	assert_eq(fake.shots.size(), 3, "扇火 = 3 发")
+	assert_true(_loop.is_full(), "skills do not consume energy")
+	assert_true(_loop.is_fire_claimed_for_skill(), "the finishing attack was consumed")
+	assert_signal_emitted(_loop, "skill_cast_started")
+	assert_almost_eq(_loop.get_skill_lock_remaining(),
+		_config().fan_fire_cast_sec, 0.001)
+
+
+func test_fan_fire_requires_lv1() -> void:
+	var fake := _bind_fake_weapon()
+	PowerupDirector.test_set_star_level(0)
+	_loop.notify_star_pickup()
+	_run_sequence([DOWN, UP])
+	assert_eq(fake.shots.size(), 0, "LV0 has no skills")
+
+
+func test_ring_barrage_requires_lv2_and_fires_eight_shots() -> void:
+	var fake := _bind_fake_weapon()
+	PowerupDirector.test_set_star_level(1)
+	_loop.notify_star_pickup()
+	_run_sequence([LEFT, DOWN, RIGHT, UP])
+	assert_eq(fake.shots.size(), 0, "八方 requires LV2")
+	# Level up and cast again.
+	PowerupDirector.test_set_star_level(2)
+	_loop.notify_star_pickup()
+	_run_sequence([LEFT, DOWN, RIGHT, UP])
+	assert_eq(fake.shots.size(), 8, "八方 = 8 发")
+
+
+func test_skill_requires_a_full_bar() -> void:
+	var fake := _bind_fake_weapon()
+	PowerupDirector.test_set_star_level(2)
+	_step(2.5, true, NO_MOVE)  # 50 %
+	_run_sequence([LEFT, DOWN, RIGHT, UP])
+	assert_eq(fake.shots.size(), 0, "skills need 100 %")
+
+
+func test_diagonal_tokens_stand_in_for_adjacent_cardinals() -> void:
+	# Rolling attempt: L, ↘, ↙? Use the zig-zag with diagonals instead of clean
+	# cardinals — L, L+D, D+R, L, L+D.
+	var fake := _bind_fake_weapon()
+	_spawn_enemy(Vector2(100, 0))
+	PowerupDirector.test_set_star_level(3)
+	_loop.notify_star_pickup()
+	for v in [LEFT, LEFT + DOWN, DOWN + RIGHT, LEFT, DOWN + RIGHT]:
+		_step(0.1, false, v)
+	_step(0.05, false, NO_MOVE, 0.0, false, RIGHT, true, true)
+	assert_true(_loop.is_skill_active(),
+		"diagonal tokens satisfy the adjacent cardinals")
+
+
+func test_extra_direction_tokens_are_skipped() -> void:
+	var fake := _bind_fake_weapon()
+	_spawn_enemy(Vector2(100, 0))
+	PowerupDirector.test_set_star_level(3)
+	_loop.notify_star_pickup()
+	# L, UP, D, UP, R, UP, L, UP, D — the UPs are noise.
+	for v in [LEFT, UP, DOWN, UP, RIGHT, UP, LEFT, UP, RIGHT]:
+		_step(0.08, false, v)
+	_step(0.05, false, NO_MOVE, 0.0, false, RIGHT, true, true)
+	assert_true(_loop.is_skill_active(), "noise tokens are skipped")
+
+
+func test_late_finishing_attack_is_rejected() -> void:
+	var fake := _bind_fake_weapon()
+	PowerupDirector.test_set_star_level(1)
+	_loop.notify_star_pickup()
+	for v in [DOWN, UP]:
+		_step(0.1, false, v)
+	_step(0.5, false, NO_MOVE)
+	_step(0.05, false, NO_MOVE, 0.0, false, RIGHT, true, true)
+	assert_eq(fake.shots.size(), 0,
+		"the attack must land within the window of the last direction")
+
+
+func test_sequence_window_rejects_slow_inputs() -> void:
+	var fake := _bind_fake_weapon()
+	PowerupDirector.test_set_star_level(1)
+	_loop.notify_star_pickup()
+	_run_sequence([DOWN, UP], 0.5)
+	assert_eq(fake.shots.size(), 0, "gaps over the 0.35 s window are not a sequence")
+
+
+func test_skill_lock_is_set_and_expires() -> void:
+	var fake := _bind_fake_weapon()
+	PowerupDirector.test_set_star_level(1)
+	_loop.notify_star_pickup()
+	_run_sequence([DOWN, UP])
+	assert_eq(fake.shots.size(), 3)
+	assert_almost_eq(_loop.get_skill_lock_remaining(),
+		_config().fan_fire_cast_sec, 0.001)
+	# The sequence itself takes longer than the 0.3 s lock, so a second cast is
+	# allowed once the lock has expired (skills are meant to chain).
+	_step(0.5, false, NO_MOVE)
+	assert_eq(_loop.get_skill_lock_remaining(), 0.0)
+	_run_sequence([DOWN, UP])
+	assert_eq(fake.shots.size(), 6, "cast works again after the lock")
+
+
+# --- LOOP-02: 疾影 Blink Strike ----------------------------------------------
+
+func _spawn_enemy(pos: Vector2) -> FakeEnemy:
+	var e := FakeEnemy.new()
+	add_child(e)
+	e.global_position = pos
+	e.add_to_group("enemy")
+	autofree(e)
+	return e
+
+
+func _bind_damage_sink() -> Array:
+	var calls: Array = []
+	_loop.test_set_damage_sink(func(target, hits, damage):
+		calls.append({"target": target, "hits": hits, "damage": damage})
+	)
+	return calls
+
+
+func test_blink_requires_lv3() -> void:
+	var fake := _bind_fake_weapon()
+	PowerupDirector.test_set_star_level(2)
+	_loop.notify_star_pickup()
+	_run_sequence([LEFT, DOWN, RIGHT, LEFT, RIGHT])
+	assert_false(_loop.is_skill_active(), "疾影 requires LV3")
+
+
+func test_blink_locks_nearest_enemy_and_runs_the_performance() -> void:
+	_bind_fake_weapon()
+	var near := _spawn_enemy(Vector2(90, 0))
+	var far := _spawn_enemy(Vector2(400, 0))
+	PowerupDirector.test_set_star_level(3)
+	_loop.notify_star_pickup()
+	_run_sequence([LEFT, DOWN, RIGHT, LEFT, RIGHT])
+	assert_true(_loop.is_skill_active(), "疾影 started")
+	assert_true(_loop.is_input_suppressed(), "animation suppresses input")
+	assert_eq(_loop.get_active_target_id(), near.get_instance_id(),
+		"nearest enemy is locked")
+	assert_signal_emitted(_loop, "skill_invuln_started")
+	assert_almost_eq(_loop.get_active_duration(),
+		_config().blink_strike_duration_sec, 0.001)
+	assert_not_null(far)  # keep the far enemy alive for the duration of the test
+
+
+func test_blink_damage_settles_only_at_the_end() -> void:
+	_bind_fake_weapon()
+	var target := _spawn_enemy(Vector2(100, 0))
+	var calls := _bind_damage_sink()
+	PowerupDirector.test_set_star_level(3)
+	_loop.notify_star_pickup()
+	_run_sequence([LEFT, DOWN, RIGHT, LEFT, RIGHT])
+	# Mid-animation: nothing settled yet.
+	_step(1.0, false, NO_MOVE)
+	assert_eq(calls.size(), 0, "damage must wait for the performance")
+	# Past the end: one settlement with hits = blink_strike_hits.
+	_step(2.5, false, NO_MOVE)
+	assert_eq(calls.size(), 1)
+	assert_eq(int(calls[0]["hits"]), _config().blink_strike_hits)
+	assert_almost_eq(float(calls[0]["damage"]),
+		_fake.damage * _config().skill_damage_mult, 0.001)
+	assert_eq(calls[0]["target"], target)
+	assert_false(_loop.is_skill_active(), "performance finished")
+
+
+func test_blink_does_not_cast_without_a_target() -> void:
+	# 2026-12-01 decision: 疾影 needs a target; no enemy → the attack falls
+	# through to the normal shot instead of firing an empty ultimate.
+	_bind_fake_weapon()
+	var calls := _bind_damage_sink()
+	PowerupDirector.test_set_star_level(3)
+	_loop.notify_star_pickup()
+	_run_sequence([LEFT, DOWN, RIGHT, LEFT, RIGHT])
+	assert_false(_loop.is_skill_active(), "no target → 疾影 does not start")
+	assert_false(_loop.is_fire_claimed_for_skill(),
+		"the attack press was not claimed by a skill")
+	assert_eq(calls.size(), 0)
+
+
+func test_blink_damage_is_skipped_when_the_target_is_freed_midway() -> void:
+	_bind_fake_weapon()
+	var target := _spawn_enemy(Vector2(100, 0))
+	var calls := _bind_damage_sink()
+	PowerupDirector.test_set_star_level(3)
+	_loop.notify_star_pickup()
+	_run_sequence([LEFT, DOWN, RIGHT, LEFT, RIGHT])
+	target.free()
+	_step(_config().blink_strike_duration_sec + 0.1, false, NO_MOVE)
+	assert_eq(calls.size(), 0, "a freed target takes no damage")
+	assert_false(_loop.is_skill_active())
+
+
+func test_blink_dash_endpoint_caps_distance_and_keeps_a_stop_gap() -> void:
+	var far := _loop._compute_dash_endpoint(Vector2.ZERO, Vector2(500, 0),
+		Vector2.RIGHT)
+	assert_almost_eq(far.x, _config().blink_strike_distance_px, 0.001)
+	var near := _loop._compute_dash_endpoint(Vector2.ZERO, Vector2(100, 0),
+		Vector2.RIGHT)
+	assert_almost_eq(near.x,
+		100.0 - _config().blink_strike_stop_px, 0.001)
+
+
+func test_blink_blocks_other_skills_while_active() -> void:
+	var fake := _bind_fake_weapon()
+	_spawn_enemy(Vector2(100, 0))
+	PowerupDirector.test_set_star_level(3)
+	_loop.notify_star_pickup()
+	_run_sequence([LEFT, DOWN, RIGHT, LEFT, RIGHT])
+	assert_true(_loop.is_skill_active())
+	# Try to sneak a 扇火 in during the cinematic.
+	_run_sequence([DOWN, UP])
+	assert_eq(fake.shots.size(), 0, "no other skill during 疾影")
+
+
+# --- LOOP-02 疾影 performance observability -----------------------------------
+
+## Tank stand-in that records the scripted poses CombatLoop pushes per beat.
+class FakeTank:
+	extends Node2D
+	var poses: Array[Vector2] = []
+
+	func set_forced_pose(dir: Vector2) -> void:
+		poses.append(dir)
+
+	func clear_forced_pose() -> void:
+		poses.append(Vector2.ZERO)
+
+
+func _start_blink_for_debug() -> void:
+	_bind_fake_weapon()
+	PowerupDirector.test_set_star_level(3)
+	_loop.notify_star_pickup()
+	_run_sequence([LEFT, DOWN, RIGHT, LEFT, RIGHT])
+
+
+func test_blink_reports_active_kind_while_running() -> void:
+	_spawn_enemy(Vector2(100, 0))
+	_start_blink_for_debug()
+	assert_eq(_loop.get_active_kind(), CombatLoop.SkillKind.SKILL_BLINK_STRIKE)
+	_step(_config().blink_strike_duration_sec + 0.1, false, NO_MOVE)
+	assert_eq(_loop.get_active_kind(), -1, "performance finished")
+
+
+func test_blink_debug_info_tracks_distance_and_stop_gap() -> void:
+	var target := _spawn_enemy(Vector2(100, 0))
+	_start_blink_for_debug()
+	var info := _loop.get_active_debug_info()
+	assert_eq(int(info.get("target_id", 0)), target.get_instance_id())
+	assert_almost_eq(float(info.get("target_distance", 0.0)), 100.0, 0.001)
+	assert_almost_eq(float(info.get("dash_distance", 0.0)),
+		100.0 - _config().blink_strike_stop_px, 0.001,
+		"dash stops one stop-radius short of the target")
+	assert_false(bool(info.get("capped", true)), "within reach: not capped")
+	assert_eq((info.get("flash_points", []) as Array).size(), 4)
+
+
+func test_blink_debug_info_flags_distance_cap() -> void:
+	_spawn_enemy(Vector2(500, 0))
+	_start_blink_for_debug()
+	var info := _loop.get_active_debug_info()
+	assert_almost_eq(float(info.get("dash_distance", 0.0)),
+		_config().blink_strike_distance_px, 0.001)
+	assert_true(bool(info.get("capped", false)), "beyond 200 px reads as capped")
+	assert_false(bool(info.get("wall", true)), "no wall in the test scene")
+
+
+func test_blink_forces_pose_toward_the_target_then_clears() -> void:
+	var tank := FakeTank.new()
+	add_child(tank)
+	autofree(tank)
+	_loop.bind_player(tank, 0)
+	var target := _spawn_enemy(Vector2(100, 0))
+	_start_blink_for_debug()
+	assert_true(_loop.is_skill_active())
+	_step(0.1, false, NO_MOVE)
+	assert_gt(tank.poses.size(), 0, "beat 0 pushed a pose")
+	assert_almost_eq(tank.poses[0].x, 1.0, 0.001,
+		"target is to the right, barrel aims right")
+	assert_almost_eq(tank.poses[0].y, 0.0, 0.001)
+	assert_not_null(target)
+	_step(_config().blink_strike_duration_sec + 0.1, false, NO_MOVE)
+	assert_eq(tank.poses[tank.poses.size() - 1], Vector2.ZERO,
+		"performance end clears the forced pose")
+
+
+# --- LOOP-03: 破军 Overload ---------------------------------------------------
+
+func _cast_overload() -> void:
+	_step(0.1, true, NO_MOVE, 0.0, true, RIGHT)
+
+
+func test_overload_requires_lv3_and_a_full_bar() -> void:
+	_bind_fake_weapon()
+	PowerupDirector.test_set_star_level(2)
+	_loop.notify_star_pickup()
+	_cast_overload()
+	assert_false(_loop.is_skill_active(), "破军 requires LV3")
+	PowerupDirector.test_set_star_level(3)
+	_loop.notify_star_pickup()
+	_cast_overload()
+	assert_true(_loop.is_skill_active(), "LV3 + full + LB+Duang starts 破军")
+	assert_signal_emitted(_loop, "skill_invuln_started")
+	assert_almost_eq(_loop.get_active_duration(),
+		_config().overload_duration_sec, 0.001)
+
+
+func test_overload_keeps_input_and_clears_energy_but_keeps_lv3() -> void:
+	_bind_fake_weapon()
+	PowerupDirector.test_set_star_level(3)
+	_loop.notify_star_pickup()
+	_cast_overload()
+	assert_false(_loop.is_input_suppressed(), "破军 allows moving/firing")
+	_step(2.0, false, NO_MOVE)
+	assert_true(_loop.is_skill_active(), "still running mid-duration")
+	_step(_config().overload_duration_sec, false, NO_MOVE)
+	assert_false(_loop.is_skill_active())
+	assert_eq(_loop.get_energy_percent(), 0.0, "energy spent at the end")
+	assert_eq(_loop.get_level(), 3, "LV3 badge kept")
+
+
+func test_overload_waves_damage_the_corridor() -> void:
+	_bind_fake_weapon()
+	var on_line := _spawn_enemy(Vector2(100, 0))
+	var near_line := _spawn_enemy(Vector2(300, 10))
+	var off_line := _spawn_enemy(Vector2(100, 100))
+	var waves: Array = []
+	_loop.test_set_wave_sink(func(targets, damage):
+		waves.append({"targets": targets, "damage": damage})
+	)
+	PowerupDirector.test_set_star_level(3)
+	_loop.notify_star_pickup()
+	_cast_overload()
+	_step(_config().overload_wave_interval_sec + 0.01, false, NO_MOVE)
+	assert_eq(waves.size(), 1, "one wave per interval")
+	var hit: Array = waves[0]["targets"]
+	assert_true(hit.has(on_line) and hit.has(near_line),
+		"enemies in the corridor are hit")
+	assert_false(hit.has(off_line), "enemies outside the corridor are not")
+	assert_almost_eq(float(waves[0]["damage"]),
+		_fake.damage * _config().skill_damage_mult, 0.001)
+	# Finish the skill; several waves have fired.
+	_step(_config().overload_duration_sec, false, NO_MOVE)
+	assert_gt(waves.size(), 5, "waves keep firing for the duration")
+
+
+func test_overload_blocks_other_skills_while_active() -> void:
+	var fake := _bind_fake_weapon()
+	PowerupDirector.test_set_star_level(3)
+	_loop.notify_star_pickup()
+	_cast_overload()
+	_run_sequence([DOWN, UP])
+	assert_eq(fake.shots.size(), 0, "no 扇火 during 破军")
+
+
+func test_fire_claim_clears_on_the_next_tick() -> void:
+	_bind_fake_weapon()
+	PowerupDirector.test_set_star_level(1)
+	_loop.notify_star_pickup()
+	_run_sequence([DOWN, UP])
+	assert_true(_loop.is_fire_claimed_for_skill())
+	_step(0.016, false, NO_MOVE)
+	assert_false(_loop.is_fire_claimed_for_skill(),
+		"the normal shot is allowed again on the next tick")

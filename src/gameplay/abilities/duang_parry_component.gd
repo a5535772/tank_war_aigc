@@ -112,7 +112,8 @@ func _physics_process(delta: float) -> void:
 	var frame: PlayerInputFrame = InputReader.get_frame(player_slot)
 	if frame != null:
 		var btn: ButtonState = frame.buttons.get(InputReader.ACT_DUANG, null)
-		if btn != null and btn.just_pressed and not _input_suppressed():
+		if btn != null and btn.just_pressed and not _input_suppressed() \
+				and not _skill_claimed():
 			_try_start_parry()
 
 	# Active window: detect parriable bullets, count down on a miss.
@@ -461,6 +462,14 @@ func _input_suppressed() -> bool:
 	var tank := get_parent() as Tank
 	return tank != null and tank.combat_loop != null \
 		and tank.combat_loop.is_input_suppressed()
+
+
+## A skill sequence ends with the Duang button; that press must not also start
+## a parry (GDD §3.3).
+func _skill_claimed() -> bool:
+	var tank := get_parent() as Tank
+	return tank != null and tank.combat_loop != null \
+		and tank.combat_loop.is_duang_claimed_for_skill()
 
 
 func _load_config() -> void:

@@ -26,18 +26,24 @@ func _tank() -> Tank:
 	return t
 
 
-func test_combat_loop_suppression_zeroes_move_input():
+func test_combat_loop_suppression_zeroes_move_input_during_level_up():
 	var t := _tank()
 	var loop := CombatLoop.new()
 	t.combat_loop = loop
 	assert_eq(t._effective_move(Vector2.RIGHT), Vector2.RIGHT,
 		"no suppression → movement passes through")
-	# Start charging (stationary + held key).
+	# Charging is NOT an input lock (2026-12-01): moving just cancels it.
 	loop.update(1.0, true, Vector2.ZERO, 0.0)
 	assert_true(loop.is_charging())
+	assert_eq(t._effective_move(Vector2.RIGHT), Vector2.RIGHT,
+		"charging alone must not suppress movement")
+	# The manual level-up action lock DOES suppress input for its window.
+	loop.notify_star_pickup()
+	loop.update(1.0 / 60.0, true, Vector2(0.0, -1.0), 0.0)
+	assert_true(loop.is_action_locked())
 	assert_eq(t._effective_move(Vector2.RIGHT), Vector2.ZERO,
-		"charging → movement input suppressed")
-	# Release the charge key.
+		"level-up lock suppresses movement")
+	# Lock expires and movement is allowed again.
 	loop.update(1.0, false, Vector2.ZERO, 0.0)
 	assert_eq(t._effective_move(Vector2.RIGHT), Vector2.RIGHT)
 	t.combat_loop = null
@@ -100,3 +106,28 @@ func test_apply_external_force_ignores_zero_vector_and_negative():
 	t.integrate_external_forces(0.1)
 	assert_almost_eq(t.velocity.length(), 0.0, 0.001,
 		"zero-direction and negative-force calls must be no-ops")
+
+
+# --- 疾影 forced pose (LOOP-02) ----------------------------------------------
+
+func test_forced_pose_holds_facing_against_travel_heading():
+	var t := _tank()
+	t.set_forced_pose(Vector2.UP)
+	# Residual dash velocity would normally turn the chassis toward the heading.
+	t.velocity = Vector2(460.0, 0.0)
+	t.step_movement(Vector2.ZERO, t.aim_override, 0.1)
+	assert_almost_eq(t.facing.y, -1.0, 0.001,
+		"scripted pose must keep the chassis aimed at the target")
+	assert_almost_eq(t.turret_dir.y, -1.0, 0.001,
+		"turret follows the forced pose, not the input aim")
+	assert_true(t.aim_override.length_squared() > 0.0)
+
+
+func test_clear_forced_pose_restores_input_aim():
+	var t := _tank()
+	t.set_forced_pose(Vector2.UP)
+	t.clear_forced_pose()
+	assert_eq(t.aim_override, Vector2.ZERO)
+	t.step_movement(Vector2.ZERO, Vector2.RIGHT, 0.1)
+	assert_almost_eq(t.turret_dir.x, 1.0, 0.001,
+		"after clearing, aim is read from input again")

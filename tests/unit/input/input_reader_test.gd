@@ -139,6 +139,75 @@ func test_right_mouse_button_still_maps_to_laser_not_combat_charge():
 		"RMB must not charge the Combat Loop bar")
 
 
+# --- CTRL-02: gamepad sticks ------------------------------------------------
+
+func test_left_stick_moves_the_tank():
+	InputReader.set_mock_sticks(Vector2(0.8, 0.0), Vector2.ZERO)
+	_publish()
+	var f := InputReader.get_frame(0)
+	assert_almost_eq(f.move.x, 0.8, 0.001, "left stick X drives movement")
+	assert_almost_eq(f.move.y, 0.0, 0.001)
+
+
+func test_left_stick_movement_is_normalized_when_it_overshoots():
+	InputReader.set_mock_sticks(Vector2(1.0, 1.0), Vector2.ZERO)
+	_publish()
+	var f := InputReader.get_frame(0)
+	assert_almost_eq(f.move.length(), 1.0, 0.001, "diagonal stick is normalized")
+
+
+func test_right_stick_aims_and_holds_fire():
+	InputReader.set_mock_sticks(Vector2.ZERO, Vector2(1.0, 0.0))
+	_publish()
+	var f := InputReader.get_frame(0)
+	assert_true(f.has_aim, "right stick supplies aim")
+	assert_almost_eq(f.aim_direction.x, 1.0, 0.001)
+	var fire := f.buttons[InputReader.ACT_FIRE] as ButtonState
+	assert_true(fire.pressed, "right stick holds fire")
+	assert_true(fire.just_pressed, "first stick tick reports just_pressed")
+
+	# Held: pressed stays, edge clears.
+	_publish()
+	var fire2 := InputReader.get_frame(0).buttons[InputReader.ACT_FIRE] as ButtonState
+	assert_true(fire2.pressed)
+	assert_false(fire2.just_pressed)
+
+	# Released: fire drops with a release edge.
+	InputReader.set_mock_sticks(Vector2.ZERO, Vector2.ZERO)
+	_publish()
+	var fire3 := InputReader.get_frame(0).buttons[InputReader.ACT_FIRE] as ButtonState
+	assert_false(fire3.pressed, "releasing the stick stops fire")
+	assert_true(fire3.just_released)
+
+
+func test_stick_aim_stays_after_release():
+	InputReader.set_mock_sticks(Vector2.ZERO, Vector2(0.0, -1.0))
+	_publish()
+	assert_almost_eq(InputReader.get_frame(0).aim_direction.y, -1.0, 0.001)
+	InputReader.set_mock_sticks(Vector2.ZERO, Vector2.ZERO)
+	_publish()
+	assert_almost_eq(InputReader.get_frame(0).aim_direction.y, -1.0, 0.001,
+		"releasing the stick keeps the last stick aim, not the mouse cursor")
+
+
+func test_gamepad_rb_maps_to_duang():
+	InputReader.inject_event(_joy(JOY_BUTTON_RIGHT_SHOULDER, true))
+	_publish()
+	var duang := InputReader.get_frame(0).buttons[InputReader.ACT_DUANG] as ButtonState
+	assert_true(duang.pressed, "RB must drive the Duang action")
+	InputReader.inject_event(_joy(JOY_BUTTON_RIGHT_SHOULDER, false))
+	_publish()
+	assert_false((InputReader.get_frame(0).buttons[InputReader.ACT_DUANG] as ButtonState).pressed)
+
+
+func test_gamepad_face_buttons_do_not_duang():
+	# The face buttons stay free for CTRL-02's twin-stick layout.
+	InputReader.inject_event(_joy(JOY_BUTTON_B, true))
+	_publish()
+	assert_false((InputReader.get_frame(0).buttons[InputReader.ACT_DUANG] as ButtonState).pressed,
+		"B is not Duang any more")
+
+
 func test_left_shoulder_maps_to_combat_charge_action():
 	InputReader.inject_event(_joy(JOY_BUTTON_LEFT_SHOULDER, true))
 	_publish()

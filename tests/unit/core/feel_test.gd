@@ -578,3 +578,41 @@ func test_kill_visuals_burst_clamps_by_radius():
 	var small := Feel._kill_visuals(ref * 0.4)  # 0.4 -> clamp 0.6
 	assert_eq(big.burst_amount, int(round(float(Feel._config.kill_burst_amount) * 1.8)))
 	assert_eq(small.burst_amount, int(round(float(Feel._config.kill_burst_amount) * 0.6)))
+
+
+# ---------------------------------------------------------------------------
+# 疾影 performance (LOOP-02) — intent seam
+
+func _had_intent(intent: StringName) -> bool:
+	return _calls.filter(func(c): return c[0] == intent).size() > 0
+
+
+func test_blink_dash_posts_intent():
+	Feel.blink_dash(null, Vector2.ZERO, Vector2(120, 0))
+	assert_true(_had_intent(&"blink_dash"))
+
+
+func test_blink_shot_posts_intent():
+	Feel.blink_shot(null, null, Vector2(70, 60), Vector2(70, 60))
+	assert_true(_had_intent(&"blink_shot"))
+
+
+func test_blink_charge_reports_the_config_duration():
+	var duration := Feel.blink_charge(null, null)
+	assert_almost_eq(duration, Feel._config.blink_charge_sec, 0.001,
+		"arena schedules the finisher from this return value")
+	assert_true(_had_intent(&"blink_charge"))
+
+
+func test_blink_finisher_posts_intent():
+	Feel.blink_finisher(null, null)
+	assert_true(_had_intent(&"blink_finisher"))
+
+
+func test_blink_settle_posts_intent_and_time_channel():
+	Feel.blink_settle(null, Vector2.RIGHT)
+	assert_true(_had_intent(&"blink_settle"))
+	var slows := _slow_calls()
+	assert_eq(slows.size(), 1)
+	assert_eq(slows[0][1][0], Feel._config.blink_settle_stop_ms)
+	assert_eq(slows[0][1][1], Feel.Tier.GLOBAL_SLOW)

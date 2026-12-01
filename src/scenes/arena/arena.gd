@@ -78,6 +78,15 @@ var _hit_stream: AudioStreamWAV
 var _ding_sfx: AudioStreamPlayer
 var _feel_config: FeelConfig
 
+# 疾影 (LOOP-02) performance state. `_blink_debug` mirrors CombatLoop's
+# geometry so the F4 overlay can draw it even while no skill is cast.
+var _blink_debug_panel: BlinkDebugPanel = null
+var _blink_debug: Dictionary = {}
+## One settle beat per performance: four same-frame hits must not stack shakes.
+var _blink_settle_played: bool = false
+var _blink_settle_hits: int = 0
+var _blink_settle_damage: float = 0.0
+
 var _player_slot: int = 0
 var _kill_count: int = 0
 var _enemies_remaining: int = 0
@@ -186,6 +195,7 @@ func _ready() -> void:
 
 	_spawn_feel_tuner()
 	_spawn_audio_tuner()
+	_spawn_blink_debug_panel()
 
 	# Fresh-run economy (Resources is an autoload and survives scene reloads).
 	Resources.register_player(_player_slot)
@@ -213,6 +223,8 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_update_vfx(delta)
 	_update_run_state(delta)
+	if _blink_debug_panel != null and _blink_debug_panel.is_enabled():
+		_update_blink_debug_panel()
 	if _tank != null and is_instance_valid(_tank):
 		_refresh_hud()
 		var vel: Vector2 = (_tank as CharacterBody2D).velocity
@@ -433,6 +445,17 @@ func _spawn_audio_tuner() -> void:
 	add_child(AUDIO_TUNER_SCENE.instantiate())
 
 
+## F4 疾影 debug overlay: same debug/headless gate as the other panels.
+func _spawn_blink_debug_panel() -> void:
+	if not OS.is_debug_build():
+		return
+	if DisplayServer.get_name() == "headless":
+		return
+	_blink_debug_panel = BlinkDebugPanel.new()
+	_blink_debug_panel.name = "BlinkDebugPanel"
+	add_child(_blink_debug_panel)
+
+
 func _build_feedback() -> void:
 	# HUD (its own CanvasLayer).
 	_hud = HUD_SCENE.instantiate() as HUD
@@ -547,6 +570,9 @@ func _setup_combat_loop() -> void:
 
 	_combat_loop.energy_changed.connect(_on_combat_energy_changed)
 	_combat_loop.level_up_started.connect(_on_level_up_started)
+	_combat_loop.skill_cast_started.connect(_on_skill_cast_started)
+	_combat_loop.skill_invuln_started.connect(_on_skill_invuln_started)
+	_combat_loop.skill_anim_step.connect(_on_skill_anim_step)
 	PowerupDirector.reset_star_level()
 	_combat_loop.reset_for_level()
 
@@ -642,6 +668,9 @@ func _on_enemy_damage_taken(_entity: int, event: DamageEvent, target: Node2D) ->
 	if event.final_damage <= 0:
 		return
 	_play_hit_sfx()
+	if _is_blink_settle():
+		_on_blink_settle(target, event)
+		return
 	if not is_instance_valid(target):
 		return
 	var normal: Vector2 = event.hit_normal
@@ -703,6 +732,162 @@ func _on_level_up_started(duration_sec: float) -> void:
 
 ## ⭐ pickup (LOOP-01): fills the collecting player's energy bar; it no longer
 ## raises the level directly (the manual W+Q level-up owns that).
+## Skill fired (LOOP-02): graybox banner + placeholder gun SFX.
+func _on_skill_cast_started(kind: int) -> void:
+	if kind == CombatLoop.SkillKind.SKILL_BLINK_STRIKE:
+		_blink_settle_played = false
+		_blink_settle_hits = 0
+		_blink_settle_damage = 0.0
+		_blink_debug = _combat_loop.get_active_debug_info() if _combat_loop != null else {}
+	var label := ""
+	match kind:
+		CombatLoop.SkillKind.SKILL_FAN_FIRE:
+			label = "扇火  FAN FIRE"
+		CombatLoop.SkillKind.SKILL_RING_BARRAGE:
+			label = "八方  RING BARRAGE"
+		CombatLoop.SkillKind.SKILL_BLINK_STRIKE:
+			label = "疾影  BLINK STRIKE"
+		CombatLoop.SkillKind.SKILL_OVERLOAD:
+			label = "破军  OVERLOAD"
+		CombatLoop.SkillKind.SKILL_COOP_CANNON:
+			label = "超武神究极混元炮"
+	if label.is_empty():
+		return
+	if _hud != null:
+		_hud.show_banner(label, 0.6)
+	if _gun_sfx != null:
+		_gun_sfx.play()
+
+
+## Skill invulnerability window (GDD §3.3). Source-based so it stacks with
+## shields / Duang / level-up i-frames instead of overwriting them.
+func _on_skill_invuln_started(_kind: int, duration_sec: float) -> void:
+	if _damageable != null:
+		_damageable.add_invulnerability(
+			int(round(duration_sec * 1000.0)), CombatLoop.SOURCE_BLINK_INVULN)
+
+
+## Performance beat router. 疾影 (LOOP-02) goes through the Feel layer; every
+## other skill keeps the graybox line until its own visual pass lands.
+func _on_skill_anim_step(kind: int, step: int, from_pos: Vector2,
+		to_pos: Vector2) -> void:
+	if kind == CombatLoop.SkillKind.SKILL_BLINK_STRIKE:
+		_on_blink_anim_step(step, from_pos, to_pos)
+		return
+	var line := Line2D.new()
+	line.width = 12.0 if step >= 4 else 4.0
+	line.default_color = Color(1.0, 0.86, 0.45, 0.95) if step >= 4 \
+		else Color(0.92, 0.96, 1.0, 0.9)
+	line.points = PackedVector2Array([from_pos, to_pos])
+	add_child(line)
+	var fade := 0.65 if step >= 4 else 0.3
+	var tween := create_tween()
+	tween.tween_property(line, "modulate:a", 0.0, fade)
+	tween.tween_callback(line.queue_free)
+
+
+## 疾影 beats (LOOP-02). Step 0 = dash trail; 1-3 = flash shots that fly to
+## the locked target; 4 = return + charge, then the finisher blast lands.
+func _on_blink_anim_step(step: int, from_pos: Vector2, to_pos: Vector2) -> void:
+	var target := _blink_target()
+	match step:
+		0:
+			Feel.blink_dash(_tank, from_pos, to_pos)
+		1, 2, 3:
+			Feel.blink_shot(_tank, target, from_pos, to_pos)
+		_:
+			if target != null and is_instance_valid(_tank):
+				var delay := Feel.blink_charge(_tank, target)
+				_schedule_blink_finisher(target, delay)
+	_blink_debug = _combat_loop.get_active_debug_info() if _combat_loop != null else {}
+	_update_blink_debug_panel()
+
+
+## Locked target node, or null when the performance whiffed.
+func _blink_target() -> Node2D:
+	if _combat_loop == null:
+		return null
+	var target_id: int = _combat_loop.get_active_target_id()
+	if target_id == 0:
+		return null
+	var target := instance_from_id(target_id) as Node2D
+	if target == null or not is_instance_valid(target):
+		return null
+	return target
+
+
+## Fire the shotOrange finisher after the charge window. The timer is real
+## seconds (not physics), and both nodes are re-validated on arrival.
+func _schedule_blink_finisher(target: Node2D, delay: float) -> void:
+	var timer := get_tree().create_timer(maxf(0.05, delay))
+	timer.timeout.connect(func() -> void:
+		if is_instance_valid(target) and is_instance_valid(_tank):
+			Feel.blink_finisher(_tank, target))
+
+
+## True while 疾影's four damage segments settle. CombatLoop clears the active
+## skill only *after* applying the damage, so this still reads BLINK for every
+## event of the settlement frame.
+func _is_blink_settle() -> bool:
+	return _combat_loop != null and _combat_loop.is_skill_active() \
+		and _combat_loop.get_active_kind() == CombatLoop.SkillKind.SKILL_BLINK_STRIKE
+
+
+## Collapse four same-frame hits into ONE strong beat (flash + spark + shake +
+## hitstop). Without this, the generic Feel.hit path stacked four shakes and
+## four flashes on the same target in a single frame.
+func _on_blink_settle(target: Node2D, event: DamageEvent) -> void:
+	_blink_settle_hits += 1
+	_blink_settle_damage += float(event.final_damage)
+	if not _blink_settle_played and is_instance_valid(target):
+		_blink_settle_played = true
+		var dir: Vector2 = target.global_position - event.instigator_position
+		if dir.length_squared() < 0.001:
+			dir = event.hit_normal
+		Feel.blink_settle(target, dir)
+	_blink_debug = _combat_loop.get_active_debug_info() if _combat_loop != null else {}
+	_update_blink_debug_panel()
+
+
+## Push the current 疾影 geometry + settlement readout into the F4 panel.
+func _update_blink_debug_panel() -> void:
+	if _blink_debug_panel == null:
+		return
+	var info: Dictionary = _blink_debug
+	if info.is_empty() and _combat_loop != null:
+		info = _combat_loop.get_active_debug_info()
+	if info.is_empty():
+		_blink_debug_panel.push_state({})
+		return
+	var target_id: int = int(info.get("target_id", 0))
+	# Resolve through the recorded id: CombatLoop clears get_active_target_id()
+	# when the performance ends, but the panel must still name the target that
+	# was hit (DummyTarget used to read as "已失效/已被击毁" at settlement).
+	var target: Node2D = null
+	if target_id != 0:
+		target = instance_from_id(target_id) as Node2D
+	if target != null and not is_instance_valid(target):
+		target = null
+	var active: bool = _combat_loop != null and _combat_loop.is_skill_active()
+	var state := {
+		"active": active,
+		"has_target": target_id != 0,
+		"target_name": target.name if target != null else "",
+		"target_distance": float(info.get("target_distance", 0.0)),
+		"dash_distance": float(info.get("dash_distance", 0.0)),
+		"dash_gap": (info.get("dash_end", Vector2.ZERO) as Vector2).distance_to(
+			info.get("target_pos", Vector2.ZERO)),
+		"capped": bool(info.get("capped", false)),
+		"wall": bool(info.get("wall", false)),
+		"target_pos": info.get("target_pos", Vector2.ZERO),
+		"flash_points": info.get("flash_points", []),
+		"settle_hits": _blink_settle_hits,
+		"settle_damage": _blink_settle_damage,
+		"finished": not active,
+	}
+	_blink_debug_panel.push_state(state)
+
+
 func _on_star_pickup_collected(player_id: int) -> void:
 	if player_id != _player_slot or _combat_loop == null:
 		return
@@ -967,6 +1152,58 @@ func _draw() -> void:
 				var b: Vector2 = origin + dirn * (near + line_len)
 				var line_col := Color(0.55, 0.82, 1.0, 0.7)
 				draw_dashed_line(a, b, line_col, 4.0, 12.0, true)
+
+	_draw_blink_debug()
+
+
+## F4 疾影 overlay (world layer): lock line, dash reach + endpoint, stop radius
+## and the three stance points. Uses the same data as the panel.
+func _draw_blink_debug() -> void:
+	if _blink_debug_panel == null or not _blink_debug_panel.is_enabled():
+		return
+	var info: Dictionary = _blink_debug
+	if info.is_empty() and _combat_loop != null:
+		info = _combat_loop.get_active_debug_info()
+	if info.is_empty():
+		return
+	var start: Vector2 = info.get("start", Vector2.ZERO)
+	var target_pos: Vector2 = info.get("target_pos", Vector2.ZERO)
+	var dash_end: Vector2 = info.get("dash_end", start)
+	var has_target: bool = int(info.get("target_id", 0)) != 0
+	var cfg := _combat_loop.get_config() if _combat_loop != null else null
+	var stop_px: float = cfg.blink_strike_stop_px if cfg != null else 30.0
+	var limit_px: float = cfg.blink_strike_distance_px if cfg != null else 200.0
+	var c_main := Color(0.35, 0.9, 1.0, 0.85)
+	var c_dim := Color(0.35, 0.9, 1.0, 0.30)
+
+	# Dash reach limit around the start, so "capped vs wall vs reachable" reads.
+	draw_arc(start, limit_px, 0.0, TAU, 64, Color(1.0, 1.0, 1.0, 0.18), 2.0)
+	# Dash endpoint cross.
+	draw_line(dash_end + Vector2(-9, 0), dash_end + Vector2(9, 0),
+		Color(1.0, 1.0, 1.0, 0.9), 2.0)
+	draw_line(dash_end + Vector2(0, -9), dash_end + Vector2(0, 9),
+		Color(1.0, 1.0, 1.0, 0.9), 2.0)
+	if not has_target:
+		draw_string(ThemeDB.fallback_font, start + Vector2(14, -14),
+			"疾影空挥（无目标）", HORIZONTAL_ALIGNMENT_LEFT, -1, 14,
+			Color(1.0, 0.55, 0.4, 1.0))
+		return
+	# Lock line + distance label.
+	draw_dashed_line(start, target_pos, c_main, 2.0, 10.0)
+	draw_arc(target_pos, stop_px, 0.0, TAU, 48, Color(1.0, 0.55, 0.2, 0.9), 2.0)
+	var mid: Vector2 = start.lerp(target_pos, 0.5)
+	draw_string(ThemeDB.fallback_font, mid + Vector2(8, -8),
+		"%.0f px" % start.distance_to(target_pos),
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 14, c_main)
+	# Stance points (P1/P2/P3) and their links back to the target.
+	var flash_points: Array = info.get("flash_points", [])
+	for i in flash_points.size():
+		var p: Vector2 = flash_points[i]
+		draw_arc(p, 10.0, 0.0, TAU, 16, c_dim, 1.5)
+		draw_line(p, target_pos, c_dim, 1.0)
+		if i < 3:
+			draw_string(ThemeDB.fallback_font, p + Vector2(10, -6),
+				"P%d" % (i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, c_dim)
 
 
 # --- Impact feedback -------------------------------------------------------
