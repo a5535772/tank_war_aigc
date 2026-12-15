@@ -22,6 +22,11 @@ expansions/
 # === Marrow (eval tooling — never commit) ===
 marrow/
 
+# === GenMagic AI output (dev-time only, never commit) ===
+# The addon itself lives in addons/genmagic/ and IS committed; its generated
+# images/audio are written to res://genmagic/ and are throwaway dev artifacts.
+/genmagic/
+
 # === Runtime Artifacts (auto-generated, start empty on fresh clone) ===
 # Created on first use by /consistency-check and /architecture-review
 docs/consistency-failures.md
